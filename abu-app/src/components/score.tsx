@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle, type ViewInstance } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 
 import { songBars, type BarSpan } from '@/score/bars';
@@ -91,8 +91,11 @@ interface ScoreProps {
   only?: string | null;
   /** Most beats on a line until the score knows its width; from then, lines take what fits it. */
   maxBeats?: number;
-  /** Where the line holding the active beat sits, relative to the score, so the screen can scroll to it. */
-  onActiveLine?: (y: number, height: number) => void;
+  /**
+   * The line holding the active beat, each time the music moves on to another line, so the screen can measure it
+   * where it is and scroll to it (`useFollowLine` in follow-line.ts).
+   */
+  onActiveLine?: (line: ViewInstance) => void;
   theme?: ScoreTheme;
   /** Note size in points (12.5 in the player; Perform mode lets people choose). */
   size?: number;
@@ -177,16 +180,29 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
     else if (action === 'play') act.playFrom(span.from);
     else act.playBar(span.from, span.to, action === 'loop');
   }, [bars]);
-  const positions = useRef<Record<string, { y: number; height: number }>>({});
+  // Each line's view, to hand over when the music reaches it; one ref callback a line, so they aren't all set
+  // again on every beat.
+  const lineViews = useRef<Record<string, ViewInstance | null>>({});
+  const lineRefs = useRef<Record<string, (view: ViewInstance | null) => void>>({});
+  const lineRef = (id: string) =>
+    (lineRefs.current[id] ??= (view) => {
+      lineViews.current[id] = view;
+    });
   const activeId = systems.find((s) => activeBeat >= s.start && activeBeat < s.start + s.beats)?.id ?? null;
   // Perform chooses its own look; the player follows the app's light or dark.
   // Kept the same between beats, so the lines (memoised) don't all draw again on every beat.
   const palette = useMemo(() => (theme === 'player' ? playerLook(colors, scheme === 'dark') : PERFORM_LOOKS[theme]), [theme, colors, scheme]);
 
+  // Only when the music moves to another line: not when the screen hands over a new callback (the song editor
+  // stops following while a line is open to write in, and closing it shouldn't scroll).
+  const follow = useRef(onActiveLine);
   useEffect(() => {
-    const pos = activeId ? positions.current[activeId] : undefined;
-    if (pos && onActiveLine) onActiveLine(pos.y, pos.height);
-  }, [activeId, onActiveLine]);
+    follow.current = onActiveLine;
+  });
+  useEffect(() => {
+    const line = activeId ? lineViews.current[activeId] : null;
+    if (line) follow.current?.(line);
+  }, [activeId]);
 
   return (
     <View
@@ -213,12 +229,7 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
         systems.map((s) => {
           const here = pickedBar && barsOf[s.id]?.includes(pickedBar) ? pickedBar : undefined;
           return (
-            <View
-              key={s.id}
-              onLayout={(e) => {
-                positions.current[s.id] = { y: e.nativeEvent.layout.y, height: e.nativeEvent.layout.height };
-              }}
-            >
+            <View key={s.id} ref={lineRef(s.id)}>
               {s.heading ? <Text style={[styles.heading, { color: palette.heading }, big && { fontSize: 13 }]}>{s.heading}</Text> : null}
               <System
                 system={s}

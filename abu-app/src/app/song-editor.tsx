@@ -25,6 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, type Audience, type PickedFile, type Song } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
 import { PlayButton, Stepper } from '@/components/player-controls';
+import { useFollowLine } from '@/components/follow-line';
 import { Score, type BarActions } from '@/components/score';
 import { SolfaCheck } from '@/components/solfa-check';
 import { keysJustTouched, PhoneKeyboardBar, SolfaKeypad, type KeyPlace, type SectionPlace } from '@/components/solfa-keypad';
@@ -301,6 +302,9 @@ function Editor({
   // scanned song with a bar left to fix), as best it can, as the song's page does for a song saved anyway.
   const canPlay = !empty;
   const player = useSongPlayer(canPlay ? parsed : null, doh);
+  // The line being played kept in sight as the song plays, but not while a line is open to write in: the page
+  // stays with it.
+  const following = useFollowLine();
   const bars = useMemo(() => songBars(parsed), [parsed]);
   // The open line goes in the score where its bars are (or would be, for a line just added).
   const lines = useMemo(() => musicLines(songPieces(text)), [text]);
@@ -458,6 +462,7 @@ function Editor({
 
   return (
     <Page
+      scroll={following.scroll}
       footer={
         asText ? (
           withKeys ? (
@@ -634,6 +639,7 @@ function Editor({
           <Score
             song={parsed}
             activeBeat={player.beat}
+            onActiveLine={openLine === null && !asText ? following.follow : undefined}
             barActions={barActions}
             flagProblems
             open={
