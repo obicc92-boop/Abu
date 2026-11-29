@@ -57,6 +57,31 @@ export function Appear({ delay = 0, children, style }: { delay?: number; childre
   return <Animated.View style={[style, shown]}>{children}</Animated.View>;
 }
 
+/**
+ * Zooms in from a little smaller as it first shows, as a line of music opened to edit does (owner's request,
+ * 29 November 2026: "it zooms in the section that it wants to edit").
+ */
+export function ZoomIn({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const reduce = useReducedMotion();
+  const a = useSharedValue(reduce ? 1 : 0);
+  useEffect(() => {
+    if (!reduce) a.set(withTiming(1, { duration: 340, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
+  }, [a, reduce]);
+  const shown = useAnimatedStyle(() => ({ opacity: 0.35 + 0.65 * a.get(), transform: [{ scale: 0.92 + 0.08 * a.get() }] }));
+  return <Animated.View style={[style, shown]}>{children}</Animated.View>;
+}
+
+/** Lit up as it shows, fading away after a moment: the bar a line of music was opened at, to say where to type. */
+export function FadeAway({ style, hold = 1100, fade = 900 }: { style?: StyleProp<ViewStyle>; hold?: number; fade?: number }) {
+  const reduce = useReducedMotion();
+  const a = useSharedValue(1);
+  useEffect(() => {
+    a.set(withDelay(hold, withTiming(0, { duration: reduce ? 0 : fade })));
+  }, [a, hold, fade, reduce]);
+  const shown = useAnimatedStyle(() => ({ opacity: a.get() }));
+  return <Animated.View pointerEvents="none" style={[style, shown]} />;
+}
+
 function Bar({ index, color, height, playing }: { index: number; color: string; height: number; playing: boolean }) {
   const reduce = useReducedMotion();
   const h = useSharedValue(0.4);

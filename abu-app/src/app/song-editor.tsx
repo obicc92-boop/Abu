@@ -137,6 +137,8 @@ function Editor({
     return at >= 0 ? at : null;
   });
   const [focusOpen, setFocusOpen] = useState(fresh);
+  // The bar the line was opened at (a bar's Edit, here or on the song's page): typing starts there.
+  const [openAt, setOpenAt] = useState<number | null>(() => (!fresh && startBar ? startBar : null));
   // In rows: the row being typed in, and each row's field (by line of music and row).
   const [active, setActive] = useState<ActiveRow | null>(null);
   const rowFields = useRef(new Map<string, TextInputInstance | null>());
@@ -351,6 +353,7 @@ function Editor({
     stopWriting();
     setAsText(false);
     setFocusOpen(false);
+    setOpenAt(n);
     const at = lineOfBar(songPieces(solfa), n);
     setOpenLine(at >= 0 ? at : null);
   };
@@ -629,8 +632,8 @@ function Editor({
         {!empty ? (
           <Text style={styles.playNote}>
             {parsed.errors.length
-              ? 'Bars in red don’t add up yet: they play as best they can. Tap a bar to play from it, play it, loop it or change it.'
-              : 'Tap a bar to play from it, play it, loop it or change it. Play at the foot plays it all.'}
+              ? 'Bars in red don’t add up yet: they play as best they can. Tap a bar to play from it, play it, loop it or change it; tap it twice to change it.'
+              : 'Tap a bar to play from it, play it, loop it or change it; tap it twice to change it. Play at the foot plays it all.'}
           </Text>
         ) : null}
         {player.message ? <Body muted>{player.message}</Body> : null}
@@ -656,6 +659,7 @@ function Editor({
                         active={active}
                         keyboard={keyboard}
                         focusFirst={focusOpen}
+                        startBar={openAt}
                         onActive={(row) => {
                           // Another row (or none): Undo starts afresh there.
                           if (!row || !active || active.line !== row.line || active.row !== row.row) undo.clear();
@@ -688,6 +692,7 @@ function Editor({
               stopWriting();
               setSolfa(next);
               setFocusOpen(true);
+              setOpenAt(null);
               setOpenLine(line);
             }}
           />

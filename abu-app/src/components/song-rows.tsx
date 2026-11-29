@@ -19,6 +19,7 @@ import { fonts, partColor } from '@/theme/tokens';
 
 import { CheckIcon, CloseIcon, PlusIcon } from './icons';
 import { LineRows } from './line-rows';
+import { ZoomIn } from './motion';
 import { PartSheet } from './part-sheet';
 import { SectionPicker, sectionLabel } from './section-picker';
 import { BarToolbar, type BarActions } from './score';
@@ -58,6 +59,7 @@ export function SongLine({
   onField,
   onDone,
   focusFirst = false,
+  startBar = null,
   bars = [],
   barActions,
 }: {
@@ -78,6 +80,11 @@ export function SongLine({
   onDone(): void;
   /** Start in its first row, the sol-fa keys up (a line just added, or a new song's first line, from Write it). */
   focusFirst?: boolean;
+  /**
+   * Opened from a bar's Edit (as the song numbers its bars): typing starts there, the bar slid into sight and lit up,
+   * the cursor at its first note (LineRows' `startBar`).
+   */
+  startBar?: number | null;
   /** The song's bars, and what a tapped bar number does (play from it, play it, loop it), while the song can play. */
   bars?: BarSpan[];
   barActions?: BarActions;
@@ -106,10 +113,12 @@ export function SongLine({
   const playable = !!barActions?.canPlay;
   const pickedBar = playable && picked !== null ? bars.find((b) => b.bar === picked) : undefined;
 
-  // Opened: in sight, and with `focusFirst`, its first row typed in straight away.
+  // Opened: in sight, and with `focusFirst`, its first row typed in straight away (with `startBar`, the rows do it,
+  // at that bar).
   const box = useRef<ViewInstance>(null);
   const fields = useRef(new Map<number, TextInputInstance | null>());
   useEffect(() => {
+    if (startBar !== null) return;
     if (focusFirst) fields.current.get(0)?.focus();
     else setTimeout(() => (box.current as unknown as { scrollIntoView?: (o: object) => void } | null)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 60);
     // Only as it opens.
@@ -122,120 +131,124 @@ export function SongLine({
   const wordsNext = here ? p.rows[here.row + 1] && !p.rows[here.row + 1].part : false;
   const n = line + 1;
   return (
-    <View ref={box} style={styles.open}>
-      {before.map((b) =>
-        b.kind === 'section' ? (
-          <Text key={`section-${b.line}`} style={styles.section} onPress={() => setSectioning(true)} accessibilityRole="button" accessibilityLabel={`Section ${b.name}. Change`}>
-            {b.name}
-          </Text>
-        ) : b.kind === 'key' ? (
-          <View key={`key-${b.line}`} style={styles.keyRow}>
-            <View style={styles.keyChip}>
-              <Text style={styles.keyText}>Doh is {b.name}</Text>
-              <Pressable onPress={() => onChange(withoutTextLine(text, b.line))} accessibilityRole="button" accessibilityLabel={`Take off Doh is ${b.name}`} hitSlop={8}>
-                <CloseIcon color={colors.muted} size={12} />
-              </Pressable>
+    // Zooming in as it opens, to show which line is opened to write in (owner's request, 29 November 2026).
+    <ZoomIn>
+      <View ref={box} style={styles.open}>
+        {before.map((b) =>
+          b.kind === 'section' ? (
+            <Text key={`section-${b.line}`} style={styles.section} onPress={() => setSectioning(true)} accessibilityRole="button" accessibilityLabel={`Section ${b.name}. Change`}>
+              {b.name}
+            </Text>
+          ) : b.kind === 'key' ? (
+            <View key={`key-${b.line}`} style={styles.keyRow}>
+              <View style={styles.keyChip}>
+                <Text style={styles.keyText}>Doh is {b.name}</Text>
+                <Pressable onPress={() => onChange(withoutTextLine(text, b.line))} accessibilityRole="button" accessibilityLabel={`Take off Doh is ${b.name}`} hitSlop={8}>
+                  <CloseIcon color={colors.muted} size={12} />
+                </Pressable>
+              </View>
+            </View>
+          ) : b.kind === 'other' ? (
+            <Text key={`other-${b.line}`} style={styles.other}>
+              {b.text}
+            </Text>
+          ) : null,
+        )}
+        <View style={styles.line}>
+          <LineRows
+            rows={p.rows}
+            editing={here ? { row: here.row, value: here.value } : null}
+            keyboard={keyboard}
+            parsed={check ?? EMPTY}
+            firstBar={firstBar}
+            label={`line ${n}`}
+            placeholder={(r) => (r.part ? 'Tap to write' : 'Words')}
+            onStart={(i, shown) => onActive({ line, row: i, value: shown })}
+            onType={(i, typed, saved) => {
+              onActive({ line, row: i, value: typed });
+              onChange(withRow(text, k, i, p.rows[i].part ? tidyNotes(typed) : (saved ?? typed)));
+            }}
+            onSelection={onSelection}
+            onLeave={(i) => onLeave(line, i)}
+            onField={(i, f) => {
+              fields.current.set(i, f);
+              onField(line, i, f);
+            }}
+            onPart={(i) => setPartOf(i)}
+            onBar={playable ? (bar) => setPicked((p) => (p === bar ? null : bar)) : undefined}
+            pickedBar={pickedBar?.bar ?? null}
+            startBar={startBar}
+          />
+        </View>
+        {pickedBar && barActions ? <BarToolbar bar={pickedBar} actions={barActions} onClose={() => setPicked(null)} /> : null}
+        {/* What can be done to the line, and to the row being written in. */}
+        <View style={styles.actions}>
+          {row?.part && !wordsNext ? (
+            <Pressable onPress={() => onChange(withWordsRow(text, k, here!.row))} accessibilityRole="button" style={styles.action}>
+              <PlusIcon color={colors.link} size={13} />
+              <Text style={styles.actionText}>Words under {partName(row.part).toLowerCase()}</Text>
+            </Pressable>
+          ) : null}
+          {row?.part ? (
+            <Pressable onPress={() => setPartOf(here!.row)} accessibilityRole="button" style={styles.action}>
+              <View style={[styles.dot, { backgroundColor: partColor(row.part) }]} />
+              <Text style={styles.actionText}>Change part</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={() => setSectioning(!sectioning)} accessibilityRole="button" accessibilityState={{ expanded: sectioning }} style={styles.action}>
+            <Text style={styles.actionGlyph} aria-hidden>
+              §
+            </Text>
+            <Text style={styles.actionText}>{sectionLabel(own?.name ?? null, carriesOn)}</Text>
+          </Pressable>
+          <Pressable onPress={() => setRemoving(true)} accessibilityRole="button" style={styles.action}>
+            <CloseIcon color={colors.link} size={12} />
+            <Text style={styles.actionText}>Remove this line</Text>
+          </Pressable>
+          <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Done with line ${n}`} style={[styles.action, styles.done]}>
+            <CheckIcon color={colors.ink} size={14} />
+            <Text style={styles.doneText}>Done</Text>
+          </Pressable>
+        </View>
+        {sectioning ? (
+          <SectionPicker
+            current={own?.name ?? null}
+            carriesOn={carriesOn}
+            onPick={(name) => {
+              onChange(withSectionBefore(text, k, name));
+              setSectioning(false);
+            }}
+          />
+        ) : null}
+        {removing ? (
+          <View style={styles.confirm}>
+            <Text style={styles.confirmText}>Remove line {n} and everything in it?</Text>
+            <View style={styles.wrap}>
+              <Button
+                small
+                kind="danger"
+                label="Remove it"
+                onPress={() => {
+                  onActive(null);
+                  setRemoving(false);
+                  onChange(withoutLine(text, k));
+                  onDone();
+                }}
+              />
+              <Button small kind="ghost" label="Keep it" onPress={() => setRemoving(false)} />
             </View>
           </View>
-        ) : b.kind === 'other' ? (
-          <Text key={`other-${b.line}`} style={styles.other}>
-            {b.text}
-          </Text>
-        ) : null,
-      )}
-      <View style={styles.line}>
-        <LineRows
-          rows={p.rows}
-          editing={here ? { row: here.row, value: here.value } : null}
-          keyboard={keyboard}
-          parsed={check ?? EMPTY}
-          firstBar={firstBar}
-          label={`line ${n}`}
-          placeholder={(r) => (r.part ? 'Tap to write' : 'Words')}
-          onStart={(i, shown) => onActive({ line, row: i, value: shown })}
-          onType={(i, typed, saved) => {
-            onActive({ line, row: i, value: typed });
-            onChange(withRow(text, k, i, p.rows[i].part ? tidyNotes(typed) : (saved ?? typed)));
+        ) : null}
+        <PartSheet
+          open={partOf !== null}
+          onClose={() => setPartOf(null)}
+          current={partOf !== null ? (p.rows[partOf]?.part ?? null) : null}
+          onChoose={(part) => {
+            if (partOf !== null) onChange(withRowPart(text, k, partOf, part));
           }}
-          onSelection={onSelection}
-          onLeave={(i) => onLeave(line, i)}
-          onField={(i, f) => {
-            fields.current.set(i, f);
-            onField(line, i, f);
-          }}
-          onPart={(i) => setPartOf(i)}
-          onBar={playable ? (bar) => setPicked((p) => (p === bar ? null : bar)) : undefined}
-          pickedBar={pickedBar?.bar ?? null}
         />
       </View>
-      {pickedBar && barActions ? <BarToolbar bar={pickedBar} actions={barActions} onClose={() => setPicked(null)} /> : null}
-      {/* What can be done to the line, and to the row being written in. */}
-      <View style={styles.actions}>
-        {row?.part && !wordsNext ? (
-          <Pressable onPress={() => onChange(withWordsRow(text, k, here!.row))} accessibilityRole="button" style={styles.action}>
-            <PlusIcon color={colors.link} size={13} />
-            <Text style={styles.actionText}>Words under {partName(row.part).toLowerCase()}</Text>
-          </Pressable>
-        ) : null}
-        {row?.part ? (
-          <Pressable onPress={() => setPartOf(here!.row)} accessibilityRole="button" style={styles.action}>
-            <View style={[styles.dot, { backgroundColor: partColor(row.part) }]} />
-            <Text style={styles.actionText}>Change part</Text>
-          </Pressable>
-        ) : null}
-        <Pressable onPress={() => setSectioning(!sectioning)} accessibilityRole="button" accessibilityState={{ expanded: sectioning }} style={styles.action}>
-          <Text style={styles.actionGlyph} aria-hidden>
-            §
-          </Text>
-          <Text style={styles.actionText}>{sectionLabel(own?.name ?? null, carriesOn)}</Text>
-        </Pressable>
-        <Pressable onPress={() => setRemoving(true)} accessibilityRole="button" style={styles.action}>
-          <CloseIcon color={colors.link} size={12} />
-          <Text style={styles.actionText}>Remove this line</Text>
-        </Pressable>
-        <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Done with line ${n}`} style={[styles.action, styles.done]}>
-          <CheckIcon color={colors.ink} size={14} />
-          <Text style={styles.doneText}>Done</Text>
-        </Pressable>
-      </View>
-      {sectioning ? (
-        <SectionPicker
-          current={own?.name ?? null}
-          carriesOn={carriesOn}
-          onPick={(name) => {
-            onChange(withSectionBefore(text, k, name));
-            setSectioning(false);
-          }}
-        />
-      ) : null}
-      {removing ? (
-        <View style={styles.confirm}>
-          <Text style={styles.confirmText}>Remove line {n} and everything in it?</Text>
-          <View style={styles.wrap}>
-            <Button
-              small
-              kind="danger"
-              label="Remove it"
-              onPress={() => {
-                onActive(null);
-                setRemoving(false);
-                onChange(withoutLine(text, k));
-                onDone();
-              }}
-            />
-            <Button small kind="ghost" label="Keep it" onPress={() => setRemoving(false)} />
-          </View>
-        </View>
-      ) : null}
-      <PartSheet
-        open={partOf !== null}
-        onClose={() => setPartOf(null)}
-        current={partOf !== null ? (p.rows[partOf]?.part ?? null) : null}
-        onChoose={(part) => {
-          if (partOf !== null) onChange(withRowPart(text, k, partOf, part));
-        }}
-      />
-    </View>
+    </ZoomIn>
   );
 }
 
