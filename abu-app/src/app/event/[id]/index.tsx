@@ -11,6 +11,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { api, eventLink, whatsappUrl, type EventDetails, type OrderItem, type Reply } from '@/api/client';
 import { CheckedIn, CheckIn } from '@/components/check-in';
 import { ChurchDay } from '@/components/church-day';
+import { MassReadings } from '@/components/mass-readings';
 import { Readiness } from '@/components/readiness';
 import { ReplyButtons } from '@/components/reply-buttons';
 import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
@@ -53,7 +54,8 @@ function EventView({ details }: { details: EventDetails }) {
   const rehearsal = e.kind === 'rehearsal';
   const when = relDay(e.starts_at);
   const start = new Date(e.starts_at);
-  const churchDay = type === 'catholic' && e.kind === 'service' ? massOf(start, `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`) : null;
+  const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+  const churchDay = type === 'catholic' && e.kind === 'service' ? massOf(start, time) : null;
 
   return (
     <Page>
@@ -71,6 +73,7 @@ function EventView({ details }: { details: EventDetails }) {
         {when ? <Text style={[styles.badge, styles.badgeDark]}>{when}</Text> : past ? <Text style={styles.badge}>past</Text> : null}
       </View>
       {churchDay ? <ChurchDay day={churchDay} vigil={churchDay.vigil} card /> : null}
+      {churchDay ? <MassReadings day={churchDay} vigil={churchDay.vigil} time={time} /> : null}
       {e.note ? (
         <Card tone="sand">
           <Body>{e.note}</Body>

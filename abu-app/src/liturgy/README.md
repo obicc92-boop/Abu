@@ -10,7 +10,7 @@ Asked for on 29 November 2026 by a colleague of the owner: "*For the Catholics*:
 - **Nigeria** (the default calendar):
   - The Epiphany is kept on the Sunday from 2 to 8 January. The Baptism is the Sunday after it, or the Monday when the Epiphany falls on the 7th or 8th.
   - Corpus Christi is kept on the Sunday after Trinity.
-  - The Ascension stays on Thursday. GCatholic's Nigeria calendar has it there, and a Lagos parish kept it on Thursday 29 May 2025 as a holy day of obligation. The Archdiocese of Onitsha's 2026 diary has it on Sunday 17 May, so **the owner was asked which their dioceses keep**. Switching is one flag (`ascensionOnSunday`).
+  - The Ascension stays on Thursday, **as the owner confirmed** (29 November 2026: "the Ascension on Thursday 14 May"). GCatholic's Nigeria calendar has it there too, and a Lagos parish kept it on Thursday 29 May 2025 as a holy day of obligation, though the Archdiocese of Onitsha's 2026 diary has it on Sunday 17 May. Switching is one flag (`ascensionOnSunday`).
   - Nigeria's own days come from GCatholic's Nigeria calendar for 2025 to 2027 (`NIGERIA_ADDS`). They are Our Lady, Queen of Nigeria (1 October, solemnity), Saint Patrick (17 March, feast, patron of Nigeria), Blessed Iwene Tansi (20 January, feast), Our Lady Mother of Africa (30 April, feast), All Saints of Africa (6 November), Our Lady Help of Christians, Saint Daniele Comboni, and Africa's saints and blesseds.
   - Fabian and Sebastian, Pius V and Thérèse move to 19 January, 28 April and 3 October.
 - **Names** are the Roman Missal's, in words: "Twenty-Ninth Sunday in Ordinary Time", "Monday of the First Week of Advent", "Saint Andrew, apostle". `title` is the short form a service takes ("Saint Andrew").
@@ -27,8 +27,20 @@ Asked for on 29 November 2026 by a colleague of the owner: "*For the Catholics*:
   - it loses Saint John the Baptist when the Sacred Heart takes 24 June (2022).
 - Nigeria's calendar was compared with GCatholic's for 2025 to 2027 (its iCal files, 1,095 days): every day's celebration, rank and colour agree. The differences are wording, the Immaculate Heart's day (GCatholic drops the other memorial; this offers it), and Newman, who joined the calendar after 2025's was made. The scripts and data stayed in the session's scratch folder; to check again, generate romcal's days and compare `liturgicalDay(date, 'general')` field by field.
 
-## Next steps
+## Steps 2 and 3: the readings, and songs for the day (done)
 
-2. Readings for Sundays and feasts (references only: the texts of the Lectionary's translations are copyrighted), and songs suggested by their Season tags in the song order.
-3. Weekday readings.
+`readingsFor(day, data, { vigil, time })` (`readings.ts`) gives a Mass's readings as references: first reading, psalm, second reading, sequence, Gospel acclamation and Gospel, with "or" for a shorter form or a choice. Palm Sunday adds its procession Gospel. The Easter Vigil lists its seven readings, each with its psalm, then the Epistle and the Gospel.
+
+- **Which readings.** Sundays, solemnities and feasts have their own, by the Sunday year. A weekday or memorial takes the weekday's: the Gospel every year and, in Ordinary Time, the first reading and psalm by the weekday year. A few weekdays have their own in one Sunday year (Monday of the First Week of Advent in Year A). On a memorial, the saint's own readings, or the Common they come from, are offered as "Or for Saint Agnes".
+- **More than one Mass.** Christmas's four Masses are told apart by the time: the Vigil from 4 PM on the 24th, the Night from 10 PM to 5 AM, Dawn until 8 AM, then the Day. Pentecost, Saint John the Baptist, Saints Peter and Paul and the Assumption have a Vigil Mass the evening before.
+- **Nigeria's own days.** Nigeria's and Africa's own celebrations have no readings in the list, so they say which Common their Mass is from: Our Lady, Queen of Nigeria from the Common of the Blessed Virgin Mary; Blessed Tansi, pastors; All Saints of Africa, holy men and women; and so on.
+- **Where the references come from.** `public/liturgy/readings.json` (129 KB, 25 KB compressed) is fetched the first time a Mass is opened (`use-readings.ts`) and kept offline by the service worker. It's built by `scripts/readings/build.py` from the Tamil Catholic Lectionary's list of references (github.com/jayarathina/Tamil-Catholic-Lectionary, released into the public domain): 1,185 days, Sundays A/B/C, both weekday years, every season, the saints and the vigils, with the Tamil book names put into English. India's own saints are left out.
+- **Only references.** The readings' texts (and the psalm's response) are copyrighted translations, so none are in the app.
+- **Verse numbers.** These follow the original books' (as the Jerusalem Bible and RSV). A missal that counts a psalm's title as its first verse (the Grail psalms) numbers some psalm verses one higher.
+- **Checked by tests.** `__tests__/readings.test.ts` checks named days (Advent 1 and 2 of Year B, Palm Sunday, Pentecost and its Vigil, Christmas's Masses, the Easter Vigil, a weekday of each year, a memorial). It also checks that every day from 2025 to 2035 has a Gospel or a Common.
+
+**Songs for the day.** `tagsForDay` (`words.ts`) gives the song tags (`src/lib/tags.ts`) that suit the Mass: the season's (Advent, Christmas, Lent, Easter; Pentecost on Pentecost; the Easter Vigil Easter), and Marian on Our Lady's days. Ordinary Time has none. In a Catholic Mass's song order (`src/app/event/[id]/order.tsx`), the day and its readings show at the top. Adding a song, "Advent songs" (the repertoire's and the library's with the tag) come first, with those tagged for the section (Entrance, Communion…) at their top.
+
+## Next step
+
 4. Anglican choirs: the Church of Nigeria's calendar and lectionary.
