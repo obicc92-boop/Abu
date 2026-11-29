@@ -2,6 +2,8 @@
  * Original sheets kept in the browser for offline use, in the same cache the
  * service worker reads when there's no connection ("abu-sheets").
  */
+import { sheetUrl } from '@/api/client';
+
 const CACHE = 'abu-sheets';
 
 type Connection = { type?: string; saveData?: boolean };
@@ -48,4 +50,9 @@ export async function keptSheetCount(): Promise<number> {
 
 export async function clearSheets(): Promise<void> {
   if (canKeepSheets()) await caches.delete(CACHE);
+}
+
+/** Opens a song's original sheet in a new tab (the service worker serves the kept copy offline). */
+export async function openSheet(songId: string, _type?: string | null): Promise<void> {
+  window.open(sheetUrl(songId), '_blank', 'noopener');
 }

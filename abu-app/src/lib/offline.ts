@@ -9,6 +9,7 @@ import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-cl
 
 import { forgetChatMedia } from '@/chat/forget-media';
 
+import { followConnection } from './network';
 import { offlineStorage } from './offline-store';
 
 /**
@@ -31,6 +32,8 @@ export const queryClient = new QueryClient({
 // TanStack Query only hears about connection changes; a browser opened without
 // a connection knows at once, so start from that (an "offline" answer is reliable).
 if (typeof navigator !== 'undefined' && navigator.onLine === false) onlineManager.setOnline(false);
+// Phones' own app hears of its connection from expo-network (a browser tells TanStack Query itself).
+followConnection();
 
 export const persister = createAsyncStoragePersister({ storage: offlineStorage, key: 'abu-offline', throttleTime: 2000 });
 

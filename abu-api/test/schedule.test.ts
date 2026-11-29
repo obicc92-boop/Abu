@@ -56,6 +56,21 @@ describe('Planning', () => {
     expect((await send(`/groups/${group.id}/events`, 'GET', tobi.cookie)).status).toBe(403);
   });
 
+  it('plans rehearsals on two days a week in one go, each repeated', async () => {
+    const { emeka, group } = await choir();
+    // Tuesday and Saturday (the first plus 4 days), this week and the next two.
+    const base = Date.now();
+    const at = (n: number) => new Date(base + n * 864e5).toISOString();
+    const reh = await send(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'rehearsal', title: 'Rehearsal', starts_at: at(1), repeat_weeks: 2, also_at: [at(5)] });
+    expect(reh.status).toBe(201);
+    const times = (await send<{ starts_at: string }[]>(`/groups/${group.id}/events`, 'GET', emeka.cookie)).body.map((e) => new Date(e.starts_at).getTime());
+    const d = (n: number) => base + n * 864e5;
+    expect(times).toEqual([d(1), d(5), d(8), d(12), d(15), d(19)]);
+    // Another day must be within the first week, after the first.
+    expect((await send(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'rehearsal', title: 'R', starts_at: days(1), also_at: [days(9)] })).status).toBe(400);
+    expect((await send(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'rehearsal', title: 'R', starts_at: days(3), also_at: [days(2)] })).status).toBe(400);
+  });
+
   it('leaders change and delete an event', async () => {
     const { emeka, adaeze, group } = await choir();
     const ev = (await send<{ id: string }>(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'service', title: 'Mass', starts_at: days(3) })).body;

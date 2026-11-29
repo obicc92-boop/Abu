@@ -1,6 +1,6 @@
 /**
  * Schedule (Setlists in your own space): services, rehearsals and concerts by
- * week, with a Plan button for leaders.
+ * week, or as a month (src/components/month-view.tsx; the choice kept on the phone), with a Plan button for leaders.
  */
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -11,17 +11,26 @@ import { AccountLoading } from '@/components/account-loading';
 import { api, type GroupEvent } from '@/api/client';
 import { EventCard } from '@/components/event-card';
 import { CalendarIcon } from '@/components/icons';
-import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
+import { MonthView } from '@/components/month-view';
+import { Body, Button, Card, Chip, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { weekBucket } from '@/lib/dates';
+import { readSetting, writeSetting } from '@/lib/storage';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
 
 const BUCKETS = ['this week', 'next week', 'later'] as const;
+const VIEW_KEY = 'abu.schedule-view';
 
 export default function Schedule() {
   const colors = useColors();
   const s = useSession();
   const [showPast, setShowPast] = useState(false);
+  // The list or the month, as last chosen on this phone.
+  const [view, setView] = useState<'list' | 'month'>(() => (readSetting(VIEW_KEY) === 'month' ? 'month' : 'list'));
+  const choose = (v: 'list' | 'month') => {
+    setView(v);
+    writeSetting(VIEW_KEY, v);
+  };
   const g = s.group;
   const ready = s.status === 'signedIn' && !!g && g.status === 'active';
   const events = useQuery({ queryKey: ['events', g?.id], queryFn: () => api.events(g!.id), enabled: ready });
@@ -62,9 +71,17 @@ export default function Schedule() {
         subtitle={personal ? 'Your own song orders for weddings, concerts and services.' : g.name}
         right={leader ? <Button small label={personal ? 'New setlist' : 'Plan'} onPress={() => router.push('/event-editor')} /> : undefined}
       />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Chip label="List" on={view === 'list'} onPress={() => choose('list')} />
+        <Chip label="Month" on={view === 'month'} onPress={() => choose('month')} />
+      </View>
       {events.isPending ? <Loading /> : null}
       {events.error ? <ErrorText message={events.error.message} /> : null}
 
+      {view === 'month' ? (
+        <MonthView events={list} groupType={g.type} canPlan={leader} personal={personal} />
+      ) : (
+        <>
       {BUCKETS.map((b) =>
         byBucket(b).length ? (
           <View key={b} style={{ gap: 8 }}>
@@ -102,6 +119,8 @@ export default function Schedule() {
           <Button kind="ghost" small label={`Show past (${past.length})`} onPress={() => setShowPast(true)} style={{ alignSelf: 'center' }} />
         )
       ) : null}
+        </>
+      )}
     </Page>
   );
 }

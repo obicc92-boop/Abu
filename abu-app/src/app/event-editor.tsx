@@ -1,7 +1,8 @@
 /**
  * Plan a service, rehearsal or concert (or a setlist in your own space), or
- * change one (?id=...). Dates and times are picked with taps; rehearsals can
- * repeat weekly. A Catholic choir's Mass, or an Anglican choir's service, shows
+ * change one (?id=...); ?date=2026-12-24 starts on that day (the Schedule's month view). Dates and times are picked
+ * with taps; rehearsals can repeat weekly, and on other days of the week in one go (Tuesday and Saturday, say:
+ * "Also on"). A Catholic choir's Mass, or an Anglican choir's service, shows
  * the Church's day for the date (src/liturgy), whose name is the title until the
  * leader types one.
  */
@@ -33,7 +34,7 @@ const timeLabel = (t: string) => {
 };
 
 export default function EventEditorScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const { id, date } = useLocalSearchParams<{ id?: string; date?: string }>();
   const { status } = useSession();
   const online = useOnline();
   const existing = useQuery({ queryKey: ['event', id], queryFn: () => api.event(id!), enabled: !!id });
@@ -47,10 +48,28 @@ export default function EventEditorScreen() {
       </Page>
     );
   }
-  return <Editor event={existing.data?.event} />;
+  return <Editor event={existing.data?.event} startDate={/^\d{4}-\d{2}-\d{2}$/.test(date ?? '') ? date : undefined} />;
 }
 
-function Editor({ event }: { event?: GroupEvent }) {
+/** Day names, Monday first, by their number (0 Sunday). */
+const WEEKDAYS: { day: number; label: string; plural: string }[] = [
+  { day: 1, label: 'Mon', plural: 'Mondays' },
+  { day: 2, label: 'Tue', plural: 'Tuesdays' },
+  { day: 3, label: 'Wed', plural: 'Wednesdays' },
+  { day: 4, label: 'Thu', plural: 'Thursdays' },
+  { day: 5, label: 'Fri', plural: 'Fridays' },
+  { day: 6, label: 'Sat', plural: 'Saturdays' },
+  { day: 0, label: 'Sun', plural: 'Sundays' },
+];
+
+/** The next `weekday` after `from` (within its week), at the same time. */
+function nextOn(from: Date, weekday: number): Date {
+  const d = new Date(from);
+  d.setDate(d.getDate() + (((weekday - from.getDay() + 7) % 7) || 7));
+  return d;
+}
+
+function Editor({ event, startDate }: { event?: GroupEvent; startDate?: string }) {
   const styles = useStyles();
   const s = useSession();
   const queryClient = useQueryClient();
@@ -62,9 +81,9 @@ function Editor({ event }: { event?: GroupEvent }) {
   const [kind, setKind] = useState<EventKind>(event?.kind ?? (personal ? 'service' : 'service'));
   const [title, setTitle] = useState(event?.title ?? '');
   const [titleTouched, setTitleTouched] = useState(editing);
-  const [date, setDate] = useState(start ? ymd(start) : '');
+  const [date, setDate] = useState(start ? ymd(start) : (startDate ?? ''));
   // Typed day first, as people here write dates (owner's request, 29 November 2026); `date` stays "2026-12-06".
-  const [dateText, setDateText] = useState(start ? dayMonthYear(ymd(start)) : '');
+  const [dateText, setDateText] = useState(start ? dayMonthYear(ymd(start)) : startDate ? dayMonthYear(startDate) : '');
   const chooseDate = (iso: string) => {
     setDate(iso);
     setDateText(dayMonthYear(iso));
@@ -73,6 +92,8 @@ function Editor({ event }: { event?: GroupEvent }) {
   const [venue, setVenue] = useState(event?.venue ?? '');
   const [note, setNote] = useState(event?.note ?? '');
   const [repeat, setRepeat] = useState(0);
+  // Rehearsals on other days of the week too (Tuesday and Saturday, say), at the same time.
+  const [alsoOn, setAlsoOn] = useState<number[]>([]);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(startOfDay(new Date()), i)), []);
@@ -83,11 +104,18 @@ function Editor({ event }: { event?: GroupEvent }) {
   const churchDay = dayValid ? churchDayFor(group?.type, kind, date, /^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '') : null;
   const shownTitle = titleTouched ? title : (churchDay?.title ?? (group ? defaultTitle(group.type, kind) : ''));
   const valid = !!shownTitle.trim() && !!when && !Number.isNaN(when.getTime());
+  // The other days chosen, in the first week (not the date's own day).
+  const firstDay = when && !Number.isNaN(when.getTime()) ? when.getDay() : null;
+  const otherDays = when && firstDay !== null ? alsoOn.filter((d) => d !== firstDay).map((d) => nextOn(when, d)) : [];
+  const dayNames = firstDay === null ? [] : WEEKDAYS.filter((w) => w.day === firstDay || (alsoOn.includes(w.day) && w.day !== firstDay)).map((w) => w.plural);
+  const howMany = (repeat + 1) * (1 + otherDays.length);
 
   const save = useMutation({
     mutationFn: async () => {
       const input = { kind, title: shownTitle.trim(), starts_at: when!.toISOString(), venue: venue.trim(), note: note.trim() };
-      return editing ? api.updateEvent(event!.id, input) : api.createEvent(group!.id, { ...input, repeat_weeks: kind === 'rehearsal' ? repeat : 0 });
+      if (editing) return api.updateEvent(event!.id, input);
+      const rehearsal = kind === 'rehearsal';
+      return api.createEvent(group!.id, { ...input, repeat_weeks: rehearsal ? repeat : 0, also_at: rehearsal ? otherDays.map((d) => d.toISOString()) : [] });
     },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -185,6 +213,25 @@ function Editor({ event }: { event?: GroupEvent }) {
               <Chip key={r} label={r === 0 ? 'Just once' : `${r + 1} weeks`} on={repeat === r} onPress={() => setRepeat(r)} />
             ))}
           </View>
+          <Kicker>Also on</Kicker>
+          <View style={styles.wrap}>
+            {WEEKDAYS.map((w) =>
+              w.day === firstDay ? (
+                <Chip key={w.day} label={w.label} on onPress={() => {}} />
+              ) : (
+                <Chip key={w.day} label={w.label} on={alsoOn.includes(w.day)} onPress={() => setAlsoOn(alsoOn.includes(w.day) ? alsoOn.filter((d) => d !== w.day) : [...alsoOn, w.day])} />
+              ),
+            )}
+          </View>
+          {when && firstDay !== null ? (
+            <Body muted>
+              {howMany === 1
+                ? 'One rehearsal.'
+                : `${howMany} rehearsals: ${dayNames.join(' and ')}${repeat ? ` for ${repeat + 1} weeks` : ''}, at ${timeLabel(hhmm(when))}, from ${fmtDate(when)}.`}
+            </Body>
+          ) : (
+            <Body muted>Choose the first date and the time; then any other days of the week.</Body>
+          )}
         </Card>
       ) : null}
 

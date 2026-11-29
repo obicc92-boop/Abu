@@ -577,6 +577,8 @@ export const api = {
   /** Not live: said no to, or taken down, with a note for whoever shared it. */
   declineSong: (songId: string, note: string | null) => request<{ ok: true }>(`/admin/songs/${songId}/decline`, json('POST', { note })),
   updateMe: (patch: { display_name: string }) => request<Profile>('/me', json('PATCH', patch)),
+  /** Deletes your account for good, with your password (abu-api/src/domain/account.ts). */
+  deleteAccount: (password: string) => request<{ ok: true }>('/me/delete', json('POST', { password })),
   /** Your profile picture: a small square JPEG (src/lib/avatar-photo.ts), or taken away. */
   setAvatar: (image: Blob, type: string) => request<Profile>('/me/avatar', { method: 'PUT', body: image, headers: { 'Content-Type': type } }),
   removeAvatar: () => request<Profile>('/me/avatar', { method: 'DELETE' }),
@@ -696,7 +698,8 @@ export const api = {
     const qs = q.toString();
     return request<GroupEvent[]>(`/groups/${groupId}/events${qs ? `?${qs}` : ''}`);
   },
-  createEvent: (groupId: string, input: EventInput & { repeat_weeks?: number }) => request<GroupEvent>(`/groups/${groupId}/events`, json('POST', input)),
+  /** `also_at`: the other days of its first week (rehearsals on two days a week), each repeated as the first. */
+  createEvent: (groupId: string, input: EventInput & { repeat_weeks?: number; also_at?: string[] }) => request<GroupEvent>(`/groups/${groupId}/events`, json('POST', input)),
   songHistory: (groupId: string) => request<{ song_id: string; last_sung_at: string; times: number }[]>(`/groups/${groupId}/song-history`),
   event: (eventId: string) => request<EventDetails>(`/events/${eventId}`),
   updateEvent: (eventId: string, patch: Partial<EventInput>) => request<GroupEvent>(`/events/${eventId}`, json('PATCH', patch)),

@@ -8,10 +8,11 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Linking, Switch, Text, View } from 'react-native';
 
-import { api, sheetUrl, songLink, type Song } from '@/api/client';
+import { api, songLink, type Song } from '@/api/client';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
+import { openSheet } from '@/lib/sheets-cache';
 
 import { SingSheet } from './chat/sing-sheet';
 import { CoverSheet } from './cover-sheet';
@@ -31,6 +32,7 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
   const inMySongs = !!s.personal && !!mine.data?.in_groups.includes(s.personal.id);
   const inRepertoire = !!choir && !!mine.data?.in_groups.includes(choir.id);
   const [covering, setCovering] = useState(false);
+  const [sheetError, setSheetError] = useState(false);
 
   const refresh = async () => {
     await queryClient.invalidateQueries({ queryKey: ['songForMe', songId] });
@@ -87,12 +89,13 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
           <Button small kind="ghost" label="Earlier versions" onPress={() => router.push({ pathname: '/song-versions', params: { id: songId } })} />
         ) : null}
         {mine.data?.can_edit && song ? <Button small kind="ghost" label={song.cover_key ? 'Change the cover' : 'Add a cover'} onPress={() => setCovering(true)} /> : null}
-        {song?.sheet_key ? <Button small kind="ghost" label="Original sheet" onPress={() => Linking.openURL(sheetUrl(songId))} /> : null}
+        {song?.sheet_key ? <Button small kind="ghost" label="Original sheet" onPress={() => void openSheet(songId, song.sheet_type).catch(() => setSheetError(true))} /> : null}
         {signedIn && choir && song ? <Button small kind="ghost" label="🎶 Sing your part" onPress={() => setSinging(true)} /> : null}
         {/* A song only its sharer can see has no one to send the link to. */}
         {song?.audience !== 'me' ? <Button small kind="ghost" label="Share" onPress={share} /> : null}
       </View>
       {toggleIn.error ? <ErrorText message={toggleIn.error.message} /> : null}
+      {sheetError ? <ErrorText message="The sheet didn’t open. It needs a connection the first time." /> : null}
       {choir && song ? (
         <SingSheet
           open={singing}

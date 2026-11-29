@@ -74,6 +74,11 @@ export interface EventInput {
   note?: string;
   /** Also make the same event each week for this many more weeks (rehearsals). */
   repeatWeeks?: number;
+  /**
+   * Other days in its first week, as dates and times (the app works them out on the phone's calendar): rehearsals on
+   * two days a week in one go, Tuesday and Saturday say, each repeated the same number of weeks.
+   */
+  alsoAt?: string[];
 }
 
 /** Leaders plan services, rehearsals and concerts; returns the first one made. */
@@ -83,13 +88,17 @@ export async function createEvent(db: D1Database, me: string, groupId: string, i
   if (!input.title?.trim()) throw badRequest('Give it a title.');
   const repeat = Math.max(0, Math.min(MAX_REPEAT_WEEKS, Math.floor(input.repeatWeeks ?? 0)));
   const first = new Date(isoOrThrow(input.startsAt)).getTime();
-  const ids = Array.from({ length: repeat + 1 }, () => newId());
+  // The other days of the week: each after the first and within its week, once.
+  const also = [...new Set((input.alsoAt ?? []).map((t) => new Date(isoOrThrow(t)).getTime()))];
+  if (also.length > 6 || also.some((t) => t <= first || t >= first + WEEK_MS)) throw badRequest('Choose the other days within the first week.');
+  const starts = [first, ...also.sort((a, b) => a - b)].flatMap((day) => Array.from({ length: repeat + 1 }, (_, week) => day + week * WEEK_MS)).sort((a, b) => a - b);
+  const ids = starts.map(() => newId());
   try {
     await db.batch(
-      ids.map((id, week) =>
+      ids.map((id, i) =>
         db
           .prepare('insert into events (id, group_id, kind, title, starts_at, venue, note, created_by) values (?, ?, ?, ?, ?, ?, ?, ?)')
-          .bind(id, groupId, input.kind, input.title.trim(), new Date(first + week * WEEK_MS).toISOString(), input.venue?.trim() ?? '', input.note?.trim() ?? '', me),
+          .bind(id, groupId, input.kind, input.title.trim(), new Date(starts[i]).toISOString(), input.venue?.trim() ?? '', input.note?.trim() ?? '', me),
       ),
     );
   } catch (e) {

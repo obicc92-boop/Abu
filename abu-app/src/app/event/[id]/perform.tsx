@@ -8,10 +8,10 @@ import { useQuery } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, sheetUrl, type OrderItem } from '@/api/client';
+import { api, type OrderItem } from '@/api/client';
 import { Score } from '@/components/score';
 import { MAX_WIDTH } from '@/components/ui';
 import { DEMO_SONGS } from '@/data/demo-songs';
@@ -20,6 +20,7 @@ import { readSetting, writeSetting } from '@/lib/storage';
 import { KEY_NAMES, parseSolfa, partName } from '@/solfa';
 import { useSession } from '@/state/session';
 import { brand, fonts, lightColors } from '@/theme/tokens';
+import { openSheet } from '@/lib/sheets-cache';
 
 const SIZES = [16, 19, 23, 28];
 const THEME_KEY = 'abu.performTheme';
@@ -207,7 +208,7 @@ function PerformSong({
           <Text style={[styles.small, { color: look.small, textAlign: 'center' }]}>
             {song.data?.sheet_key ? 'This song is a sheet only (no sol-fa typed yet).' : 'This song has no sol-fa or sheet yet.'}
           </Text>
-          {song.data?.sheet_key ? <Ctl look={look} label="Open the original sheet" onPress={() => void Linking.openURL(sheetUrl(item.song_id))} /> : null}
+          {song.data?.sheet_key ? <Ctl look={look} label="Open the original sheet" onPress={() => void openSheet(item.song_id, song.data?.sheet_type).catch(() => {})} /> : null}
         </View>
       )}
       <Text style={[styles.lock, { color: look.lock }]}>Read only · no sound · screen stays on</Text>

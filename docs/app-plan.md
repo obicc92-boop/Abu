@@ -211,11 +211,12 @@ Made 22 November 2026, at the owner's request, from what milestones 1 to 8 left.
 **To build:**
 
 - [ ] **Forgot password.** *Built and tested, 22 November 2026; waiting for the owner's Cloudflare steps below.* "Forgot your password?" on Sign in asks for your email and sends a link (from no-reply@solfascores.com, through Cloudflare's Email Service) that opens a page to choose a new password. The link works for one hour and once; saving the new password signs the account out on every phone. It says the same whether or not there's an account, and sends at most 3 links an hour to an account and 60 for everyone. Code: `sendResetPassword` in `abu-api/src/auth.ts`, the email in `abu-api/src/email.ts`, the pages `abu-app/src/app/forgot-password.tsx` and `reset-password.tsx`. The link on Sign in stays hidden (`FORGOT_PASSWORD` in `abu-app/src/app/auth.tsx`) until a real email has got through; solfascores.com/forgot-password works already, to try it.
-- [ ] **The Schedule's month view**, beside the list (This week, Next week, Later).
-- [ ] **Rehearsals on two days a week in one go**, for example Tuesday and Saturday for the next 12 weeks. Today each day is planned as its own series.
-- [ ] **Phone app: sheets kept offline**, as the web app keeps them (on Wi-Fi only with the data saver).
-- [ ] **Phone app: knowing when it's offline**, so the "Offline" bar shows and changes say "No connection".
-- [ ] **Phone app: Download the register while signed in.** Today it opens the browser, which isn't signed in.
+- [x] **The Schedule's month view**, beside the list (This week, Next week, Later). *Done 29 November 2026:* List and Month on the Schedule (the choice kept on the phone); the month Monday first, a dot for each service or concert (the main colour) and rehearsal (grey), today ringed; a day tapped lists its events, with "Plan on this day" for leaders (`src/components/month-view.tsx`).
+- [x] **Rehearsals on two days a week in one go**, for example Tuesday and Saturday for the next 12 weeks. *Done 29 November 2026:* "Also on" day chips under "Repeat every week" on the Plan screen, at the same time, each day repeated as the first ("8 rehearsals: Mondays and Fridays for 4 weeks, at 6:00 PM, from Mon 30 Nov"); the API's `also_at`.
+- [x] **Phone app: sheets kept offline**, as the web app keeps them (on Wi-Fi only with the data saver). *Done 29 November 2026, not yet tried on a phone:* kept in the app's storage with the session cookie, and opened with the phone's own apps (a PDF reader, the gallery) through the share sheet, the kept copy without data (`src/lib/sheets-cache.ts`).
+- [x] **Phone app: knowing when it's offline**, so the "Offline" bar shows and changes say "No connection". *Done 29 November 2026, not yet tried on a phone:* expo-network tells TanStack Query (`src/lib/network.ts`), and whether it's Wi-Fi for the data saver.
+- [x] **Phone app: Download the register while signed in.** Today it opens the browser, which isn't signed in. *Done 29 November 2026, not yet tried on a phone:* fetched with the session cookie and handed to the share sheet, to save to Files or Drive or send (`src/lib/download.ts`).
+- [x] **Deleting your own account** (the Play Store asks for it, in the app and on the web). *Done 29 November 2026:* Me → Account → Delete your account, with the password (`abu-api/src/domain/account.ts`). For the Play Store's "delete account" link, give solfascores.com/me (sign in, then Delete your account).
 
 **To check on a phone,** once the Android build is made:
 

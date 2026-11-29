@@ -196,6 +196,10 @@ export default function Me() {
             <Button small kind="ghost" label="Cancel" onPress={() => setOpen(null)} />
           </View>
         </Row>
+        {/* For good, with your password (an MVP need: the Play Store asks for it). */}
+        <Row icon={<CloseIcon color={colors.danger} size={20} />} label="Delete your account" danger open={open === 'delete'} onPress={() => toggle('delete')}>
+          <DeleteAccount onCancel={() => setOpen(null)} />
+        </Row>
       </Section>
 
       {footer}
@@ -626,6 +630,35 @@ function OfflineDetails() {
 }
 
 /** Change your password with the current one; other phones are signed out. */
+/**
+ * Deleting your account: what goes and what stays, then your password. A leader of a group with others is told to
+ * make someone else a leader first (the server says so).
+ */
+function DeleteAccount({ onCancel }: { onCancel: () => void }) {
+  const styles = useStyles();
+  const s = useSession();
+  const [password, setPassword] = useState('');
+  const remove = useMutation({
+    mutationFn: () => s.deleteAccount(password),
+    onSuccess: () => router.replace('/welcome'),
+  });
+  return (
+    <>
+      <Text style={styles.help}>
+        This deletes your account for good: your profile and photo, your own space and setlists, songs only you can see, your replies, attendance and
+        practice, and your direct messages. Songs you shared with your group or everyone stay for them, and your messages in group chats stay as from “a
+        deleted account”. It can’t be undone.
+      </Text>
+      <Field label="Your password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" />
+      {remove.error ? <ErrorText message={remove.error.message} /> : null}
+      <View style={styles.wrap}>
+        <Button small kind="danger" label="Delete my account" onPress={() => remove.mutate()} disabled={!password} busy={remove.isPending} />
+        <Button small kind="ghost" label="Keep it" onPress={onCancel} />
+      </View>
+    </>
+  );
+}
+
 function Password({ onDone }: { onDone: () => void }) {
   const styles = useStyles();
   const colors = useColors();

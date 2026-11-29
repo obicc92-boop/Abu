@@ -101,9 +101,9 @@ export function MessageBubble({
         accessibilityHint="Long press for reactions, reply and more"
         style={[styles.bubble, mine ? [styles.mine, { backgroundColor: colors.ink }] : [styles.theirs, { backgroundColor: colors.card, borderColor: colors.line }]]}
       >
-        {showName && !mine && m.sender_name ? (
-          <Text style={[styles.name, { color: partOf ? partInk(partOf) : colors.accent }]} numberOfLines={1}>
-            {m.sender_name}
+        {showName && !mine && (m.sender_name || !m.sender_id) ? (
+          <Text style={[styles.name, { color: m.sender_name ? (partOf ? partInk(partOf) : colors.accent) : colors.muted }]} numberOfLines={1}>
+            {m.sender_name ?? 'Deleted account'}
           </Text>
         ) : null}
         {m.reply ? (

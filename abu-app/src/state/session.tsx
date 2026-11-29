@@ -54,6 +54,8 @@ interface SessionState {
   /** Reload profile and groups after joining, creating or changing something. */
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account for good (with its password), then forgets everything on this phone, as signing out does. */
+  deleteAccount: (password: string) => Promise<void>;
   loadingMe: boolean;
   /** Why your profile and groups didn't load (nothing saved on the phone either), to say so with Try again. */
   meError: string | null;
@@ -120,11 +122,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setChosen(null);
         writeSetting(GROUP_KEY, null);
       },
+      deleteAccount: async (password) => {
+        // This phone's notifications go first, while there's still an account to say so.
+        await turnOffNotifications().catch(() => {});
+        await api.deleteAccount(password);
+        await clearOutbox().catch(() => {});
+        writeSetting(LAST_KEY, null);
+        await clearOfflineData();
+        setChosen(null);
+        writeSetting(GROUP_KEY, null);
+        // The session is gone on the server; this forgets it here too.
+        await authClient.signOut().catch(() => {});
+        await session.refetch().catch(() => {});
+      },
       loadingMe: me.isPending && status === 'signedIn',
       meError: status === 'signedIn' && !me.data && me.error ? me.error.message || 'Your groups didn’t load.' : null,
       retryMe: () => void me.refetch(),
     };
-  }, [chosen, lookingAround, me, queryClient, user, status]);
+  }, [chosen, lookingAround, me, queryClient, user, status, session]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

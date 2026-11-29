@@ -82,6 +82,7 @@ import { isExpoToken, knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
 import { approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
+import { deleteAccount } from './domain/account';
 import { alertPeople, recentAlerts, type Alert } from './alerts';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
@@ -685,6 +686,21 @@ app.put('/me/avatar', async (c) => {
   return c.json(await getProfile(c.env.DB, me, me));
 });
 
+/** Deleting your own account, with your password (src/domain/account.ts); its files go after the answer. */
+app.post('/me/delete', limited((env) => env.AUTH_LIMIT, byPerson), async (c) => {
+  const password = text(await body(c), 'password');
+  if (!password) throw badRequest('Enter your password to delete your account.');
+  const files = await deleteAccount(c.env.DB, c.get('userId'), password);
+  c.executionCtx.waitUntil(
+    Promise.all([
+      ...files.avatars.map((k) => c.env.AVATARS.delete(k)),
+      ...files.sheets.map((k) => c.env.SHEETS.delete(k)),
+      ...files.covers.map((k) => c.env.COVERS.delete(k)),
+    ]).catch((e: unknown) => console.error('account files:', e)),
+  );
+  return c.json({ ok: true });
+});
+
 app.delete('/me/avatar', async (c) => {
   const me = c.get('userId');
   const old = await setAvatar(c.env.DB, me, null);
@@ -795,6 +811,7 @@ app.post('/groups/:id/events', async (c) => {
     venue: text(b, 'venue'),
     note: text(b, 'note'),
     repeatWeeks: typeof b.repeat_weeks === 'number' ? b.repeat_weeks : 0,
+    alsoAt: Array.isArray(b.also_at) ? b.also_at.filter((t): t is string => typeof t === 'string') : undefined,
   });
   return c.json(event, 201);
 });
