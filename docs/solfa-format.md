@@ -145,7 +145,7 @@ The score shows a bridge note as the sheet does (`ˢd`), and "Doh is D" above th
 - All parts in a section have the same number of bars.
 - Every syllable is a real sol-fa note, with an octave mark the app understands. A bridge note is two notes joined by `=`.
 - Bridge notes in one key change all go to the same key (a warning if one doesn't).
-- Each word line has no more syllables than its part has notes. Held notes and syllables that cover several notes (`-` in words) are allowed.
+- Each word line has no more syllables than its part has notes. Held notes and syllables that cover several notes (`-` in words) are allowed. A line with fewer syllables than notes leaves its last notes without words; the next line's words start on that line's own first note. Syllables past a line's last note go on to the part's next line, and a warning names the line where some are still left over at the end.
 
 ## Getting sheets into the app
 

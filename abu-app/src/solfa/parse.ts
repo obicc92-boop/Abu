@@ -57,6 +57,16 @@ interface RawExpression {
   block?: number;
 }
 
+/** A part line: its first bar (as read, to find it once parts left out of a line rest), how many, and its words. */
+interface RawPartRow {
+  part: string;
+  first: string[] | null;
+  count: number;
+  /** The W lines under it, one after another; `line` is the first's. */
+  words: string[];
+  line: number;
+}
+
 /** A line of music as written: its part lines up to a blank line, and how many bars each part had in it. */
 interface RawBlock {
   counts: Record<string, number>;
@@ -69,6 +79,12 @@ interface RawSection {
   bars: Record<string, string[][]>;
   barLines: Record<string, number[]>;
   words: Record<string, string[]>;
+  /**
+   * Each part line, with the W lines under it, so a line short of words (`riches` typed for "rich-es") doesn't take
+   * the next line's (owner's request, 29 November 2026: from there on, the score showed the words a line or more
+   * away from their notes).
+   */
+  partRows: RawPartRow[];
   /** Words from a W line with no part above it in the section: used by every part without its own. */
   sharedWords: string[] | null;
   marks: RawMark[];
@@ -126,6 +142,8 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
   const rawKeys: RawKeyChange[] = [];
   let cur: RawSection | null = null;
   let lastPart: string | null = null;
+  /** The last part line read, for the W lines under it (none after a part's empty row). */
+  let lastRow: RawPartRow | null = null;
   let inVerses = false;
   let versePara: string[] = [];
   /** Header values found in the text (kept on an object so callbacks can set them). */
@@ -137,10 +155,11 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
   const blockAt = (s: RawSection): number | undefined => (open && s.blocks.includes(open) ? undefined : s.blocks.length);
 
   const newSection = (name: string): RawSection => {
-    const s: RawSection = { name, order: [], bars: {}, barLines: {}, words: {}, sharedWords: null, marks: [], expressions: [], blocks: [] };
+    const s: RawSection = { name, order: [], bars: {}, barLines: {}, words: {}, partRows: [], sharedWords: null, marks: [], expressions: [], blocks: [] };
     raw.push(s);
     cur = s;
     lastPart = null;
+    lastRow = null;
     open = null;
     return s;
   };
@@ -301,7 +320,11 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
         newSection(pretty);
         return;
       }
-      if (LABEL_ONLY_RE.test(line)) return;
+      if (LABEL_ONLY_RE.test(line)) {
+        // A part's empty row: words under it have no notes of their own.
+        if (!/^(w|words):?$/i.test(line)) lastRow = null;
+        return;
+      }
 
       const m = line.match(PART_LINE_RE);
       if (!m) {
@@ -314,8 +337,14 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
 
       if (/^(w|words)$/i.test(rawLabel)) {
         const words = splitWords(body);
-        if (lastPart) s.words[lastPart] = (s.words[lastPart] ?? []).concat(words);
-        else s.sharedWords = (s.sharedWords ?? []).concat(words);
+        if (lastPart) {
+          s.words[lastPart] = (s.words[lastPart] ?? []).concat(words);
+          // With the notes it's under (a second W line under the same notes goes on from the first).
+          if (lastRow) {
+            if (!lastRow.words.length) lastRow.line = ln;
+            lastRow.words = lastRow.words.concat(words);
+          } else if (words.length) warnings.push({ message: `Line ${ln}: these words have no notes above them, so they won’t show.`, line: ln });
+        } else s.sharedWords = (s.sharedWords ?? []).concat(words);
         return;
       }
       if (/^[drmfslt]/.test(rawLabel) && rawLabel.length <= 2 && !/^[SATB]/.test(rawLabel)) {
@@ -337,6 +366,8 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
       const before = s.bars[label].length;
       readBars(s, label, body, ln);
       open.counts[label] = (open.counts[label] ?? 0) + s.bars[label].length - before;
+      lastRow = { part: label, first: s.bars[label][before] ?? null, count: s.bars[label].length - before, words: [], line: ln };
+      s.partRows.push(lastRow);
     });
   flushVerse();
   for (const s of raw) restInLinesLeftOut(s, rawKeys);
@@ -501,23 +532,54 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
       if (words) {
         const ly: Record<number, string> = (sec.lyrics[p] = {});
         sec.words[p] = words;
-        let wi = 0;
         // A note under a slur shares the syllable before it.
         const sung = onsets.filter((o) => !o.slurred);
-        for (const o of sung) {
-          if (wi >= words.length) break;
-          const w = words[wi++];
-          if (w === '-' || w === '_') continue;
-          o.lyric = w;
-          const b = Math.floor(o.start + EPS);
-          ly[b] = ly[b] ? `${ly[b]} ${w}` : w;
-        }
-        if (words.length > sung.length && (own || !sharedWarned)) {
-          if (!own) sharedWarned = true;
-          warnings.push({
-            message: `${partName(p)}${rs.name ? ` in ${rs.name}` : ''}: ${words.length} syllables for ${sung.length} notes. Some words won’t show.`,
-            part: p,
-          });
+        // Syllables to notes in turn; "-" or "_" passes a note over.
+        const give = (notes: NoteEvent[], given: string[]) => {
+          let wi = 0;
+          for (const o of notes) {
+            if (wi >= given.length) break;
+            const w = given[wi++];
+            if (w === '-' || w === '_') continue;
+            o.lyric = w;
+            const b = Math.floor(o.start + EPS);
+            ly[b] = ly[b] ? `${ly[b]} ${w}` : w;
+          }
+        };
+        const where = rs.name ? ` in ${rs.name}` : '';
+        if (own) {
+          // Line by line: a line's W lines go with its notes, and words left over carry on to the part's next line,
+          // before that line's own (a sheet's lines of words and of music don't always break at the same place).
+          // But a line short of words leaves its last notes without: it doesn't take the next line's.
+          let carry: string[] = [];
+          let lastFrom = 0;
+          let lastLine: number | undefined;
+          for (const row of rs.partRows) {
+            if (row.part !== p) continue;
+            const from = row.first ? bars.indexOf(row.first) : -1;
+            const notes = from < 0 ? [] : sung.filter((o) => o.bar - barNo - 1 >= from && o.bar - barNo - 1 < from + row.count);
+            const given = carry.concat(row.words);
+            give(notes, given);
+            carry = given.slice(notes.length);
+            if (row.words.length || from >= 0) {
+              lastFrom = Math.max(0, from);
+              lastLine = row.words.length ? row.line : lastLine;
+            }
+          }
+          if (carry.length) {
+            warnings.push({
+              message: `${partName(p)}${where}, the line from bar ${barNo + lastFrom + 1}: ${carry.length} syllable${carry.length === 1 ? '' : 's'} too many for its notes. Some words won’t show.`,
+              part: p,
+              bar: barNo + lastFrom + 1,
+              ...(lastLine ? { line: lastLine } : {}),
+            });
+          }
+        } else {
+          give(sung, words);
+          if (words.length > sung.length && !sharedWarned) {
+            sharedWarned = true;
+            warnings.push({ message: `${partName(p)}${where}: ${words.length} syllables for ${sung.length} notes. Some words won’t show.`, part: p });
+          }
         }
       }
     }

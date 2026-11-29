@@ -410,7 +410,42 @@ describe('format table: words', () => {
   it('warns when there are more syllables than notes', () => {
     const song = parse(['S  d :r /m :f |', 'W  one two three four five']);
     expect(song.errors).toEqual([]);
-    expect(messages(song.warnings)).toEqual(['Soprano: 5 syllables for 4 notes. Some words won’t show.']);
+    expect(messages(song.warnings)).toEqual(['Soprano, the line from bar 1: 1 syllable too many for its notes. Some words won’t show.']);
+  });
+
+  // Owner's request, 29 November 2026: in Worthy is the Lamb a line typed "riches" for "rich-es" took the next
+  // line's first words, and every word after it was a note or more away from where its line put it.
+  it('keeps each line’s words with that line’s notes, a line short of words or not', () => {
+    const song = parse(['S  d :r /m :f |', 'W  one two', '', 'S  s :l /t :d\' |', 'W  five six seven eight']);
+    expect(song.events.S.map((e) => e.lyric ?? '')).toEqual(['one', 'two', '', '', 'five', 'six', 'seven', 'eight']);
+    expect(song.warnings).toEqual([]);
+  });
+
+  it('carries words written past a line’s end on to the next line, before its own', () => {
+    // As sheets' lines of words and of music don't always break at the same place.
+    const song = parse(['S  d :r /m :f |', 'W  one two three four five', 'S  s :l /t :d\' |', 'W  six seven eight nine']);
+    expect(song.events.S.map((e) => e.lyric)).toEqual(['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight']);
+    expect(messages(song.warnings)).toEqual(['Soprano, the line from bar 2: 1 syllable too many for its notes. Some words won’t show.']);
+    const alone = parse(['S  d :r /m :f |', 'W  one two three four five six', 'S  s :l /t :d\' |']);
+    expect(alone.events.S.map((e) => e.lyric ?? '')).toEqual(['one', 'two', 'three', 'four', 'five', 'six', '', '']);
+  });
+
+  it('keeps each part’s words with its own lines, with a part left out of a line', () => {
+    // The altos rest through the first line (a soprano solo), so their bars move on; their words stay put.
+    const song = parse(['S  d :r /m :f |', 'W  so-lo', '', 'S  s :l /t :d\' |', 'W  all to-geth-er', 'A  m :f /s :l |', 'W  al-tos here']);
+    expect(song.events.S.map((e) => e.lyric ?? '')).toEqual(['so-', 'lo', '', '', 'all', 'to-', 'geth-', 'er']);
+    expect(song.events.A.map((e) => e.lyric ?? '')).toEqual(['al-', 'tos', 'here', '']);
+  });
+
+  it('warns about words under a part’s empty row', () => {
+    const song = parse(['S  d :r /m :f |', 'W  one two three four', 'S', 'W  lost words']);
+    expect(song.events.S.map((e) => e.lyric)).toEqual(['one', 'two', 'three', 'four']);
+    expect(messages(song.warnings)).toEqual(['Line 4: these words have no notes above them, so they won’t show.']);
+  });
+
+  it('still runs words written before any part through the section, for every part', () => {
+    const song = parse(['W  one two three four five six', 'S  d :r /m :f |', 'S  s :l /t :d\' |']);
+    expect(song.events.S.map((e) => e.lyric ?? '')).toEqual(['one', 'two', 'three', 'four', 'five', 'six', '', '']);
   });
 });
 
