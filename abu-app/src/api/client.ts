@@ -83,6 +83,12 @@ export interface Song {
   /** Who can see it: whoever shared it, the group it was shared from, or everyone. */
   audience: Audience;
   /**
+   * Shared with everyone: waiting for an admin, live, or not (with the admin's note); until it's live, its group (or
+   * whoever shared it) sees it. null for a song not shared with everyone.
+   */
+  review: Review | null;
+  review_note: string | null;
+  /**
    * Its cover picture (colleagues' request, 25 November 2026, for a Home like a music app's): one its creator chose,
    * or one made by AI; `coverUrl` gives its address. Without one, the app draws a cover of its own.
    */
@@ -228,6 +234,36 @@ export interface GroupEvent {
   note: string;
   /** Number of songs in its order (in lists). */
   songs?: number;
+}
+
+export type Review = 'pending' | 'approved' | 'declined';
+
+/** A song as the admin page lists it (no sol-fa). */
+export interface AdminSong {
+  id: string;
+  title: string;
+  composer: string;
+  doh: number;
+  time_signature: string;
+  tags: string[];
+  cover_key: string | null;
+  audience: Audience;
+  review: Review | null;
+  review_note: string | null;
+  shared_by: string | null;
+  shared_by_name: string | null;
+  group_name: string | null;
+  created_at: string;
+  updated_at: string;
+  reviewed_at: string | null;
+}
+
+export interface AdminQueue {
+  waiting: AdminSong[];
+  yours: AdminSong[];
+  declined: AdminSong[];
+  live: AdminSong[];
+  kept: AdminSong[];
 }
 
 export interface OrderItem {
@@ -392,7 +428,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (method: string, data: unknown): RequestInit => ({ method, body: JSON.stringify(data) });
 
 export const api = {
-  me: () => request<{ profile: Profile; groups: MyGroup[] }>('/me'),
+  me: () => request<{ profile: Profile; groups: MyGroup[]; admin: { waiting: number } | null }>('/me'),
+  /** The admin page (admins only): songs waiting, your own not live, said no to, live, and others' kept ones. */
+  adminSongs: () => request<AdminQueue>('/admin/songs'),
+  /** Live for everyone: a song shared with everyone, or your own. */
+  approveSong: (songId: string) => request<{ ok: true }>(`/admin/songs/${songId}/approve`, { method: 'POST' }),
+  /** Not live: said no to, or taken down, with a note for whoever shared it. */
+  declineSong: (songId: string, note: string | null) => request<{ ok: true }>(`/admin/songs/${songId}/decline`, json('POST', { note })),
   updateMe: (patch: { display_name: string }) => request<Profile>('/me', json('PATCH', patch)),
   /** Your profile picture: a small square JPEG (src/lib/avatar-photo.ts), or taken away. */
   setAvatar: (image: Blob, type: string) => request<Profile>('/me/avatar', { method: 'PUT', body: image, headers: { 'Content-Type': type } }),

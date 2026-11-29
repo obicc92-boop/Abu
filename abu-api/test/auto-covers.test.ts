@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { autoCoverSong, autoCoverTag, coverWhatHomeShowed, knownTag, PER_VISIT, RETRY_HOURS } from '../src/auto-covers';
 import { coverMaker, sceneWriter } from '../src/covers';
 import type { HomeFeed } from '../src/domain/home';
-import { call, send, signUp } from './helpers';
+import { call, publish, send, signUp } from './helpers';
 
 const GOOD = 'S  d :r /m :f | s :- /- :- |\nW  Glo-ry to God on high';
 /** What the replaced AI gives back: a JPEG's first bytes. */
@@ -32,6 +32,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 async function songOf(cookie: string, title: string, tags: string[] = []) {
   const res = await send<{ id: string }>('/songs', 'POST', cookie, { title, composer: 'Test Composer', tags, solfa: GOOD, audience: 'everyone' });
   expect(res.status).toBe(201);
+  await publish(res.body.id);
   return res.body.id;
 }
 

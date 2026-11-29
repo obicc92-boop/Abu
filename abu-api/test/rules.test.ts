@@ -51,7 +51,8 @@ async function world() {
     await joinGroup(db, id[who], group.invite_code!.toLowerCase(), part);
   }
   await setRole(db, id.emeka, group.id, id.chiamaka, 'part_leader');
-  const song = await shareSong(db, id.emeka, { title: 'Ekele Diri Chukwu', composer: 'Demo arrangement', doh: 5, solfa: 'S  d :r /m :f |', shared_from_group: group.id });
+  // Shared as an admin would, so it's live for everyone (others' songs for everyone wait for an admin: admin.test.ts).
+  const song = await shareSong(db, id.emeka, { title: 'Ekele Diri Chukwu', composer: 'Demo arrangement', doh: 5, solfa: 'S  d :r /m :f |', shared_from_group: group.id }, true);
   const event = await createEvent(db, id.emeka, group.id, { kind: 'rehearsal', title: 'Thursday rehearsal', startsAt: new Date().toISOString(), venue: 'Parish hall' });
   await addToOrder(db, id.emeka, event.id, { songId: song.id, section: 'Thanksgiving' });
   return { db, id, group, song, event };
@@ -150,7 +151,7 @@ describe('Songs and repertoire', () => {
     const { db, id, group, song } = await world();
     expect((await editSong(db, id.adaeze, song.id, { composer: 'Arr. A. Obi' })).composer).toBe('Arr. A. Obi');
     await expect(editSong(db, id.tobi, song.id, { composer: 'Tobi' })).rejects.toMatchObject(denied());
-    const tobiSong = await shareSong(db, id.tobi, { title: 'Amazing Grace' });
+    const tobiSong = await shareSong(db, id.tobi, { title: 'Amazing Grace' }, true);
     await expect(editSong(db, id.adaeze, tobiSong.id, { title: 'Changed' })).rejects.toMatchObject(denied());
     await expect(shareSong(db, id.tobi, { title: 'Sneaky', shared_from_group: group.id })).rejects.toMatchObject(denied());
   });

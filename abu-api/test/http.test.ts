@@ -16,7 +16,7 @@ describe('API', () => {
 
   it('lists and finds public songs without signing in', async () => {
     await ensureUser(env.DB, { id: 'http-user', name: 'Tester' });
-    const song = await shareSong(env.DB, 'http-user', { title: 'Amazing Grace', doh: 7, time_signature: '3/4' });
+    const song = await shareSong(env.DB, 'http-user', { title: 'Amazing Grace', doh: 7, time_signature: '3/4' }, true);
     const list = await (await SELF.fetch('https://abu.test/api/songs?q=grace')).json<{ id: string }[]>();
     expect(list.map((s) => s.id)).toContain(song.id);
     const one = await SELF.fetch(`https://abu.test/api/songs/${song.id}`);

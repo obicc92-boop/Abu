@@ -39,6 +39,8 @@ interface SessionState {
   email: string | null;
   profile: Profile | null;
   groups: MyGroup[];
+  /** An admin (named on the server), with how many songs wait for one; null for anyone else. */
+  admin: { waiting: number } | null;
   /** The group the tabs show: your choice, else your first choir, else your own space. */
   group: MyGroup | null;
   /** Your own space ("My space"). */
@@ -85,6 +87,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       email: user?.email ?? null,
       profile: me.data?.profile ?? null,
       groups,
+      admin: me.data?.admin ?? null,
       group,
       personal,
       setGroup: (id) => {

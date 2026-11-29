@@ -56,6 +56,7 @@ import {
   reportCsv,
   type AttendanceStatus,
 } from './domain/attendance';
+import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
@@ -89,7 +90,7 @@ import { checkImage, checkLine, cloudflareReady, fixLine, partOf, readHeading, r
 import { AppError, badRequest, notFound } from './errors';
 import { sitePage } from './share';
 
-type App = { Bindings: Env; Variables: { userId: string } };
+type App = { Bindings: Env; Variables: { userId: string; admin: boolean } };
 
 const app = new Hono<App>().basePath('/api');
 
@@ -132,7 +133,7 @@ app.get('/songs/:id/sheet', async (c) => {
       'content-type': song.sheet_type ?? 'application/octet-stream',
       'content-disposition': `inline; filename="${name}.${ext}"`,
       // A song not for everyone isn't kept by shared caches.
-      'cache-control': song.audience === 'everyone' ? 'public, max-age=86400' : 'private, max-age=86400',
+      'cache-control': song.audience === 'everyone' && song.review === 'approved' ? 'public, max-age=86400' : 'private, max-age=86400',
     },
   });
 });
@@ -183,6 +184,8 @@ const signedIn = createMiddleware<App>(async (c, next) => {
   const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
   if (!session) throw new AppError(401, 'Sign in first.');
   c.set('userId', session.user.id);
+  // An admin: named by email in the ADMIN_EMAILS secret (src/domain/admin.ts).
+  c.set('admin', adminEmails(c.env.ADMIN_EMAILS).has(session.user.email.toLowerCase()));
   await next();
 });
 
@@ -217,14 +220,14 @@ app.post('/songs', signedIn, async (c) => {
     ...songInput(b),
     title: text(b, 'title') ?? '',
     shared_from_group: text(b, 'shared_from_group') ?? null,
-  });
+  }, c.get('admin'));
   // A new song gets a cover made by AI, after the answer has gone (src/auto-covers.ts): it's there by the time the
   // song shows on Home, unless its sharer chooses a picture first.
   if (c.env.AUTO_COVERS === 'on') c.executionCtx.waitUntil(autoCoverSong(c.env, song.id).catch((e) => console.error('auto covers:', e)));
   return c.json(song, 201);
 });
 
-app.patch('/songs/:id', signedIn, async (c) => c.json(await editSong(c.env.DB, c.get('userId'), c.req.param('id'), songInput(await body(c)))));
+app.patch('/songs/:id', signedIn, async (c) => c.json(await editSong(c.env.DB, c.get('userId'), c.req.param('id'), songInput(await body(c)), c.get('admin'))));
 
 app.delete('/songs/:id', signedIn, async (c) => {
   const { sheet, cover } = await deleteSong(c.env.DB, c.get('userId'), c.req.param('id'));
@@ -518,10 +521,32 @@ app.use('/groups', signedIn);
 app.use('/groups/*', signedIn);
 app.use('/events/*', signedIn);
 app.use('/notices/*', signedIn);
+app.use('/admin/*', signedIn);
 
 app.get('/me', async (c) => {
   const me = c.get('userId');
-  return c.json({ profile: await getProfile(c.env.DB, me, me), groups: await myGroups(c.env.DB, me) });
+  const admin = c.get('admin');
+  // The profile's admin flag follows ADMIN_EMAILS, for the song rules; the app opens with this, so it's kept up here.
+  await syncAdmin(c.env.DB, me, admin);
+  return c.json({ profile: await getProfile(c.env.DB, me, me), groups: await myGroups(c.env.DB, me), admin: admin ? { waiting: await waitingCount(c.env.DB) } : null });
+});
+
+/* ---------- The admin page (src/domain/admin.ts) ---------- */
+
+const adminOnly = createMiddleware<App>(async (c, next) => {
+  if (!c.get('admin')) throw new AppError(403, 'Only an admin can do that.');
+  await syncAdmin(c.env.DB, c.get('userId'), true);
+  await next();
+});
+app.get('/admin/songs', adminOnly, async (c) => c.json(await adminQueue(c.env.DB, c.get('userId'))));
+app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
+  await approveSong(c.env.DB, c.get('userId'), c.req.param('id'));
+  return c.json({ ok: true });
+});
+app.post('/admin/songs/:id/decline', adminOnly, async (c) => {
+  const note = (await body(c)).note;
+  await declineSong(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);
+  return c.json({ ok: true });
 });
 
 app.patch('/me', async (c) => {

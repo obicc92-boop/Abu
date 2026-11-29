@@ -7,7 +7,7 @@ import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 import type { HomeFeed, HomeSong } from '../src/domain/home';
-import { call, send, signUp } from './helpers';
+import { call, publish, send, signUp } from './helpers';
 
 const GOOD = 'S  d :r /m :f | s :- /- :- |\nW  Glo-ry to God on high';
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
@@ -27,6 +27,8 @@ const unique = (word: string) => `${word}${crypto.randomUUID().slice(0, 8)}`;
 async function share(cookie: string, song: Record<string, unknown>) {
   const res = await send<{ id: string }>('/songs', 'POST', cookie, { solfa: GOOD, ...song });
   expect(res.status).toBe(201);
+  // A song for everyone goes live once an admin approves it (admin.test.ts).
+  if (!song.audience || song.audience === 'everyone') await publish(res.body.id);
   return res.body.id;
 }
 const play = (songId: string, cookie: string, day?: string) => send(`/songs/${songId}/plays`, 'POST', cookie, day ? { day } : {});
