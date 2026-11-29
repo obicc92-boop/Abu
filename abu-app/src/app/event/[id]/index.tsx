@@ -1,7 +1,8 @@
 /**
  * A service, rehearsal or concert: when and where, your reply, the song order
  * by section, Rehearse and Perform, and (for leaders) how ready each part is.
- * A Catholic choir's Mass shows the Church's day (src/liturgy).
+ * A Catholic choir's Mass and an Anglican choir's service show the Church's day
+ * and its readings (src/liturgy).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -11,13 +12,13 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { api, eventLink, whatsappUrl, type EventDetails, type OrderItem, type Reply } from '@/api/client';
 import { CheckedIn, CheckIn } from '@/components/check-in';
 import { ChurchDay } from '@/components/church-day';
-import { MassReadings } from '@/components/mass-readings';
+import { ChurchReadings } from '@/components/church-readings';
 import { Readiness } from '@/components/readiness';
 import { ReplyButtons } from '@/components/reply-buttons';
 import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { checkInOpen, fmtDate, fmtTime, hasStarted, isOver, relDay } from '@/lib/dates';
 import { kindLabel, kindNoun } from '@/lib/group-types';
-import { massOf } from '@/liturgy/calendar';
+import { churchDayFor } from '@/liturgy/church-day';
 import { bySection } from '@/lib/order';
 import { KEY_NAMES, partPlural } from '@/solfa';
 import { useSession } from '@/state/session';
@@ -55,7 +56,7 @@ function EventView({ details }: { details: EventDetails }) {
   const when = relDay(e.starts_at);
   const start = new Date(e.starts_at);
   const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
-  const churchDay = type === 'catholic' && e.kind === 'service' ? massOf(start, time) : null;
+  const churchDay = churchDayFor(type, e.kind, start, time);
 
   return (
     <Page>
@@ -72,8 +73,8 @@ function EventView({ details }: { details: EventDetails }) {
         </Text>
         {when ? <Text style={[styles.badge, styles.badgeDark]}>{when}</Text> : past ? <Text style={styles.badge}>past</Text> : null}
       </View>
-      {churchDay ? <ChurchDay day={churchDay} vigil={churchDay.vigil} card /> : null}
-      {churchDay ? <MassReadings day={churchDay} vigil={churchDay.vigil} time={time} /> : null}
+      {churchDay ? <ChurchDay view={churchDay} card /> : null}
+      {churchDay ? <ChurchReadings view={churchDay} /> : null}
       {e.note ? (
         <Card tone="sand">
           <Body>{e.note}</Body>

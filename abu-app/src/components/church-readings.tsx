@@ -1,26 +1,35 @@
 /**
- * A Mass's readings, as references (src/liturgy/readings.ts): first reading, psalm, second reading, Gospel and the
- * rest, with "or" for a shorter form or a choice; on a memorial, the saint's own readings too. On a Mass's page and
- * its song order, to help choose songs. Shows nothing until the references have loaded.
+ * A service's readings, as references: a Catholic Mass's (src/liturgy/readings.ts: first reading, psalm, second
+ * reading, Gospel and the rest, with "or" for a shorter form or a choice, and on a memorial the saint's own), or an
+ * Anglican service's Holy Communion readings (src/liturgy/anglican-readings.ts: psalm, Old Testament, Epistle,
+ * Gospel). On a service's page and its song order, to help choose songs. Shows nothing until they've loaded, or on a
+ * day that has none (an Anglican weekday).
  */
 import { Text, View } from 'react-native';
 
 import { Card, Kicker } from '@/components/ui';
-import type { LiturgicalDay } from '@/liturgy/calendar';
-import { readingsFor, type Reading } from '@/liturgy/readings';
-import { useReadingsData } from '@/liturgy/use-readings';
+import { anglicanReadings } from '@/liturgy/anglican-readings';
+import type { ChurchDayView } from '@/liturgy/church-day';
+import { readingsFor, type MassReadings, type Reading } from '@/liturgy/readings';
+import { useAnglicanData, useReadingsData } from '@/liturgy/use-readings';
 import { makeStyles } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
-export function MassReadings({ day, vigil, time }: { day: LiturgicalDay; vigil: boolean; time: string }) {
+export function ChurchReadings({ view }: { view: ChurchDayView }) {
   const styles = useStyles();
-  const data = useReadingsData();
-  if (!data.data) return null;
-  const r = readingsFor(day, data.data, { vigil, time });
-  if (!r.readings.length && !r.saint) return null;
+  const catholic = useReadingsData(!!view.catholic);
+  const anglican = useAnglicanData(!!view.anglican);
+  let r: MassReadings | null = null;
+  let kicker = 'Readings';
+  if (view.catholic && catholic.data) r = readingsFor(view.catholic, catholic.data, { vigil: view.vigil, time: view.time });
+  if (view.anglican && anglican.data) {
+    r = { readings: anglicanReadings(view.anglican, anglican.data) };
+    kicker = 'Holy Communion readings';
+  }
+  if (!r || (!r.readings.length && !r.saint)) return null;
   return (
     <Card>
-      <Kicker>{r.mass ? `Readings · ${r.mass}` : 'Readings'}</Kicker>
+      <Kicker>{r.mass ? `${kicker} · ${r.mass}` : kicker}</Kicker>
       <Rows readings={r.readings} />
       {r.saint ? (
         <>

@@ -1,8 +1,9 @@
 /**
  * Plan a service, rehearsal or concert (or a setlist in your own space), or
  * change one (?id=...). Dates and times are picked with taps; rehearsals can
- * repeat weekly. A Catholic choir's Mass shows the Church's day for the date
- * (src/liturgy), whose name is the title until the leader types one.
+ * repeat weekly. A Catholic choir's Mass, or an Anglican choir's service, shows
+ * the Church's day for the date (src/liturgy), whose name is the title until the
+ * leader types one.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -14,7 +15,7 @@ import { ChurchDay } from '@/components/church-day';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { addDays, dayMonthYear, fmtDate, fromDayMonthYear, startOfDay } from '@/lib/dates';
 import { defaultTitle, kindLabel } from '@/lib/group-types';
-import { massOf } from '@/liturgy/calendar';
+import { churchDayFor } from '@/liturgy/church-day';
 import { useOnline } from '@/lib/online';
 import { useSession } from '@/state/session';
 import { makeStyles } from '@/theme/theme';
@@ -76,9 +77,10 @@ function Editor({ event }: { event?: GroupEvent }) {
 
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(startOfDay(new Date()), i)), []);
   const when = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{1,2}:\d{2}$/.test(time) ? new Date(`${date}T${time.padStart(5, '0')}:00`) : null;
-  // A Catholic choir's Mass: the Church's day for the date (from 4 PM the evening before a Sunday, that Sunday's).
+  // A Catholic choir's Mass or an Anglican choir's service: the Church's day for the date (a Catholic Mass from 4 PM
+  // the evening before a Sunday is that Sunday's).
   const dayValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(new Date(`${date}T12:00:00`).getTime());
-  const churchDay = group?.type === 'catholic' && kind === 'service' && dayValid ? massOf(date, /^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '') : null;
+  const churchDay = dayValid ? churchDayFor(group?.type, kind, date, /^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '') : null;
   const shownTitle = titleTouched ? title : (churchDay?.title ?? (group ? defaultTitle(group.type, kind) : ''));
   const valid = !!shownTitle.trim() && !!when && !Number.isNaN(when.getTime());
 
@@ -168,7 +170,7 @@ function Editor({ event }: { event?: GroupEvent }) {
             {fmtDate(when)} {when.getFullYear()} at {timeLabel(hhmm(when))}
           </Body>
         ) : null}
-        {churchDay ? <ChurchDay day={churchDay} vigil={churchDay.vigil} /> : null}
+        {churchDay ? <ChurchDay view={churchDay} /> : null}
       </Card>
 
       {kind === 'rehearsal' && !editing ? (
