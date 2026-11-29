@@ -14,7 +14,7 @@ import { CheckedIn, CheckIn } from '@/components/check-in';
 import { ChurchDay } from '@/components/church-day';
 import { ChurchReadings } from '@/components/church-readings';
 import { Readiness } from '@/components/readiness';
-import { ReplyButtons } from '@/components/reply-buttons';
+import { ReasonBox, ReplyButtons } from '@/components/reply-buttons';
 import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { checkInOpen, fmtDate, fmtTime, hasStarted, isOver, relDay } from '@/lib/dates';
 import { kindLabel, kindNoun } from '@/lib/group-types';
@@ -172,22 +172,27 @@ function ReplyCard({ details }: { details: EventDetails }) {
   const styles = useStyles();
   const queryClient = useQueryClient();
   const send = useMutation({
-    mutationFn: (status: Reply) => api.reply(details.event.id, status),
+    mutationFn: ({ status, reason }: { status: Reply; reason?: string | null }) => api.reply(details.event.id, status, reason),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['event', details.event.id] });
       void queryClient.invalidateQueries({ queryKey: ['replies', details.event.id] });
     },
   });
-  const mine = send.isPending ? send.variables : details.my_reply;
+  const mine = send.isPending ? send.variables.status : details.my_reply;
   const { going, cant } = details.replies;
   return (
     <Card>
       <Kicker>Are you coming?</Kicker>
-      <ReplyButtons value={mine ?? null} onChange={(v) => send.mutate(v)} />
-      {mine === 'cant' ? <Text style={styles.small}>Your leader will see you as excused.</Text> : null}
+      <ReplyButtons value={mine ?? null} onChange={(status) => send.mutate({ status })} />
+      {mine === 'cant' ? (
+        <>
+          <Text style={styles.small}>Your leader will see you as excused.</Text>
+          <ReasonBox saved={details.my_reason} sending={send.isPending} onSend={(reason) => send.mutate({ status: 'cant', reason })} />
+        </>
+      ) : null}
       {going || cant ? (
         <Text style={styles.small}>
-          {going} going{cant ? ` · ${cant} can’t come` : ''}
+          {going} will attend{cant ? ` · ${cant} won’t attend` : ''}
         </Text>
       ) : null}
       {send.error ? <ErrorText message={send.error.message} /> : null}
@@ -210,22 +215,34 @@ function WhoIsComing({ details }: { details: EventDetails }) {
 
   const people = members.data.filter((m) => m.status === 'active' && (!partLeader || m.part === partLeader));
   const reply = new Map(replies.data.map((r) => [r.user_id, r.status]));
+  const reasonOf = new Map(replies.data.map((r) => [r.user_id, r.reason]));
   const going = people.filter((m) => reply.get(m.user_id) === 'going');
   const cant = people.filter((m) => reply.get(m.user_id) === 'cant');
   const none = people.filter((m) => !reply.has(m.user_id));
   const names = (list: typeof people) => list.map((m) => m.display_name).join(', ');
-  const reminder = `Please reply on SolfaScores: are you coming to ${e.title} on ${fmtDate(e.starts_at)} at ${fmtTime(e.starts_at)}? Tap Going or Can’t come: ${eventLink(e.id)}`;
+  const reminder = `Please reply on SolfaScores: are you coming to ${e.title} on ${fmtDate(e.starts_at)} at ${fmtTime(e.starts_at)}? Tap “I will attend” or “I won’t attend”: ${eventLink(e.id)}`;
 
   return (
     <Card>
       <Kicker>{partLeader ? `Who’s coming · ${partPlural(partLeader)}` : 'Who’s coming'}</Kicker>
       <Text style={styles.title}>
-        {going.length} going · {cant.length} can’t come · {none.length} no reply yet
+        {going.length} will attend · {cant.length} won’t attend · {none.length} no reply yet
       </Text>
       {open ? (
         <View style={{ gap: 6 }}>
-          {going.length ? <Text style={styles.small}>Going: {names(going)}</Text> : null}
-          {cant.length ? <Text style={styles.small}>Can’t come: {names(cant)}</Text> : null}
+          {going.length ? <Text style={styles.small}>Will attend: {names(going)}</Text> : null}
+          {cant.length ? (
+            <View style={{ gap: 3 }}>
+              <Text style={styles.small}>Won’t attend:</Text>
+              {cant.map((m) => (
+                <Text key={m.user_id} style={styles.small}>
+                  {'  • '}
+                  {m.display_name}
+                  {reasonOf.get(m.user_id) ? `: “${reasonOf.get(m.user_id)}”` : ''}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           {none.length ? <Text style={styles.small}>No reply yet: {names(none)}</Text> : null}
         </View>
       ) : null}
@@ -277,7 +294,7 @@ function AttendanceSection({ details }: { details: EventDetails }) {
   return (
     <Card>
       <Kicker>Your attendance</Kicker>
-      <Text style={styles.title}>{details.my_attendance ? MARK_LABEL[details.my_attendance] : details.my_reply === 'cant' ? 'Excused (you said you can’t come)' : 'Not marked yet'}</Text>
+      <Text style={styles.title}>{details.my_attendance ? MARK_LABEL[details.my_attendance] : details.my_reply === 'cant' ? 'Excused (you said you won’t attend)' : 'Not marked yet'}</Text>
     </Card>
   );
 }

@@ -200,6 +200,7 @@ export default function Home() {
           group={g}
           event={upcoming.service}
           myReply={upcoming.serviceDetails?.my_reply ?? null}
+          myReason={upcoming.serviceDetails?.my_reason ?? null}
           songs={upcoming.serviceDetails?.items.length}
           canEditOrder={!!upcoming.serviceDetails?.can_edit_order}
         />
@@ -526,12 +527,14 @@ function NextService({
   group,
   event,
   myReply,
+  myReason,
   songs,
   canEditOrder,
 }: {
   group: MyGroup;
   event: GroupEvent;
   myReply: Reply | null;
+  myReason: string | null;
   songs?: number;
   canEditOrder: boolean;
 }) {
@@ -560,6 +563,14 @@ function NextService({
         {countdown ? <Text style={styles.countdown}>{countdown}</Text> : null}
       </Pressable>
       {!personal ? <ReplyButtons light value={mine} onChange={(v) => send.mutate(v)} /> : null}
+      {!personal && mine === 'cant' ? (
+        // Why, on the service's page, where there's room to write it.
+        <Pressable onPress={open} accessibilityRole="link" hitSlop={6}>
+          <Text style={styles.onHero} numberOfLines={2}>
+            {myReason ? `You said: “${myReason}” · Change ›` : 'Say why you can’t come ›'}
+          </Text>
+        </Pressable>
+      ) : null}
       {send.error ? <ErrorText message={send.error.message} /> : null}
       <View style={styles.row}>
         <Button

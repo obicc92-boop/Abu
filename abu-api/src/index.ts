@@ -717,8 +717,11 @@ app.post('/events/:id/copy-order', async (c) => {
 });
 
 app.put('/events/:id/reply', async (c) => {
-  const status = text(await body(c), 'status') as Reply | undefined;
-  await reply(c.env.DB, c.get('userId'), c.req.param('id'), status ?? ('' as Reply));
+  const input = await body(c);
+  const status = text(input, 'status') as Reply | undefined;
+  // Why you can't come: text, null to take it away, or left out to keep it.
+  const reason = 'reason' in input ? (typeof input.reason === 'string' ? input.reason : null) : undefined;
+  await reply(c.env.DB, c.get('userId'), c.req.param('id'), status ?? ('' as Reply), reason);
   return c.json({ ok: true });
 });
 

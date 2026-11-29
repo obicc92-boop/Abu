@@ -3,7 +3,7 @@
  * orders; and replies ("Going" / "Can't come"). Leaders plan; members read and reply.
  */
 import { badRequest, conflict, friendly, notFound } from '../errors';
-import { canEditOrders, groupOfEvent, newId, nowIso, requireLeader, requireMember, requireOrderEditor, type Role } from './access';
+import { canEditOrders, groupOfEvent, newId, nowIso, requireLeader, requireMember, requireOrderEditor, seesReason, type Role } from './access';
 import { getSong } from './songs';
 
 export type EventKind = 'service' | 'rehearsal' | 'concert';
@@ -42,6 +42,8 @@ export interface EventDetails {
   event: GroupEvent;
   items: OrderItem[];
   my_reply: Reply | null;
+  /** Why you can't come, as you wrote it (with "Can't come" only). */
+  my_reason: string | null;
   replies: { going: number; cant: number };
   /** Your role in the event's group: the app shows planning tools to leaders. */
   my_role: Role;
@@ -152,7 +154,7 @@ export async function eventDetails(db: D1Database, me: string, eventId: string):
   const [event, items, mine, counts, att, group, canEdit] = await Promise.all([
     getEvent(db, me, eventId),
     listOrder(db, me, eventId),
-    db.prepare('select status from rsvps where event_id = ? and user_id = ?').bind(eventId, me).first<{ status: Reply }>(),
+    db.prepare('select status, reason from rsvps where event_id = ? and user_id = ?').bind(eventId, me).first<{ status: Reply; reason: string | null }>(),
     db
       .prepare(`select sum(status = 'going') as going, sum(status = 'cant') as cant from rsvps where event_id = ?`)
       .bind(eventId)
@@ -168,6 +170,7 @@ export async function eventDetails(db: D1Database, me: string, eventId: string):
     event,
     items,
     my_reply: mine?.status ?? null,
+    my_reason: mine?.status === 'cant' ? (mine.reason ?? null) : null,
     replies: { going: counts?.going ?? 0, cant: counts?.cant ?? 0 },
     my_role: m.role,
     my_part: m.part,
@@ -277,31 +280,48 @@ export async function songHistory(db: D1Database, me: string, groupId: string, n
 
 /* ---------- Replies ---------- */
 
-/** Reply for yourself: "Going" or "Can't come" (which counts as excused). */
-export async function reply(db: D1Database, me: string, eventId: string, status: Reply): Promise<void> {
+/** The most characters kept of why someone can't come. */
+export const REASON_LENGTH = 300;
+
+/**
+ * Reply for yourself: "I will attend" or "I won't attend" (which counts as excused), with why you can't come if you
+ * like (owner's request, 29 November 2026). Leaving `reason` out keeps the one written before, while you still can't
+ * come; "I will attend" takes it away.
+ */
+export async function reply(db: D1Database, me: string, eventId: string, status: Reply, reason?: string | null): Promise<void> {
   await requireMember(db, await groupOfEvent(db, eventId), me);
-  if (status !== 'going' && status !== 'cant') throw badRequest('Reply “Going” or “Can’t come”.');
+  if (status !== 'going' && status !== 'cant') throw badRequest('Reply “I will attend” or “I won’t attend”.');
+  const why = status === 'cant' && typeof reason === 'string' ? reason.replace(/\s+/g, ' ').trim().slice(0, REASON_LENGTH) || null : null;
+  const keep = status === 'cant' && reason === undefined;
   await db
     .prepare(
-      `insert into rsvps (event_id, user_id, status, updated_at) values (?, ?, ?, ?)
-       on conflict (event_id, user_id) do update set status = excluded.status, updated_at = excluded.updated_at`,
+      `insert into rsvps (event_id, user_id, status, reason, updated_at) values (?1, ?2, ?3, ?4, ?5)
+       on conflict (event_id, user_id) do update set status = excluded.status, updated_at = excluded.updated_at,
+         reason = case when ?6 then rsvps.reason else excluded.reason end`,
     )
-    .bind(eventId, me, status, nowIso())
+    .bind(eventId, me, status, why, nowIso(), keep ? 1 : 0)
     .run();
 }
 
-/** Who replied what, with names and parts (members see this). */
-export async function listReplies(db: D1Database, me: string, eventId: string): Promise<{ user_id: string; status: Reply; display_name: string; part: string | null }[]> {
+/**
+ * Who replied what, with names and parts (members see this), and why someone can't come only where the person
+ * asking may read it: their own, a leader anyone's, a part leader their own part's.
+ */
+export async function listReplies(
+  db: D1Database,
+  me: string,
+  eventId: string,
+): Promise<{ user_id: string; status: Reply; display_name: string; part: string | null; reason: string | null }[]> {
   const groupId = await groupOfEvent(db, eventId);
-  await requireMember(db, groupId, me);
+  const mine = await requireMember(db, groupId, me);
   const { results } = await db
     .prepare(
-      `select r.user_id, r.status, p.display_name, m.part from rsvps r
+      `select r.user_id, r.status, r.reason, p.display_name, m.part from rsvps r
        join profiles p on p.id = r.user_id
        left join memberships m on m.group_id = ? and m.user_id = r.user_id
        where r.event_id = ? order by p.display_name`,
     )
     .bind(groupId, eventId)
-    .all<{ user_id: string; status: Reply; display_name: string; part: string | null }>();
-  return results;
+    .all<{ user_id: string; status: Reply; display_name: string; part: string | null; reason: string | null }>();
+  return results.map((r) => ({ ...r, reason: r.status === 'cant' && seesReason(mine, me, r) ? r.reason : null }));
 }

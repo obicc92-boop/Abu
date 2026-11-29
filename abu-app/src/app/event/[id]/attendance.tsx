@@ -152,7 +152,7 @@ export default function AttendanceScreen() {
       {unmarked ? (
         <Card>
           <Text style={styles.small}>
-            {unmarked} {unmarked === 1 ? 'person you can mark isn’t' : 'people you can mark aren’t'} marked yet. Anyone who said “Can’t come” is marked excused.
+            {unmarked} {unmarked === 1 ? 'person you can mark isn’t' : 'people you can mark aren’t'} marked yet. Anyone who said “I won’t attend” is marked excused.
           </Text>
           <View style={styles.wrap}>
             <Button small kind="ghost" label="Mark the rest present" onPress={() => rest.mutate('present')} busy={rest.isPending && rest.variables === 'present'} />
@@ -182,7 +182,7 @@ export default function AttendanceScreen() {
 function Row({ row, status, onTap }: { row: SheetRow; status: AttendanceStatus | null; onTap: () => void }) {
   const colors = useColors();
   const styles = useStyles();
-  const note = [row.self_check_in && row.status === 'present' ? 'checked in' : null, row.reply === 'going' ? 'said going' : row.reply === 'cant' ? 'said can’t come' : null]
+  const note = [row.self_check_in && row.status === 'present' ? 'checked in' : null, row.reply === 'going' ? 'said they’ll attend' : row.reply === 'cant' ? 'said they won’t attend' : null]
     .filter(Boolean)
     .join(' · ');
   const label = status ? LABEL[status] : row.can_mark ? 'Mark' : '—';
@@ -194,6 +194,8 @@ function Row({ row, status, onTap }: { row: SheetRow; status: AttendanceStatus |
           {row.display_name}
         </Text>
         {note ? <Text style={styles.small}>{note}</Text> : null}
+        {/* Why they can't come, as they wrote it (owner's request, 29 November 2026). */}
+        {row.reason ? <Text style={styles.small}>“{row.reason}”</Text> : null}
       </View>
       {row.can_mark ? (
         <Pressable

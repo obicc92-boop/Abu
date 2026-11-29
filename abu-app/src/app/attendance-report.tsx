@@ -145,7 +145,7 @@ export default function AttendanceReportScreen() {
               </View>
             </>
           ) : null}
-          <Text style={styles.small}>A rate is present out of present and absent. Excused (including “Can’t come”) doesn’t count against anyone.</Text>
+          <Text style={styles.small}>A rate is present out of present and absent. Excused (including “I won’t attend”) doesn’t count against anyone.</Text>
         </>
       ) : null}
     </Page>

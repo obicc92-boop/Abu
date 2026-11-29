@@ -32,6 +32,14 @@ export async function requireMember(db: D1Database, groupId: string, me: string)
   return m;
 }
 
+/**
+ * Whether `viewer` may read why someone can't come: their own, a leader anyone's, a part leader their own part's
+ * (owner's request, 29 November 2026; a reason can be personal, so other members don't see it).
+ */
+export function seesReason(viewer: Membership, viewerId: string, person: { user_id: string; part: string | null }): boolean {
+  return person.user_id === viewerId || viewer.role === 'leader' || (viewer.role === 'part_leader' && viewer.part !== null && person.part === viewer.part);
+}
+
 export async function requireRole(db: D1Database, groupId: string, me: string, roles: Role[], message: string): Promise<Membership> {
   const m = await requireMember(db, groupId, me);
   if (!roles.includes(m.role)) throw forbidden(message);
