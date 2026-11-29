@@ -34,6 +34,7 @@ import { keepCursor, placeCursor } from '@/lib/field-cursor';
 import { applyKey, keyChangePlace, songLowMarksShown, songLowMarksTyped, withKeyChange, type Key, type Selection } from '@/lib/solfa-keys';
 import { ChevronIcon } from '@/components/icons';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, Steps, TopBar } from '@/components/ui';
+import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { clearNewSong, hasMusic, isFirstPageOpen, NEW_SONG_PARTS, newSong, setNewSong, WRITE_STEPS, type NewSong } from '@/lib/new-song';
 import { musicAtLine, musicPiece, sectionAbove, sectionOf, songPieces, withKeyBefore, withNewLine, withRow, withSectionBefore } from '@/lib/song-pieces';
 import { barAt, lineBeats, lineOfBar, musicLines, rangeLabel, songBars } from '@/score/bars';
@@ -151,21 +152,36 @@ function Editor({
   })();
   /** The field being written in: the text box, or the row. */
   const current = () => (asText ? field.current : activeField());
-  // Undo on the keypad (src/lib/undo.ts): the music as it was before each change to the row, or the text, being
-  // written in, with the row as typed and the cursor. Cleared when another row is started or writing stops.
-  const undo = useUndo<{ solfa: string; doh: number; value: string | null; sel: Selection }>();
+  // Undo (src/lib/undo.ts): the music as it was before each change to the song, anywhere in it (a key on the keypad,
+  // a line removed, a part, a section or a key changed), with where it was being written: the row as typed and the
+  // cursor. Kept from row to row and line to line until the page is left (owner's request, 29 November 2026: "add
+  // undo button at every point where someone is making an edit"; it used to start afresh in each row), and taken back
+  // by the keypad's Undo or, with the keys down, the Undo floating over the foot of the page.
+  const undo = useUndo<{ solfa: string; doh: number; value: string | null; sel: Selection; at: string | null }>();
+  /** Where a change is made: the text box, a row ("line:row"), or neither. */
+  const writingAt = () => (asText ? (writing ? 'text' : null) : active ? `${active.line}:${active.row}` : null);
   /** A change to the music, kept for Undo (`typing`: with the phone's keyboard, where a run of it is one step). */
   const setSolfa = (next: string, typing = false) => {
     if (next === solfa) return;
-    undo.keep({ solfa, doh, value: active?.value ?? null, sel }, typing);
+    undo.keep({ solfa, doh, value: active?.value ?? null, sel, at: writingAt() }, typing);
     setSolfaNow(next);
   };
-  /** Undo: the music as it was before the last change, with the cursor back where it was. */
+  /**
+   * Undo: the music as it was before the last change. Made where it's being written, the cursor goes back where it
+   * was; made elsewhere (another row, or a line removed or its part changed), the writing stops so the song shows as
+   * it was, and a line open to write in is closed if the song's lines have changed under it.
+   */
   const undoLast = () => {
     const last = undo.take();
     if (!last) return;
     setSolfaNow(last.solfa);
     setDoh(last.doh);
+    const here = last.at !== null && last.at === writingAt();
+    if (!here) {
+      if (writing || active) stopWriting();
+      if (openLine !== null && musicLines(songPieces(last.solfa)).length !== musicLines(songPieces(solfa)).length) setOpenLine(null);
+      return;
+    }
     setSel(last.sel);
     if (active && last.value !== null) setActive({ ...active, value: last.value });
     const f = current();
@@ -201,7 +217,6 @@ function Editor({
     setTimeout(() => f?.focus(), 50);
   };
   const stopWriting = () => {
-    undo.clear();
     current()?.blur();
     setWriting(false);
     setActive(null);
@@ -228,7 +243,7 @@ function Editor({
       const { bar } = keyChange.where();
       // The song's key; kept for Undo here when no key line changes with it (that change keeps it).
       const songKey = (alone: boolean) => {
-        if (alone) undo.keep({ solfa, doh, value: active?.value ?? null, sel });
+        if (alone) undo.keep({ solfa, doh, value: active?.value ?? null, sel, at: writingAt() });
         setDoh(Math.max(0, KEY_NAMES.indexOf(name as (typeof KEY_NAMES)[number])));
       };
       if (asText) {
@@ -348,6 +363,20 @@ function Editor({
       </View>
     </View>
   ) : undefined;
+  // The sol-fa keys are up (with Undo on them); otherwise Undo floats over the foot of the page, while there's a
+  // change to take back.
+  const keysUp = asText ? withKeys : !!active && !!activePart && !keyboard;
+  const withUndo = (footer: ReactNode) =>
+    undo.canUndo && !keysUp ? (
+      <>
+        <AboveFooter>
+          <UndoButton onUndo={undoLast} />
+        </AboveFooter>
+        {footer}
+      </>
+    ) : (
+      footer
+    );
   /** Open a bar's line of music to write in, in place in the score. */
   const openBar = (n: number) => {
     stopWriting();
@@ -466,7 +495,7 @@ function Editor({
   return (
     <Page
       scroll={following.scroll}
-      footer={
+      footer={withUndo(
         asText ? (
           withKeys ? (
             <SolfaKeypad parts keyChange={keyChange} section={section} onKey={pressKey} onUndo={undoLast} canUndo={undo.canUndo} onKeyboard={() => switchKeys(true)} onDone={stopWriting} />
@@ -483,8 +512,8 @@ function Editor({
           )
         ) : (
           preview
-        )
-      }
+        ),
+      )}
     >
       <TopBar
         back
@@ -602,7 +631,6 @@ function Editor({
           onSelectionChange={(e) => setSel(e.nativeEvent.selection)}
           onFocus={() => {
             if (writing) return;
-            undo.clear();
             setKeyboard(false);
             setWriting(true);
             // In sight above the keypad, once it's up.
@@ -661,13 +689,10 @@ function Editor({
                         focusFirst={focusOpen}
                         startBar={openAt}
                         onActive={(row) => {
-                          // Another row (or none): Undo starts afresh there.
-                          if (!row || !active || active.line !== row.line || active.row !== row.row) undo.clear();
                           if (row && (!active || active.line !== row.line || active.row !== row.row)) setKeyboard(false);
                           setActive(row);
                         }}
                         onLeave={(line, row) => {
-                          if (active && active.line === line && active.row === row) undo.clear();
                           setActive((a) => (a && a.line === line && a.row === row ? null : a));
                         }}
                         onChange={(next) => setSolfa(next, true)}

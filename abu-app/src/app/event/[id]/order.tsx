@@ -11,6 +11,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type EventDetails, type MyGroup, type OrderItem, type Song } from '@/api/client';
 import { ChurchDay } from '@/components/church-day';
@@ -18,7 +19,8 @@ import { SearchIcon } from '@/components/icons';
 import { ChurchReadings } from '@/components/church-readings';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { agoText } from '@/lib/dates';
-import { bySection, cleanSection, insertAfter, moveSection, moveSong, renameSection, sectionChoices } from '@/lib/order';
+import { UndoButton } from '@/components/undo-button';
+import { bySection, cleanSection, insertAfter, moveSection, moveSong, renameSection, sectionChoices, undoPlan } from '@/lib/order';
 import { useOnline } from '@/lib/online';
 import { useSerial } from '@/lib/serial';
 import { churchDayFor } from '@/liturgy/church-day';
@@ -80,6 +82,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
   const start = new Date(e.starts_at);
   const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
   const churchDay = churchDayFor(group.type, e.kind, start, time);
+  const insets = useSafeAreaInsets();
 
   // The list as shown. The ref is the truth that queued saves read when they run.
   const [items, setItems] = useState<OrderItem[]>(details.items);
@@ -103,21 +106,59 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
       await api.setOrder(e.id, itemsRef.current.map((i) => ({ id: i.id, section: i.section })));
     });
   };
-  const change = (next: OrderItem[]) => {
+  // Undo (owner's request, 29 November 2026: "add undo button at every point where someone is making an edit"): the
+  // order as it was before each change, and what the change was, to put it back ("Removed “Gloria”"). A song taken
+  // out is added again, under a new id (`reborn` says which, for the Undos before it).
+  const history = useRef<{ before: OrderItem[]; what: string }[]>([]);
+  const [lastChange, setLastChange] = useState<string | null>(null);
+  const reborn = useRef(new Map<string, string>());
+  const remember = (before: OrderItem[], what: string) => {
+    history.current = [...history.current, { before, what }].slice(-30);
+    setLastChange(what);
+  };
+  const undoLast = () => {
+    const last = history.current.at(-1);
+    if (!last) return;
+    history.current = history.current.slice(0, -1);
+    setLastChange(history.current.at(-1)?.what ?? null);
+    void queue(async () => {
+      const plan = undoPlan(itemsRef.current, last.before, reborn.current);
+      for (const id of plan.remove) await api.removeFromOrder(e.id, id);
+      const back: OrderItem[] = [];
+      for (const { item, back: again } of plan.order) {
+        if (!again) {
+          back.push(item);
+          continue;
+        }
+        const made = await api.addToOrder(e.id, item.song_id, item.section);
+        reborn.current.set(item.id, made.id);
+        back.push({ ...made, section: item.section });
+      }
+      update(back);
+      await api.setOrder(e.id, back.map((i) => ({ id: i.id, section: i.section })));
+    });
+  };
+  const titleOf = (id: string) => itemsRef.current.find((i) => i.id === id)?.title ?? 'the song';
+
+  const change = (next: OrderItem[], what: string) => {
+    remember(itemsRef.current, what);
     update(next);
     saveOrder();
   };
 
+  // Out of the list at once (so Undo, and the next change, start from the order as it now shows), then saved.
   const remove = (itemId: string) => {
+    remember(itemsRef.current, `Removed “${titleOf(itemId)}”`);
+    update(itemsRef.current.filter((i) => i.id !== itemId));
     void queue(async () => {
       await api.removeFromOrder(e.id, itemId);
-      update(itemsRef.current.filter((i) => i.id !== itemId));
     });
   };
   /** Adds a song at the end of its section (after `afterId`, the section's last song), or at the end. */
   const add = (song: Song, section: string, afterId: string | null) =>
     queue(async () => {
       const item = await api.addToOrder(e.id, song.id, section);
+      remember(itemsRef.current, `Added “${song.title}”`);
       const next = insertAfter(itemsRef.current, afterId && itemsRef.current.some((i) => i.id === afterId) ? afterId : null, item);
       update(next);
       setPending((p) => p.filter((x) => x !== section));
@@ -143,7 +184,15 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
   };
 
   return (
-    <Page>
+    <Page
+      floating={
+        lastChange ? (
+          <View style={[styles.undo, { bottom: 16 + insets.bottom }]} pointerEvents="box-none">
+            <UndoButton what={lastChange} onUndo={undoLast} />
+          </View>
+        ) : undefined
+      }
+    >
       <TopBar back title={rehearsal ? 'Songs to prepare' : 'Song order'} subtitle={e.title} right={<Button small label={busy ? 'Saving…' : 'Done'} onPress={() => void done()} />} />
       {error ? (
         <Card tone="sand">
@@ -166,8 +215,8 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
             name={run.section}
             canMoveUp={r > 0}
             canMoveDown={r < runs.length - 1}
-            onMove={(by) => change(moveSection(itemsRef.current, r, by))}
-            onRename={(name) => change(renameSection(itemsRef.current, r, name))}
+            onMove={(by) => change(moveSection(itemsRef.current, r, by), `Moved ${run.section} ${by < 0 ? 'up' : 'down'}`)}
+            onRename={(name) => change(renameSection(itemsRef.current, r, name), `Renamed ${run.section}`)}
             adding={adding === run.section && runs.findIndex((x) => x.section === run.section) === r}
             onAdding={(on) => setAdding(on ? run.section : null)}
             picker={<SongPicker group={group} items={items} section={run.section} dayTags={churchDay?.tags ?? []} onAdd={(song) => add(song, run.section, last.id)} />}
@@ -179,8 +228,8 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
                   {item.title}
                 </Text>
                 <View style={styles.tools}>
-                  <Tool label="↑" a11y={`Move ${item.title} up`} disabled={n === 1} onPress={() => change(moveSong(itemsRef.current, n - 1, -1))} />
-                  <Tool label="↓" a11y={`Move ${item.title} down`} disabled={n === items.length} onPress={() => change(moveSong(itemsRef.current, n - 1, 1))} />
+                  <Tool label="↑" a11y={`Move ${item.title} up`} disabled={n === 1} onPress={() => change(moveSong(itemsRef.current, n - 1, -1), `Moved “${item.title}” up`)} />
+                  <Tool label="↓" a11y={`Move ${item.title} down`} disabled={n === items.length} onPress={() => change(moveSong(itemsRef.current, n - 1, 1), `Moved “${item.title}” down`)} />
                   <Tool label="✕" a11y={`Remove ${item.title}`} onPress={() => remove(item.id)} />
                 </View>
               </View>
@@ -469,6 +518,7 @@ function SongPicker({ group, items, section, dayTags, onAdd }: { group: MyGroup;
 }
 
 const useStyles = makeStyles((colors) => ({
+  undo: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'center' },
   block: { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.line, padding: 12, gap: 8 },
   blockHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   section: { fontFamily: fonts.heavy, fontSize: 12.5, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.accent },

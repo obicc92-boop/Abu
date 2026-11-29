@@ -130,6 +130,15 @@ export function AgainIcon({ size = 18, color }: IconProps) {
   );
 }
 
+/** Undo: an arrow curving back to the left. */
+export function UndoIcon({ size = 18, color }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11" {...line(color)} />
+    </Svg>
+  );
+}
+
 export function PlusIcon({ size = 22, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
