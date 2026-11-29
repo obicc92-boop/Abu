@@ -45,6 +45,7 @@ import { BarToolbar, type BarActions } from '@/components/score';
 import { SectionPicker, sectionLabel } from '@/components/section-picker';
 import { PhoneKeyboardBar, SolfaKeypad } from '@/components/solfa-keypad';
 import { Body, Button, Card, Chip, ErrorText, Kicker, MAX_WIDTH, Page, TopBar } from '@/components/ui';
+import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { setPastedSolfa } from '@/lib/paste-draft';
 import { musicXmlToSolfa } from '@/musicxml';
 import { setScanDraft, takeCheckAgain } from '@/scan/draft';
@@ -1111,6 +1112,20 @@ const READ_BY: Record<NonNullable<Line['via']>, string> = {
   strong: 'Read by AI.',
 };
 
+/** A line as it was before a change on Check the reading, for Undo: and where it was being fixed. */
+interface UndoneLine {
+  id: string;
+  text: string;
+  checked: boolean;
+  skipped: boolean;
+  section?: string | null;
+  key?: string;
+  /** The row being fixed (as typed), and the cursor, or none. */
+  value: string | null;
+  row: number | null;
+  sel: Selection;
+}
+
 function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, update, canReadAgain, readAgain, onFinish }: CheckProps) {
   const ink = usePartInk();
   const styles = useStyles();
@@ -1130,20 +1145,40 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
   const keypad = editingRow >= 0 && !!rows[editingRow]?.part && !keyboard;
   // A row of notes being typed with the phone's keyboard: a bar over it, to come back to the keypad.
   const keyboardBar = editingRow >= 0 && !!rows[editingRow]?.part && keyboard;
-  // Undo on the keypad (src/lib/undo.ts): the line as it was before each change to the row being fixed, with the
-  // row as typed and the cursor. Cleared when another row is started or the row is left.
-  const undo = useUndo<{ text: string; checked: boolean; value: string; sel: Selection }>();
-  const keepForUndo = (typing = false) => editing && undo.keep({ text: line.text, checked: line.checked, value: editing.value, sel }, typing);
-  /** Undo: the row as it was before its last change, with the cursor back where it was. */
+  // Undo (src/lib/undo.ts): each line as it was before each change to it (a key on the keypad, a part, a section or
+  // a key changed, left out, read again by the AI), with the row being fixed and the cursor. Kept from row to row
+  // and line to line (owner's request, 29 November 2026: "add undo button at every point where someone is making an
+  // edit"; it used to start afresh in each row), and taken back by the keypad's Undo or the Undo over the footer.
+  const undo = useUndo<UndoneLine>();
+  const keepForUndo = (typing = false) =>
+    undo.keep(
+      { id: line.id, text: line.text, checked: line.checked, skipped: line.skipped, section: line.section, key: line.key, value: editing && editingRow >= 0 ? editing.value : null, row: editingRow >= 0 ? editingRow : null, sel },
+      typing,
+    );
+  /** A change to the line, kept for Undo. */
+  const change = (patch: Partial<Line>) => {
+    keepForUndo();
+    update(line.id, patch);
+  };
+  /**
+   * Undo: the line as it was before the last change. Made in the row being fixed, the cursor goes back where it was;
+   * made elsewhere, the row is left, and on another line, that line is shown.
+   */
   const undoLast = () => {
     const last = undo.take();
-    if (!last || !editing || editingRow < 0) return;
-    update(line.id, { text: last.text, checked: last.checked });
-    setEditing({ ...editing, value: last.value });
-    setSel(last.sel);
-    const field = inputs.current[editingRow];
-    if (field && !field.isFocused()) field.focus();
-    requestAnimationFrame(() => placeCursor(field, last.sel));
+    if (!last) return;
+    update(last.id, { text: last.text, checked: last.checked, skipped: last.skipped, section: last.section, key: last.key });
+    if (last.id === line.id && last.row !== null && last.row === editingRow && editing && last.value !== null) {
+      setEditing({ ...editing, value: last.value });
+      setSel(last.sel);
+      const field = inputs.current[editingRow];
+      if (field && !field.isFocused()) field.focus();
+      requestAnimationFrame(() => placeCursor(field, last.sel));
+      return;
+    }
+    if (editingRow >= 0) leaveRow();
+    const at = lines.findIndex((l) => l.id === last.id);
+    if (at >= 0 && at !== current) setCurrent(at);
   };
   const pressKey = (key: Key) => {
     if (!editing || editingRow < 0) return;
@@ -1158,7 +1193,6 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
     requestAnimationFrame(() => placeCursor(field, next.sel));
   };
   const leaveRow = () => {
-    undo.clear();
     inputs.current[editingRow]?.blur();
     setEditing(null);
     setKeyboard(false);
@@ -1253,7 +1287,7 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
   const [partRow, setPartRow] = useState<number | null>(null);
   const setPart = (i: number, part: string) => {
     const next: LineRow[] = rows.map((r, k) => (k === i ? { ...r, part } : r));
-    update(line.id, { text: joinLine(next), checked: false });
+    change({ text: joinLine(next), checked: false });
   };
   const go = (i: number) => setCurrent(Math.max(0, Math.min(lines.length - 1, i)));
   /**
@@ -1395,7 +1429,6 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
               activeBeat={player.beat}
               label={`line ${current + 1}`}
               onStart={(i, shown) => {
-                undo.clear();
                 setEditing({ id: line.id, row: i, value: shown });
                 setKeyboard(false);
               }}
@@ -1406,7 +1439,6 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
               }}
               onSelection={setSel}
               onLeave={(i) => {
-                if (editingRow === i) undo.clear();
                 setEditing((e) => (e && e.row === i ? null : e));
               }}
               onField={(i, f) => {
@@ -1463,12 +1495,17 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
           </View>
           <View style={[styles.toolbar, styles.pad]}>
             {canReadAgain && line.via !== 'staff' ? (
-              <Pressable onPress={() => readAgain(line)} disabled={line.status === 'reading'} accessibilityRole="button" accessibilityLabel="Ask the AI to read it again" style={styles.tool}>
+              <Pressable
+                onPress={() => {
+                  keepForUndo();
+                  readAgain(line);
+                }}
+                disabled={line.status === 'reading'} accessibilityRole="button" accessibilityLabel="Ask the AI to read it again" style={styles.tool}>
                 {line.status === 'reading' ? <ActivityIndicator size="small" color={colors.muted} /> : <AgainIcon color={colors.muted} />}
                 <Text style={styles.toolText}>{line.status === 'reading' ? 'Reading…' : 'Ask the AI'}</Text>
               </Pressable>
             ) : null}
-            <Pressable onPress={() => update(line.id, { skipped: !line.skipped, checked: false })} accessibilityRole="button" style={styles.tool}>
+            <Pressable onPress={() => change({ skipped: !line.skipped, checked: false })} accessibilityRole="button" style={styles.tool}>
               <CloseIcon color={colors.muted} size={14} />
               <Text style={styles.toolText}>{line.skipped ? 'Keep this line' : 'Leave this line out'}</Text>
             </Pressable>
@@ -1502,7 +1539,7 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
                 current={line.section ?? null}
                 carriesOn={carriesOn}
                 onPick={(name) => {
-                  update(line.id, { section: name, checked: false });
+                  change({ section: name, checked: false });
                   setPickingSection(false);
                 }}
               />
@@ -1518,7 +1555,7 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
                     label={k}
                     on={!!line.key && parseKey(line.key)?.semitone === parseKey(k)?.semitone}
                     onPress={() => {
-                      update(line.id, { key: k, checked: false });
+                      change({ key: k, checked: false });
                       setPickingKey(false);
                     }}
                   />
@@ -1527,7 +1564,7 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
                   label="No change"
                   on={!line.key}
                   onPress={() => {
-                    update(line.id, { key: undefined, checked: false });
+                    change({ key: undefined, checked: false });
                     setPickingKey(false);
                   }}
                 />
@@ -1539,6 +1576,11 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
       </ScrollView>
 
       <View style={[styles.footer, (keypad || keyboardBar) && styles.footerSolid]}>
+        {undo.canUndo && !keypad ? (
+          <AboveFooter>
+            <UndoButton onUndo={undoLast} />
+          </AboveFooter>
+        ) : null}
         {keypad ? (
           <SolfaKeypad bridge onKey={pressKey} onUndo={undoLast} canUndo={undo.canUndo} onDone={leaveRow} onKeyboard={() => switchKeys(true)} />
         ) : keyboardBar ? (

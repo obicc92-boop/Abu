@@ -77,3 +77,24 @@ export function insertAfter(items: OrderItem[], afterId: string | null, item: Or
 
 /** A section name as typed: trimmed, at most 60 characters (what the database keeps). */
 export const cleanSection = (name: string) => name.trim().replace(/\s+/g, ' ').slice(0, 60);
+
+/**
+ * What Undo does to put an order back as it was (`before`) from how it is (`now`): the songs to take out again
+ * (added since), and the order to send, each song marked `back` where it has to be added again (taken out since). A
+ * song added again gets a new id: `ids` says which id each old one now has, so later Undos find it.
+ */
+export function undoPlan(now: OrderItem[], before: OrderItem[], ids: ReadonlyMap<string, string>): { remove: string[]; order: { item: OrderItem; back: boolean }[] } {
+  const idOf = (id: string) => {
+    const seen = new Set<string>();
+    let at = id;
+    while (ids.has(at) && !seen.has(at)) {
+      seen.add(at);
+      at = ids.get(at)!;
+    }
+    return at;
+  };
+  const wanted = before.map((w) => ({ ...w, id: idOf(w.id) }));
+  const there = new Set(now.map((i) => i.id));
+  const kept = new Set(wanted.map((w) => w.id));
+  return { remove: now.filter((i) => !kept.has(i.id)).map((i) => i.id), order: wanted.map((item) => ({ item, back: !there.has(item.id) })) };
+}

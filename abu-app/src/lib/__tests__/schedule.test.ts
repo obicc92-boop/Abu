@@ -3,7 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import type { OrderItem } from '@/api/client';
 
 import { agoText, checkInOpen, countdownText, dayKey, dayMonthYear, fromDayMonthYear, hasStarted, isOver, monthName, postedText, relDay, sinceText, weekBucket } from '../dates';
-import { bySection, cleanSection, insertAfter, moveSection, moveSong, nextSection, renameSection, sectionChoices } from '../order';
+import { bySection, cleanSection, insertAfter, moveSection, moveSong, nextSection, renameSection, sectionChoices, undoPlan } from '../order';
 
 // Wednesday 11 November 2026, 10:00 local time.
 const NOW = new Date(2026, 10, 11, 10, 0);
@@ -156,5 +156,27 @@ describe('editing an order by section', () => {
   it('tidies typed section names', () => {
     expect(cleanSection('  Igbo   hymn ')).toBe('Igbo hymn');
     expect(cleanSection('x'.repeat(70))).toHaveLength(60);
+  });
+});
+
+describe('undoing a change to a song order', () => {
+  const a = item('a', 'Entrance');
+  const b = item('b', 'Entrance');
+  const c = item('c', 'Offertory');
+
+  it('puts a moved song back', () => {
+    expect(undoPlan([b, a, c], [a, b, c], new Map())).toEqual({ remove: [], order: [a, b, c].map((i) => ({ item: i, back: false })) });
+  });
+
+  it('adds a removed song back in its place, and takes an added one out', () => {
+    expect(undoPlan([a, c], [a, b, c], new Map()).order.map((o) => [o.item.id, o.back])).toEqual([['a', false], ['b', true], ['c', false]]);
+    const d = item('d', 'Offertory');
+    expect(undoPlan([a, b, c, d], [a, b, c], new Map()).remove).toEqual(['d']);
+  });
+
+  it('finds a song added back under its new id', () => {
+    // b was taken out and put back as b2; an older Undo that had b keeps it, as b2.
+    const b2 = { ...b, id: 'b2' };
+    expect(undoPlan([a, b2, c], [b, a, c], new Map([['b', 'b2']])).order.map((o) => [o.item.id, o.back])).toEqual([['b2', false], ['a', false], ['c', false]]);
   });
 });
