@@ -79,7 +79,8 @@ describe('Sharing and editing songs', () => {
     const { emeka, adaeze, tobi, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Sanctus', solfa: GOOD, shared_from_group: group.id })).body;
     await publish(song.id);
-    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { composer: 'Fixed by Adaeze' })).body.composer).toBe('Fixed by Adaeze');
+    // Live for everyone: Adaeze's change waits for Emeka, who started the group (song-edits.test.ts).
+    expect((await send<Song & { proposed?: { to: string } }>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { composer: 'Fixed by Adaeze' })).body.proposed).toEqual({ to: 'Emeka Nwosu' });
     expect((await send(`/songs/${song.id}`, 'PATCH', tobi.cookie, { composer: 'Tobi' })).status).toBe(403);
     expect((await send(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { solfa: BAD })).status).toBe(400);
     expect((await send('/songs', 'POST', undefined, { title: 'Nope' })).status).toBe(401);
@@ -97,10 +98,12 @@ describe('Original sheets', () => {
     await publish(song.id);
     const pdf = new TextEncoder().encode('%PDF-1.4 a pretend sheet');
 
-    // Wrong type, an outsider, and a member of the group.
+    // Wrong type, an outsider, a member of the group (the song is live for everyone: its sheet is the group's
+    // creator's to change), and the creator.
     expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'text/plain' }, body: pdf })).status).toBe(400);
     expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: tobi.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf })).status).toBe(403);
-    const put = await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf });
+    expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf })).status).toBe(403);
+    const put = await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: emeka.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf });
     expect(put.status).toBe(200);
     const withSheet = (await put.json()) as Song;
     expect(withSheet.sheet_type).toBe('application/pdf');

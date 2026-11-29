@@ -94,6 +94,8 @@ export interface Song {
    */
   cover_key: string | null;
   cover_source: 'upload' | 'ai' | null;
+  /** After an edit that went to the group's creator to approve (the song is unchanged meanwhile): who it went to. */
+  proposed?: { to: string };
 }
 
 /** A song as Home's feed gives it: enough to draw its cover and play it straight from Home. */
@@ -158,6 +160,34 @@ export interface SongVersion {
   replaced_by_name: string | null;
 }
 
+/** A change to a song live for everyone, waiting for its group's creator (abu-api/src/domain/song-edits.ts). */
+export interface SongEdit {
+  id: string;
+  song_id: string;
+  proposed_by: string;
+  proposed_by_name: string;
+  created_at: string;
+  status: 'pending' | 'approved' | 'declined';
+  reviewed_by_name: string | null;
+  reviewed_at: string | null;
+  note: string | null;
+  title: string;
+  composer: string;
+  doh: number;
+  time_signature: string;
+  tags: string[];
+  solfa: string;
+}
+
+export interface SongEdits {
+  /** For the group's creator: every change waiting. */
+  to_approve: SongEdit[];
+  /** Your own change, waiting or said no to lately. */
+  mine: SongEdit | null;
+  /** Who puts changes in (null: the song isn't live for everyone, so changes save at once). */
+  approver: string | null;
+}
+
 export interface SongInput {
   title: string;
   composer: string;
@@ -173,6 +203,11 @@ export interface SongInput {
 /** What you can do with a song, and your own practice of it. */
 export interface SongForMe {
   can_edit: boolean;
+  /**
+   * Who your changes go to first (the owner, 29 November 2026: "The edit should go through the group creator"): a
+   * song live for everyone is changed by its group's creator, others' changes waiting for them. null: saved at once.
+   */
+  edits_go_to: string | null;
   /** Your groups that have it in their repertoire (your own space = My songs). */
   in_groups: string[];
   plays: number;
@@ -419,7 +454,7 @@ export interface AttendanceReport {
 
 export type CheckInResult = 'present' | 'wrong_code' | 'locked';
 
-export type TodoKind = 'unmarked' | 'no_replies' | 'no_songs' | 'no_solfa' | 'waiting';
+export type TodoKind = 'unmarked' | 'no_replies' | 'no_songs' | 'no_solfa' | 'waiting' | 'edits';
 
 /** Something waiting for a leader (or a part leader, for their part). */
 export interface TodoItem {
@@ -574,6 +609,10 @@ export const api = {
   editSong: (id: string, patch: Partial<SongInput>) => request<Song>(`/songs/${id}`, json('PATCH', patch)),
   deleteSong: (id: string) => request<{ ok: true }>(`/songs/${id}`, { method: 'DELETE' }),
   songVersions: (id: string) => request<SongVersion[]>(`/songs/${encodeURIComponent(id)}/versions`),
+  songEdits: (id: string) => request<SongEdits>(`/songs/${encodeURIComponent(id)}/edits`),
+  approveSongEdit: (editId: string) => request<Song>(`/song-edits/${editId}/approve`, { method: 'POST' }),
+  declineSongEdit: (editId: string, note: string) => request<{ ok: true }>(`/song-edits/${editId}/decline`, json('POST', { note })),
+  withdrawSongEdit: (editId: string) => request<{ ok: true }>(`/song-edits/${editId}`, { method: 'DELETE' }),
   bringBackVersion: (id: string, versionId: string) =>
     request<Song>(`/songs/${encodeURIComponent(id)}/versions/${encodeURIComponent(versionId)}/bring-back`, { method: 'POST' }),
   attachSheet: async (id: string, picked: PickedFile) => {

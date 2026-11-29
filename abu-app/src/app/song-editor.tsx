@@ -99,6 +99,9 @@ function Editor({
   const s = useSession();
   const queryClient = useQueryClient();
   const editing = !!song;
+  // A song live for everyone: changes go to its group's creator to put in (the owner, 29 November 2026).
+  const forMe = useQuery({ queryKey: ['songForMe', song?.id], queryFn: () => api.songForMe(song!.id), enabled: editing && s.status === 'signedIn' });
+  const goesTo = forMe.data?.edits_go_to ?? null;
   const choirs = s.groups.filter((g) => g.type !== 'personal' && g.status === 'active');
   const defaultFrom = s.group && s.group.type !== 'personal' && s.group.status === 'active' ? s.group.id : null;
 
@@ -445,6 +448,13 @@ function Editor({
       return saved;
     },
     onSuccess: async (saved) => {
+      // Sent for approval: the song is as it was; its page says the change is waiting.
+      if (saved.proposed) {
+        await queryClient.invalidateQueries({ queryKey: ['songEdits', saved.id] });
+        if (router.canGoBack()) router.back();
+        else router.replace({ pathname: '/song/[id]', params: { id: saved.id } });
+        return;
+      }
       if (written) clearNewSong();
       if (draft) {
         clearScanDraft();
@@ -796,6 +806,7 @@ function Editor({
             </View>
           ))}
         </Folding>
+        {goesTo ? null : (
         <Folding
           label="Original sheet (optional)"
           value={picked ? (scannedSheet ? `The sheet you scanned: ${picked.name}` : picked.name) : song?.sheet_key && !removeSheet ? 'Attached' : 'None'}
@@ -821,10 +832,22 @@ function Editor({
           </View>
           {pickError ? <ErrorText message={pickError} /> : null}
         </Folding>
+        )}
       </Card>
 
       {save.error ? <ErrorText message={save.error.message} /> : null}
-      <Button label={editing ? 'Save changes' : 'Save song'} onPress={() => save.mutate(false)} disabled={blocked} busy={save.isPending && !save.variables} style={styles.big} />
+      {goesTo ? (
+        <Card tone="sand">
+          <Body>This song is live for everyone, so your changes go to {goesTo} to put in. Until then, everyone sees it as it is now.</Body>
+        </Card>
+      ) : null}
+      <Button
+        label={goesTo ? `Send to ${goesTo.split(' ')[0]} to approve` : editing ? 'Save changes' : 'Save song'}
+        onPress={() => save.mutate(false)}
+        disabled={blocked}
+        busy={save.isPending && !save.variables}
+        style={styles.big}
+      />
       {why ? <Body muted style={{ textAlign: 'center' }}>{why}</Body> : null}
       {/* Problems the person knows about and keeps (a part resting where the sheet doesn't say, say): saved as they are. */}
       {title.trim() && problems ? (

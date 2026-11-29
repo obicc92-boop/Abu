@@ -42,6 +42,8 @@ export interface Song {
   updated_at: string;
   /** Who saved it last (null for saves before 21 November 2026). */
   updated_by: string | null;
+  /** After an edit that went to the group's creator to approve (the song unchanged meanwhile): who it went to. */
+  proposed?: { to: string };
 }
 
 /**
@@ -234,6 +236,44 @@ export async function canEditSong(db: D1Database, me: string, song: Pick<Song, '
 
 const CANT_EDIT = 'Only whoever shared this song, or their group, can edit it.';
 
+/**
+ * Who puts in changes to a song live for everyone (owner, 29 November 2026: "The edit should go through the group
+ * creator"): the person who started the group it was shared from, while they're still one of its leaders; else its
+ * leaders. null when nobody needs to: a song not live for everyone, or not shared from a group (your own space's
+ * songs are only yours to edit).
+ */
+export async function editApprover(db: D1Database, song: Pick<Song, 'audience' | 'review' | 'shared_from_group'>): Promise<{ ids: string[]; name: string } | null> {
+  if (song.audience !== 'everyone' || song.review !== 'approved' || !song.shared_from_group) return null;
+  const g = await db
+    .prepare(
+      `select g.type, g.created_by, p.display_name as name,
+         (select role from memberships m where m.group_id = g.id and m.user_id = g.created_by and m.status = 'active') as role
+       from groups g left join profiles p on p.id = g.created_by where g.id = ?`,
+    )
+    .bind(song.shared_from_group)
+    .first<{ type: string; created_by: string | null; name: string | null; role: string | null }>();
+  if (!g || g.type === 'personal') return null;
+  if (g.created_by && g.role === 'leader') return { ids: [g.created_by], name: g.name ?? 'the group’s leader' };
+  const { results } = await db
+    .prepare(
+      `select m.user_id, p.display_name as name from memberships m join profiles p on p.id = m.user_id
+       where m.group_id = ? and m.role = 'leader' and m.status = 'active' order by m.joined_at`,
+    )
+    .bind(song.shared_from_group)
+    .all<{ user_id: string; name: string }>();
+  if (!results.length) return null;
+  return { ids: results.map((r) => r.user_id), name: results.length === 1 ? results[0].name : 'the group’s leaders' };
+}
+
+/** Whether `me`'s changes to a song wait for someone (and who): not an admin's, nor its approver's. */
+export async function editsGoTo(db: D1Database, me: string, song: Pick<Song, 'audience' | 'review' | 'shared_from_group'>, admin = false): Promise<string | null> {
+  if (admin) return null;
+  const approver = await editApprover(db, song);
+  return approver && !approver.ids.includes(me) ? approver.name : null;
+}
+
+type SongFields = Pick<Song, 'title' | 'composer' | 'doh' | 'time_signature' | 'tags' | 'solfa'>;
+
 export async function editSong(db: D1Database, me: string, songId: string, patch: SongInput, admin = false): Promise<Song> {
   const current = await getSong(db, songId, me);
   if (!(await canEditSong(db, me, current))) throw forbidden(CANT_EDIT);
@@ -256,6 +296,31 @@ export async function editSong(db: D1Database, me: string, songId: string, patch
     next.time_signature !== current.time_signature ||
     JSON.stringify(next.tags) !== JSON.stringify(current.tags) ||
     next.solfa !== current.solfa;
+  // A change to a song live for everyone waits for the group's creator; the song stays as it is meanwhile.
+  if (changed && audience === current.audience) {
+    const to = await editsGoTo(db, me, current, admin);
+    if (to) {
+      await db.batch([
+        db.prepare(`delete from song_edits where song_id = ? and proposed_by = ? and status <> 'approved'`).bind(songId, me),
+        db
+          .prepare(
+            `insert into song_edits (id, song_id, group_id, proposed_by, title, composer, doh, time_signature, tags, solfa) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .bind(newId(), songId, current.shared_from_group, me, next.title, next.composer, next.doh, next.time_signature, JSON.stringify(next.tags), next.solfa),
+      ]);
+      return { ...current, proposed: { to } };
+    }
+  }
+  return saveSong(db, me, current, next, audience, admin, changed);
+}
+
+/**
+ * Saves a song's new details and music, `by` whom (kept as who saved it, and who replaced the version kept), with who
+ * sees it and its review as they follow from that. Used by editing, and by putting in a change that waited.
+ */
+export async function saveSong(db: D1Database, by: string, current: Song, next: SongFields, audience: Audience, admin: boolean, changed: boolean): Promise<Song> {
+  const songId = current.id;
+  const me = by;
   const now = nowIso();
   // For everyone: a song not live yet waits for an admin again (with what was changed), one live stays live.
   const review = changed || audience !== current.audience ? reviewOnSave(audience, admin, current.review) : current.review;
@@ -378,9 +443,12 @@ export async function deleteSong(db: D1Database, me: string, songId: string): Pr
 /* ---------- Original sheets (the files live in R2) ---------- */
 
 /** The R2 key and type for a new sheet, after checking you may change the song. */
-export async function prepareSheet(db: D1Database, me: string, songId: string): Promise<Song> {
+export async function prepareSheet(db: D1Database, me: string, songId: string, admin = false): Promise<Song> {
   const song = await getSong(db, songId, me);
   if (!(await canEditSong(db, me, song))) throw forbidden(CANT_EDIT);
+  // A song live for everyone: its sheet is changed by whoever its changes go through.
+  const to = await editsGoTo(db, me, song, admin);
+  if (to) throw forbidden(`This song is live for everyone, so only ${to} can change its sheet.`);
   return song;
 }
 
@@ -450,13 +518,15 @@ export async function listRepertoire(db: D1Database, me: string, groupId: string
 
 export interface SongForMe {
   can_edit: boolean;
+  /** Who your changes go to first (a song live for everyone: its group's creator), or null when they save at once. */
+  edits_go_to: string | null;
   /** Groups you're in that have it in their repertoire (your own space = "My songs"). */
   in_groups: string[];
   plays: number;
   knows_part: boolean;
 }
 
-export async function songForMe(db: D1Database, me: string, songId: string): Promise<SongForMe> {
+export async function songForMe(db: D1Database, me: string, songId: string, admin = false): Promise<SongForMe> {
   const song = await getSong(db, songId, me);
   const [groups, practice] = await Promise.all([
     db
@@ -468,8 +538,10 @@ export async function songForMe(db: D1Database, me: string, songId: string): Pro
       .all<{ group_id: string }>(),
     db.prepare('select plays, knows_part from practice where user_id = ? and song_id = ?').bind(me, songId).first<{ plays: number; knows_part: number }>(),
   ]);
+  const canEdit = await canEditSong(db, me, song);
   return {
-    can_edit: await canEditSong(db, me, song),
+    can_edit: canEdit,
+    edits_go_to: canEdit ? await editsGoTo(db, me, song, admin) : null,
     in_groups: groups.results.map((g) => g.group_id),
     plays: practice?.plays ?? 0,
     knows_part: practice?.knows_part === 1,

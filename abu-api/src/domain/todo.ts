@@ -3,8 +3,9 @@
  * Part leaders get the same for their own part (replies and attendance).
  */
 import { canEditOrders, LEADERS, requireRole } from './access';
+import { editsToApprove } from './song-edits';
 
-export type TodoKind = 'unmarked' | 'no_replies' | 'no_songs' | 'no_solfa' | 'waiting';
+export type TodoKind = 'unmarked' | 'no_replies' | 'no_songs' | 'no_solfa' | 'waiting' | 'edits';
 
 export interface TodoItem {
   kind: TodoKind;
@@ -14,7 +15,7 @@ export interface TodoItem {
   event_title?: string;
   event_kind?: string;
   starts_at?: string;
-  /** For songs without sol-fa: the first one, to open. */
+  /** For songs without sol-fa, or with changes to approve: the first one, to open. */
   song_id?: string;
   song_title?: string;
 }
@@ -95,6 +96,9 @@ export async function leaderTodo(db: D1Database, me: string, groupId: string, no
   if (leader) {
     const waiting = await db.prepare(`select count(*) as n from memberships where group_id = ? and status = 'pending'`).bind(groupId).first<{ n: number }>();
     if (waiting?.n) items.push({ kind: 'waiting', count: waiting.n });
+    // Changes to the group's songs live for everyone, waiting for this leader (the group's creator) to put in.
+    const edits = await editsToApprove(db, me, groupId);
+    if (edits) items.push({ kind: 'edits', count: edits.count, song_id: edits.song_id, song_title: edits.song_title });
   }
 
   return items;

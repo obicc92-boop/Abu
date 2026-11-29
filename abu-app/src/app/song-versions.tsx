@@ -19,6 +19,7 @@ import { PlayButton } from '@/components/player-controls';
 import { Score, type BarActions } from '@/components/score';
 import { Body, Button, Card, ErrorText, Loading, Page, TopBar } from '@/components/ui';
 import { fmtDate, fmtTime } from '@/lib/dates';
+import { andList, differences } from '@/lib/song-diff';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
 import { KEY_NAMES, parseSolfa } from '@/solfa';
 import { useSession } from '@/state/session';
@@ -32,20 +33,6 @@ const when = (iso: string) => `${fmtDate(iso)}, ${fmtTime(iso)}`;
 function barCount(solfa: string, time: string, doh: number): number {
   return solfa.trim() ? songBars(parseSolfa(solfa, { time, key: doh })).length : 0;
 }
-
-/** What differs between a version and the song as it is now: "the music and the composer". */
-function differences(v: SongVersion, now: Song): string[] {
-  return [
-    v.solfa !== now.solfa ? 'the music' : null,
-    v.title !== now.title ? 'the title' : null,
-    v.composer !== now.composer ? 'the composer' : null,
-    v.doh !== now.doh ? 'the key' : null,
-    v.time_signature !== now.time_signature ? 'the time' : null,
-    JSON.stringify(v.tags) !== JSON.stringify(now.tags) ? 'the tags' : null,
-  ].filter((d): d is string => !!d);
-}
-
-const andList = (items: string[]) => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
 
 /** What bringing a version back changes, all of it: "Its music and composer replace the song's now." */
 function replacing(diff: string[]): string {
@@ -81,6 +68,8 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const open = versions.find((v) => v.id === openId) ?? null;
+  // A song live for everyone: bringing a version back goes to its group's creator to put in, like any change.
+  const goesTo = useQuery({ queryKey: ['songForMe', song.id], queryFn: () => api.songForMe(song.id) }).data?.edits_go_to ?? null;
 
   // The open version, to see and play (here, not in the app's player: it isn't the song as it is).
   const parsed = useMemo(() => (open?.solfa.trim() ? parseSolfa(open.solfa, { time: open.time_signature, key: open.doh }) : null), [open]);
@@ -125,7 +114,8 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
     mutationFn: (v: SongVersion) => api.bringBackVersion(song.id, v.id),
     onSuccess: async (saved) => {
       player.stop();
-      queryClient.setQueryData(['song', song.id], saved);
+      if (saved.proposed) await queryClient.invalidateQueries({ queryKey: ['songEdits', song.id] });
+      else queryClient.setQueryData(['song', song.id], saved);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['songVersions', song.id] }),
         queryClient.invalidateQueries({ queryKey: ['songs'] }),
@@ -218,10 +208,12 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
                 {confirming ? (
                   <View style={styles.confirm}>
                     <Text style={styles.confirmText}>
-                      Bring back the version saved {when(v.saved_at)}? {replacing(diff)} The song as it is now is kept here too.
+                      {goesTo
+                        ? `Ask ${goesTo} to bring back the version saved ${when(v.saved_at)}? The song is live for everyone, so it stays as it is until they put it in.`
+                        : `Bring back the version saved ${when(v.saved_at)}? ${replacing(diff)} The song as it is now is kept here too.`}
                     </Text>
                     <View style={styles.buttons}>
-                      <Button small label="Bring it back" busy={bringBack.isPending} onPress={() => bringBack.mutate(v)} />
+                      <Button small label={goesTo ? `Send to ${goesTo.split(' ')[0]}` : 'Bring it back'} busy={bringBack.isPending} onPress={() => bringBack.mutate(v)} />
                       <Button small kind="ghost" label="Cancel" onPress={() => setConfirming(false)} />
                     </View>
                   </View>

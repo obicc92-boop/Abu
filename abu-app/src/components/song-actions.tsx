@@ -15,6 +15,7 @@ import { fonts } from '@/theme/tokens';
 
 import { SingSheet } from './chat/sing-sheet';
 import { CoverSheet } from './cover-sheet';
+import { SongChanges } from './song-changes';
 import { Body, Button, Card, ErrorText, Kicker } from './ui';
 
 export function SongActions({ songId, song }: { songId: string; song?: Song }) {
@@ -52,6 +53,9 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
   };
 
   return (
+    <>
+      {/* Changes to a song live for everyone, waiting for the group's creator (or yours, waiting). */}
+      {song && mine.data?.can_edit && song.audience === 'everyone' ? <SongChanges song={song} /> : null}
     <Card>
       <View style={styles.row}>
         {signedIn && s.personal && song ? (
@@ -71,7 +75,12 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
           />
         ) : null}
         {mine.data?.can_edit ? (
-          <Button small kind="ghost" label={song?.solfa.trim() ? 'Edit' : 'Type the sol-fa'} onPress={() => router.push({ pathname: '/song-editor', params: { id: songId } })} />
+          <Button
+            small
+            kind="ghost"
+            label={mine.data.edits_go_to ? 'Suggest a change' : song?.solfa.trim() ? 'Edit' : 'Type the sol-fa'}
+            onPress={() => router.push({ pathname: '/song-editor', params: { id: songId } })}
+          />
         ) : null}
         {/* Every save keeps the version before, to look at and bring back (src/app/song-versions.tsx). */}
         {mine.data?.can_edit ? (
@@ -121,6 +130,7 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
         <Body muted>{[song.group_name || song.shared_by_name ? `Shared by ${song.group_name ?? song.shared_by_name}` : null, seenBy(song, s.profile?.id)].filter(Boolean).join(' · ')}</Body>
       ) : null}
     </Card>
+    </>
   );
 }
 

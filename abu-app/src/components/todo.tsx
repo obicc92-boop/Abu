@@ -41,6 +41,12 @@ function line(item: TodoItem, group: MyGroup): { text: string; action: string; h
       };
     case 'waiting':
       return { text: `${item.count} ${item.count === 1 ? 'person is' : 'people are'} waiting to join`, action: 'See', href: '/group' };
+    case 'edits':
+      return {
+        text: item.count === 1 ? `A change to “${item.song_title}” is waiting for you` : `${item.count} song changes are waiting for you, starting with “${item.song_title}”`,
+        action: 'See',
+        href: { pathname: '/song/[id]', params: { id: item.song_id ?? '' } },
+      };
   }
 }
 

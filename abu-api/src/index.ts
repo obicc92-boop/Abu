@@ -81,6 +81,7 @@ import { ChatRoom } from './live';
 import { isExpoToken, knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
+import { approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
   addToRepertoire,
@@ -298,7 +299,20 @@ app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) =>
 );
 
 /** What you can do with a song, and your own practice of it. */
-app.get('/songs/:id/me', signedIn, async (c) => c.json(await songForMe(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.get('/songs/:id/me', signedIn, async (c) => c.json(await songForMe(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'))));
+
+/** Changes to a song live for everyone, waiting for its group's creator (src/domain/song-edits.ts). */
+app.get('/songs/:id/edits', signedIn, async (c) => c.json(await songEdits(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.post('/song-edits/:id/approve', signedIn, async (c) => c.json(await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.post('/song-edits/:id/decline', signedIn, async (c) => {
+  const note = (await body(c)).note;
+  await declineEdit(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);
+  return c.json({ ok: true });
+});
+app.delete('/song-edits/:id', signedIn, async (c) => {
+  await withdrawEdit(c.env.DB, c.get('userId'), c.req.param('id'));
+  return c.json({ ok: true });
+});
 
 const SHEET_TYPES: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 const MAX_SHEET_BYTES = 10 * 1024 * 1024;
@@ -310,7 +324,7 @@ app.put('/songs/:id/sheet', signedIn, async (c) => {
   const ext = SHEET_TYPES[type];
   if (!ext) throw badRequest('Attach a PDF, or a photo (JPEG, PNG or WebP).');
   if (Number(c.req.header('content-length') ?? 0) > MAX_SHEET_BYTES) throw badRequest('That file is over 10 MB. Try a smaller photo or PDF.');
-  await prepareSheet(c.env.DB, c.get('userId'), songId);
+  await prepareSheet(c.env.DB, c.get('userId'), songId, c.get('admin'));
   const file = await c.req.arrayBuffer();
   if (!file.byteLength) throw badRequest('That file is empty.');
   if (file.byteLength > MAX_SHEET_BYTES) throw badRequest('That file is over 10 MB. Try a smaller photo or PDF.');
@@ -323,7 +337,7 @@ app.put('/songs/:id/sheet', signedIn, async (c) => {
 
 app.delete('/songs/:id/sheet', signedIn, async (c) => {
   const songId = c.req.param('id');
-  await prepareSheet(c.env.DB, c.get('userId'), songId);
+  await prepareSheet(c.env.DB, c.get('userId'), songId, c.get('admin'));
   const old = await setSheet(c.env.DB, songId, null, null);
   if (old) await c.env.SHEETS.delete(old);
   return c.json(await getSong(c.env.DB, songId, c.get('userId')));
