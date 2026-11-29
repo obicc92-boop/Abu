@@ -57,6 +57,24 @@ import {
   type AttendanceStatus,
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
+import {
+  chatDetails,
+  deleteMessage,
+  getMessage,
+  latestUnread,
+  listChats,
+  listMessages,
+  markRead,
+  mediaPrefix,
+  openChat,
+  react,
+  sendMessage,
+  setLeadersOnly,
+  unreadTotal,
+  type NewMessage,
+} from './domain/chats';
+import { ChatRoom } from './live';
+import { knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
@@ -81,7 +99,7 @@ import {
   type SongInput,
 } from './domain/songs';
 import { homeFeed } from './domain/home';
-import { newId } from './domain/access';
+import { newId, requireMember } from './domain/access';
 import { countCover, mayMakeCover } from './domain/covers';
 import { coverMaker, MAX_IDEA, oneLine, pictureType, promptFor } from './covers';
 import { autoCoverSong, coverWhatHomeShowed } from './auto-covers';
@@ -834,6 +852,148 @@ app.delete('/notices/:id', async (c) => {
   return c.json({ ok: true });
 });
 
+/* ---------- Chats (src/domain/chats.ts; live connection src/live.ts; notifications src/push.ts) ---------- */
+
+app.use('/chats', signedIn);
+app.use('/chats/*', signedIn);
+app.use('/messages/*', signedIn);
+app.use('/chat-media/*', signedIn);
+app.use('/live', signedIn);
+app.use('/push/*', signedIn);
+
+/** A group's live room (one Durable Object a group). */
+const room = (env: Env, groupId: string) => (env.LIVE as DurableObjectNamespace<ChatRoom>).get(env.LIVE.idFromName(groupId));
+/** Tells a chat's people's open apps, after the answer has gone; those not in the app are notified of a new message. */
+function tell(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, groupId: string, people: string[], event: unknown, notify: string[] = []) {
+  c.executionCtx.waitUntil(room(c.env, groupId).publish(people, event, notify).catch((e: unknown) => console.error('live:', e)));
+}
+
+app.get('/chats', async (c) => {
+  const group = c.req.query('group');
+  if (!group) throw badRequest('Which group?');
+  return c.json(await listChats(c.env.DB, c.get('userId'), group));
+});
+app.get('/chats/unread', async (c) => c.json({ total: await unreadTotal(c.env.DB, c.get('userId')) }));
+/** For the service worker, as a notification arrives: what's newest and unread. */
+app.get('/chats/latest-unread', async (c) => c.json(await latestUnread(c.env.DB, c.get('userId'))));
+app.get('/chats/:id', async (c) => c.json(await chatDetails(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.get('/chats/:id/messages', async (c) =>
+  c.json(await listMessages(c.env.DB, c.get('userId'), c.req.param('id'), { before: c.req.query('before') || undefined, after: c.req.query('after') || undefined })),
+);
+app.post('/chats/:id/messages', async (c) => {
+  const me = c.get('userId');
+  const b = await body(c);
+  const num = (k: string) => (typeof b[k] === 'number' ? (b[k] as number) : undefined);
+  const { message, people, groupId } = await sendMessage(c.env.DB, me, c.req.param('id'), {
+    kind: text(b, 'kind') as NewMessage['kind'],
+    body: typeof b.body === 'string' ? b.body : undefined,
+    media_key: text(b, 'media_key'),
+    media_type: text(b, 'media_type'),
+    duration_ms: num('duration_ms'),
+    width: num('width'),
+    height: num('height'),
+    song_id: text(b, 'song_id'),
+    part: text(b, 'part'),
+    reply_to: text(b, 'reply_to'),
+  });
+  tell(c, groupId, people, { type: 'message', chat_id: message.chat_id, message_id: message.id }, people.filter((p) => p !== me));
+  return c.json(message, 201);
+});
+/** A voice message, a recording of someone singing, or a photo, before the message that sends it. */
+const CHAT_MEDIA_TYPES: Record<string, string> = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+const MAX_CHAT_MEDIA_BYTES = 12 * 1024 * 1024;
+app.post('/chats/:id/media', async (c) => {
+  const chatId = c.req.param('id');
+  await openChat(c.env.DB, c.get('userId'), chatId);
+  const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  const ext = CHAT_MEDIA_TYPES[type];
+  if (!ext) throw badRequest('Send a recording or a photo (JPEG, PNG or WebP).');
+  if (Number(c.req.header('content-length') ?? 0) > MAX_CHAT_MEDIA_BYTES) throw badRequest('That’s over 12 MB. Try a shorter recording or a smaller photo.');
+  const file = await c.req.arrayBuffer();
+  if (!file.byteLength) throw badRequest('That file is empty.');
+  if (file.byteLength > MAX_CHAT_MEDIA_BYTES) throw badRequest('That’s over 12 MB. Try a shorter recording or a smaller photo.');
+  const key = `${mediaPrefix(chatId)}${newId()}.${ext}`;
+  await c.env.CHAT_MEDIA.put(key, file, { httpMetadata: { contentType: (c.req.header('content-type') ?? type).trim() } });
+  return c.json({ key, type }, 201);
+});
+/** A chat's file, only to its members; in parts when asked (a phone's audio player asks for a range). */
+app.get('/chat-media/:chat/:file', async (c) => {
+  const chatId = c.req.param('chat');
+  await openChat(c.env.DB, c.get('userId'), chatId);
+  const key = `${mediaPrefix(chatId)}${c.req.param('file')}`;
+  const range = c.req.header('range');
+  const file = await c.env.CHAT_MEDIA.get(key, range ? { range: c.req.raw.headers } : {});
+  if (!file) throw notFound('That file is gone.');
+  const headers = new Headers({ 'content-type': file.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable', 'accept-ranges': 'bytes', etag: file.httpEtag });
+  const part = 'range' in file ? (file.range as { offset?: number; length?: number } | undefined) : undefined;
+  if (range && part && typeof part.offset === 'number' && typeof part.length === 'number') {
+    headers.set('content-range', `bytes ${part.offset}-${part.offset + part.length - 1}/${file.size}`);
+    headers.set('content-length', String(part.length));
+    return new Response((file as R2ObjectBody).body, { status: 206, headers });
+  }
+  headers.set('content-length', String(file.size));
+  return new Response((file as R2ObjectBody).body, { headers });
+});
+app.post('/chats/:id/read', async (c) => {
+  await markRead(c.env.DB, c.get('userId'), c.req.param('id'));
+  return c.json({ ok: true });
+});
+/** The group chat for leaders only, or for everyone again. */
+app.patch('/chats/:id', async (c) => {
+  const on = (await body(c)).leaders_only;
+  if (typeof on !== 'boolean') throw badRequest('Say whether only leaders post.');
+  const { people, groupId } = await setLeadersOnly(c.env.DB, c.get('userId'), c.req.param('id'), on);
+  tell(c, groupId, people, { type: 'chat', chat_id: c.req.param('id') });
+  return c.json({ ok: true });
+});
+app.get('/messages/:id', async (c) => c.json(await getMessage(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.put('/messages/:id/reaction', async (c) => {
+  const emoji = (await body(c)).emoji;
+  const { chatId, people, groupId } = await react(c.env.DB, c.get('userId'), c.req.param('id'), typeof emoji === 'string' ? emoji : null);
+  tell(c, groupId, people, { type: 'reaction', chat_id: chatId, message_id: c.req.param('id') });
+  return c.json(await getMessage(c.env.DB, c.get('userId'), c.req.param('id')));
+});
+app.delete('/messages/:id', async (c) => {
+  const { chatId, media_key, people, groupId } = await deleteMessage(c.env.DB, c.get('userId'), c.req.param('id'));
+  if (media_key) c.executionCtx.waitUntil(c.env.CHAT_MEDIA.delete(media_key));
+  tell(c, groupId, people, { type: 'deleted', chat_id: chatId, message_id: c.req.param('id') });
+  return c.json({ ok: true });
+});
+/** The live connection: a WebSocket to the group's room, once we know who you are and that you're in the group. */
+app.get('/live', async (c) => {
+  const group = c.req.query('group');
+  if (!group) throw badRequest('Which group?');
+  if (c.req.header('upgrade')?.toLowerCase() !== 'websocket') throw badRequest('Connect with a WebSocket.');
+  await requireMember(c.env.DB, group, c.get('userId'));
+  const headers = new Headers(c.req.raw.headers);
+  headers.set('x-user', c.get('userId'));
+  return room(c.env, group).fetch(new Request(c.req.url, { headers }));
+});
+/** Notifications: the key to subscribe with, and this phone's or browser's subscription. */
+app.get('/push/key', (c) => c.json({ key: c.env.VAPID_PUBLIC_KEY ?? null, on: !!c.env.VAPID_PRIVATE_JWK }));
+app.post('/push/subscribe', async (c) => {
+  const endpoint = text(await body(c), 'endpoint');
+  if (!endpoint || !knownPushService(endpoint)) throw badRequest('That isn’t a notification subscription SolfaScores can use.');
+  await c.env.DB.prepare('insert into push_subscriptions (endpoint, user_id) values (?, ?) on conflict (endpoint) do update set user_id = excluded.user_id')
+    .bind(endpoint, c.get('userId'))
+    .run();
+  return c.json({ ok: true });
+});
+app.delete('/push/subscribe', async (c) => {
+  const endpoint = text(await body(c), 'endpoint');
+  if (endpoint) await c.env.DB.prepare('delete from push_subscriptions where endpoint = ? and user_id = ?').bind(endpoint, c.get('userId')).run();
+  return c.json({ ok: true });
+});
+
 /* ---------- Errors ---------- */
 
 app.notFound((c) => c.json({ error: 'Not found.' }, 404));
@@ -845,6 +1005,8 @@ app.onError((err, c) => {
 
 /** The API alone (tests call it with their own bindings). */
 export { app as api };
+/** Each choir's live connection (wrangler.jsonc: durable_objects). */
+export { ChatRoom };
 
 export default {
   fetch(request, env, ctx) {

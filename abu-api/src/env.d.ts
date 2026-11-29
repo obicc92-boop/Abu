@@ -8,6 +8,8 @@ interface Env {
   ANTHROPIC_BASE_URL?: string;
   /** Admins, by the email they sign in with, separated by commas (`npx wrangler secret put ADMIN_EMAILS`). */
   ADMIN_EMAILS?: string;
+  /** Notifications of new messages (src/push.ts): the VAPID private key, as a JWK. */
+  VAPID_PRIVATE_JWK?: string;
 }
 // Scanning sheets: `npx wrangler secret put ANTHROPIC_API_KEY` (optional). Without it, scanning uses only SolfaScores' own
 // reader and Cloudflare's (the AI binding, in wrangler.jsonc); Claude's routes say they aren't switched on.
@@ -18,5 +20,6 @@ declare namespace Cloudflare {
     ANTHROPIC_API_KEY?: string;
     ANTHROPIC_BASE_URL?: string;
     ADMIN_EMAILS?: string;
+    VAPID_PRIVATE_JWK?: string;
   }
 }

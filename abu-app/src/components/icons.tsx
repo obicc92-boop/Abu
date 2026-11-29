@@ -139,6 +139,15 @@ export function UndoIcon({ size = 18, color }: IconProps) {
   );
 }
 
+/** Chats: a speech bubble. */
+export function ChatIcon({ size = 24, color }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M4 5.5h16v10.5H9.5L5 20v-4H4z" {...line(color)} />
+    </Svg>
+  );
+}
+
 export function PlusIcon({ size = 22, color }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">

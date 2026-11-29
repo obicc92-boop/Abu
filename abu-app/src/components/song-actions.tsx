@@ -13,6 +13,7 @@ import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { SingSheet } from './chat/sing-sheet';
 import { CoverSheet } from './cover-sheet';
 import { Body, Button, Card, ErrorText, Kicker } from './ui';
 
@@ -24,6 +25,8 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
   const signedIn = s.status === 'signedIn';
   const mine = useQuery({ queryKey: ['songForMe', songId], queryFn: () => api.songForMe(songId), enabled: signedIn && !!song });
   const choir = s.group && s.group.type !== 'personal' && s.group.status === 'active' ? s.group : null;
+  // Singing your part, for your leader to hear (in your choir's chats).
+  const [singing, setSinging] = useState(false);
   const inMySongs = !!s.personal && !!mine.data?.in_groups.includes(s.personal.id);
   const inRepertoire = !!choir && !!mine.data?.in_groups.includes(choir.id);
   const [covering, setCovering] = useState(false);
@@ -74,10 +77,21 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
         ) : null}
         {mine.data?.can_edit && song ? <Button small kind="ghost" label={song.cover_key ? 'Change the cover' : 'Add a cover'} onPress={() => setCovering(true)} /> : null}
         {song?.sheet_key ? <Button small kind="ghost" label="Original sheet" onPress={() => Linking.openURL(sheetUrl(songId))} /> : null}
+        {signedIn && choir && song ? <Button small kind="ghost" label="🎶 Sing your part" onPress={() => setSinging(true)} /> : null}
         {/* A song only its sharer can see has no one to send the link to. */}
         {song?.audience !== 'me' ? <Button small kind="ghost" label="Share" onPress={share} /> : null}
       </View>
       {toggleIn.error ? <ErrorText message={toggleIn.error.message} /> : null}
+      {choir && song ? (
+        <SingSheet
+          open={singing}
+          onClose={() => setSinging(false)}
+          groupId={choir.id}
+          myPart={choir.part}
+          song={{ id: song.id, title: song.title }}
+          onSent={(chatId) => router.push({ pathname: '/chat/[id]', params: { id: chatId } })}
+        />
+      ) : null}
 
       {signedIn && song?.solfa.trim() ? (
         <View style={styles.practice}>

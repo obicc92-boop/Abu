@@ -33,8 +33,13 @@
     // Songs' cover pictures (Home's redesign, 25 November 2026), uploaded or made by AI: keyed by song, a new key for
     // each picture, like profile pictures.
     { "binding": "COVERS", "bucket_name": "abu-covers" },
+    // Chats' voice messages, recordings of parts and photos (src/domain/chats.ts), served only to each chat's members.
+    { "binding": "CHAT_MEDIA", "bucket_name": "abu-chat" },
   ],
   // Cloudflare's own AI (Workers AI), for scanning: corrects lines SolfaScores' own reader got wrong, and reads words in pictures.
+  // Each choir's live connection for its chats (src/live.ts): one Durable Object a group.
+  "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "ChatRoom" }] },
+  "migrations": [{ "tag": "chat-rooms", "new_sqlite_classes": ["ChatRoom"] }],
   "ai": { "binding": "AI" },
   // Making AI covers smaller before they're kept (src/covers.ts): Cloudflare's Images binding.
   "images": { "binding": "IMAGES" },
@@ -52,6 +57,7 @@
   // Where sign-in lives.
   // AUTO_COVERS: every song and collection without a cover gets one made by AI (src/auto-covers.ts; owner's request,
   // 25 November 2026). "off" stops it; the tests run with it off.
-  "vars": { "BETTER_AUTH_URL": "https://solfascores.com", "AUTO_COVERS": "on" },
+  // VAPID_PUBLIC_KEY: notifications of new messages (src/push.ts); its private half is the secret VAPID_PRIVATE_JWK.
+  "vars": { "BETTER_AUTH_URL": "https://solfascores.com", "AUTO_COVERS": "on", "VAPID_PUBLIC_KEY": "BC32lZL17tBwLRB2hXPmCa3PXFX_I-K3tsSgoZGiq-ipYhz1YVHeU1CkaN24CEsQw1jWnYk0K-FB-5vP6ZilVGg" },
   "observability": { "enabled": true },
 }

@@ -1,20 +1,38 @@
 /**
- * The five tabs: Home, Songs, Schedule, Group, Me (docs/app-plan.md), in a bar like Suno's
+ * The tabs: Home, Songs, Chats, Schedule, Group, Me (docs/app-plan.md; Chats since 29 November 2026, with how many
+ * messages are unread), in a bar like Suno's
  * (src/components/tab-bar.tsx). Add a song's "+" floats on the Songs tab.
  * Without a group, Schedule reads "Setlists" and Group reads "Groups".
  * People who are neither signed in nor looking around go to the welcome screen.
  */
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, Tabs } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
-import { CalendarIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
+import { api } from '@/api/client';
+import { useLiveConnection, useLiveEvents } from '@/chat/live';
+import { refreshSubscription } from '@/chat/push';
+import { CalendarIcon, ChatIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
 
 export default function TabsLayout() {
   const colors = useColors();
-  const { status, lookingAround, group } = useSession();
+  const { status, lookingAround, group, groups } = useSession();
+  const queryClient = useQueryClient();
+  const signedIn = status === 'signedIn';
+  const inAGroup = signedIn && groups.some((g) => g.type !== 'personal' && g.status === 'active');
+  // While the app is open: the live connection to the group shown, and the unread count for the Chats tab.
+  useLiveConnection(signedIn && group && group.type !== 'personal' ? group.id : null);
+  const unread = useQuery({ queryKey: ['chats-unread'], queryFn: api.unread, enabled: inAGroup, refetchInterval: 60_000 });
+  useLiveEvents((e) => {
+    if (e.type === 'message' || e.type === 'deleted' || e.type === 'reconnected') void queryClient.invalidateQueries({ queryKey: ['chats-unread'] });
+  });
+  useEffect(() => {
+    if (signedIn) void refreshSubscription();
+  }, [signedIn]);
   if (status === 'loading') return <View style={{ flex: 1, backgroundColor: colors.sand }} />;
   if (status === 'signedOut' && !lookingAround) return <Redirect href="/welcome" />;
 
@@ -23,6 +41,16 @@ export default function TabsLayout() {
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.sand } }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <HomeIcon color={color} /> }} />
       <Tabs.Screen name="songs" options={{ title: 'Songs', tabBarIcon: ({ color }) => <SongsIcon color={color} /> }} />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: 'Chats',
+          // Always there (it explains itself to someone in no group): a tab hidden while the groups load sends anyone
+          // opening /chats, as a notification does, away from it.
+          tabBarBadge: unread.data?.total ? (unread.data.total > 99 ? '99+' : unread.data.total) : undefined,
+          tabBarIcon: ({ color }) => <ChatIcon color={color} />,
+        }}
+      />
       <Tabs.Screen name="schedule" options={{ title: personal ? 'Setlists' : 'Schedule', tabBarIcon: ({ color }) => <CalendarIcon color={color} /> }} />
       <Tabs.Screen name="group" options={{ title: personal ? 'Groups' : 'Group', tabBarIcon: ({ color }) => <PeopleIcon color={color} /> }} />
       <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <PersonIcon color={color} /> }} />
