@@ -3,8 +3,8 @@
  * fields, cards and the voice-part picker.
  */
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
+import { useState, type ReactNode, type Ref } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, Text, TextInput, View, type ScrollViewInstance, type ScrollViewProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { avatarUrl } from '@/api/client';
@@ -29,18 +29,21 @@ export function Page({
   edges,
   footer,
   floating,
+  scroll,
 }: {
   children: ReactNode;
   background?: string;
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
   footer?: ReactNode;
   floating?: ReactNode;
+  /** The page's ScrollView ref and scroll events, to keep the line being played in sight (`useFollowLine`). */
+  scroll?: Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'> & { ref?: Ref<ScrollViewInstance> };
 }) {
   const colors = useColors();
   const styles = useStyles();
   return (
     <SafeAreaView style={[styles.page, { backgroundColor: background ?? colors.sand }]} edges={edges ?? ['top', 'left', 'right']}>
-      <ScrollView style={styles.page} contentContainerStyle={[styles.body, floating ? styles.bodyUnderFloating : null]} keyboardShouldPersistTaps="handled">
+      <ScrollView {...scroll} style={styles.page} contentContainerStyle={[styles.body, floating ? styles.bodyUnderFloating : null]} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}

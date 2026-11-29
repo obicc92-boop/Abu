@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type Song } from '@/api/client';
@@ -15,6 +15,7 @@ import { makeStyles } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 import { CoverArt, type CoverSong } from './cover-art';
+import { useFollowLine } from './follow-line';
 import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
 import { Score, type BarActions } from './score';
 import { SongActions } from './song-actions';
@@ -102,16 +103,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   const silent = useMemo(() => Object.fromEntries(parsed.parts.map((part) => [part, partLevel(part, p.mix) === 0])), [parsed, p.mix]);
 
   // Keep the line being played in view.
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const scrollY = useRef(0);
-  const viewHeight = useRef(0);
-  const scoreTop = useRef(0);
-  const followLine = useCallback((y: number, height: number) => {
-    const top = scoreTop.current + y;
-    if (top < scrollY.current + 8 || top + height > scrollY.current + viewHeight.current - 16) {
-      scrollRef.current?.scrollTo({ y: Math.max(0, top - 60), animated: true });
-    }
-  }, []);
+  const following = useFollowLine();
 
   return (
     <SafeAreaView style={styles.page} edges={['top', 'left', 'right']}>
@@ -122,32 +114,16 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
         playing={p.playing}
       />
       {banner}
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={styles.body}
-        scrollEventThrottle={32}
-        onScroll={(e) => {
-          scrollY.current = e.nativeEvent.contentOffset.y;
-        }}
-        onLayout={(e) => {
-          viewHeight.current = e.nativeEvent.layout.height;
-        }}
-      >
-        <View
-          onLayout={(e) => {
-            scoreTop.current = e.nativeEvent.layout.y;
-          }}
-        >
-          <Score
-            song={parsed}
-            activeBeat={p.beat}
-            silent={silent}
-            onActiveLine={followLine}
-            transpose={p.transpose}
-            mine={group?.part ? p.mix.mine : null}
-            barActions={barActions}
-          />
-        </View>
+      <ScrollView {...following.scroll} contentContainerStyle={styles.body}>
+        <Score
+          song={parsed}
+          activeBeat={p.beat}
+          silent={silent}
+          onActiveLine={following.follow}
+          transpose={p.transpose}
+          mine={group?.part ? p.mix.mine : null}
+          barActions={barActions}
+        />
 
         <PartMixer parts={parsed.parts} mix={p.mix} onMute={p.toggleMute} onSolo={p.toggleSolo} onMine={p.setMine} />
         {parsed.parts.length > 1 ? (
