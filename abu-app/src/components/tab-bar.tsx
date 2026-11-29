@@ -20,6 +20,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   const colors = useColors();
   const tabs = state.routes.map((route, index) => {
     const { options } = descriptors[route.key];
+    // A tab left out for now (Chats, for someone in no group).
+    if ((options as { href?: string | null }).href === null) return null;
     const focused = index === state.index;
     const label = typeof options.title === 'string' ? options.title : route.name;
     const press = () => {
@@ -36,7 +38,15 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         style={styles.tab}
         hitSlop={4}
       >
-        <View style={[styles.pill, focused && styles.pillOn]}>{options.tabBarIcon?.({ focused, color: focused ? colors.onInk : colors.muted, size: 22 })}</View>
+        <View style={[styles.pill, focused && styles.pillOn]}>
+          {options.tabBarIcon?.({ focused, color: focused ? colors.onInk : colors.muted, size: 22 })}
+          {/* How many are unread (Chats). */}
+          {options.tabBarBadge !== undefined ? (
+            <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.sand }]}>
+              <Text style={[styles.badgeText, { color: colors.onPrimary }]}>{String(options.tabBarBadge)}</Text>
+            </View>
+          ) : null}
+        </View>
         <Text style={[styles.label, focused && styles.labelOn]} numberOfLines={1}>
           {label}
         </Text>
@@ -61,4 +71,6 @@ const useStyles = makeStyles((colors) => ({
   pillOn: { backgroundColor: colors.ink },
   label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.muted },
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
+  badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: fonts.heavy, fontSize: 10, lineHeight: 12 },
 }));

@@ -50,6 +50,8 @@ const { count, size, warnings } = await generateSW({
   navigateFallback: '/index.html',
   navigateFallbackDenylist: [/^\/api\//],
   clientsClaim: true,
+  // Notifications of new messages (public/push-sw.js).
+  importScripts: ['push-sw.js'],
   skipWaiting: false,
   cleanupOutdatedCaches: true,
   runtimeCaching: [

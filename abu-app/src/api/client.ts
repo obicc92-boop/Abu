@@ -238,6 +238,77 @@ export interface GroupEvent {
 
 export type Review = 'pending' | 'approved' | 'declined';
 
+/* ---------- Chats (abu-api/src/domain/chats.ts) ---------- */
+
+export type ChatKind = 'group' | 'part' | 'direct';
+export type MessageKind = 'text' | 'voice' | 'singing' | 'photo';
+
+export interface ChatSummary {
+  id: string;
+  kind: ChatKind;
+  name: string;
+  part: string | null;
+  other: { id: string; name: string; avatar_key: string | null; part: string | null } | null;
+  leaders_only: boolean;
+  last: { sender_name: string | null; kind: MessageKind; body: string; created_at: string; deleted: boolean; mine: boolean } | null;
+  unread: number;
+}
+
+export interface ChatDetails {
+  id: string;
+  kind: ChatKind;
+  group_id: string;
+  group_name: string;
+  name: string;
+  part: string | null;
+  people: { id: string; name: string; avatar_key: string | null; part: string | null; role: Role | null }[];
+  leaders_only: boolean;
+  can_post: boolean;
+  can_moderate: boolean;
+  my_part: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  chat_id: string;
+  sender_id: string | null;
+  sender_name: string | null;
+  sender_avatar: string | null;
+  kind: MessageKind;
+  body: string;
+  media_key: string | null;
+  media_type: string | null;
+  duration_ms: number | null;
+  width: number | null;
+  height: number | null;
+  song_id: string | null;
+  song_title: string | null;
+  part: string | null;
+  reply: { id: string; sender_name: string | null; kind: MessageKind; body: string; deleted: boolean } | null;
+  reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
+  created_at: string;
+  deleted: boolean;
+}
+
+export interface NewChatMessage {
+  kind?: MessageKind;
+  body?: string;
+  media_key?: string;
+  media_type?: string;
+  duration_ms?: number;
+  width?: number;
+  height?: number;
+  song_id?: string;
+  part?: string;
+  reply_to?: string;
+}
+
+/** A chat's file (a voice message, a recording of someone singing, a photo), served only to its members. */
+export function chatMediaUrl(key: string): string {
+  const m = key.match(/^chats\/(.+)\/([^/]+)$/);
+  return m ? `${API_URL}/api/chat-media/${encodeURIComponent(m[1])}/${m[2]}` : '';
+}
+
 /** A song as the admin page lists it (no sol-fa). */
 export interface AdminSong {
   id: string;
@@ -429,6 +500,25 @@ const json = (method: string, data: unknown): RequestInit => ({ method, body: JS
 
 export const api = {
   me: () => request<{ profile: Profile; groups: MyGroup[]; admin: { waiting: number } | null }>('/me'),
+  /** A group's chats for you: its group chat, your part's (a leader, every part's), your direct chats. */
+  chats: (groupId: string) => request<ChatSummary[]>(`/chats?group=${encodeURIComponent(groupId)}`),
+  chat: (chatId: string) => request<ChatDetails>(`/chats/${encodeURIComponent(chatId)}`),
+  /** Newest first: before a message's time (older ones), or after one (newer), else the newest. */
+  messages: (chatId: string, at: { before?: string; after?: string } = {}) =>
+    request<ChatMessage[]>(`/chats/${encodeURIComponent(chatId)}/messages${at.before ? `?before=${encodeURIComponent(at.before)}` : at.after ? `?after=${encodeURIComponent(at.after)}` : ''}`),
+  message: (messageId: string) => request<ChatMessage>(`/messages/${messageId}`),
+  sendMessage: (chatId: string, message: NewChatMessage) => request<ChatMessage>(`/chats/${encodeURIComponent(chatId)}/messages`, json('POST', message)),
+  /** A voice message, a recording or a photo, before the message that sends it. */
+  uploadChatMedia: (chatId: string, file: Blob, type: string) =>
+    request<{ key: string; type: string }>(`/chats/${encodeURIComponent(chatId)}/media`, { method: 'POST', body: file, headers: { 'Content-Type': type } }),
+  markRead: (chatId: string) => request<{ ok: true }>(`/chats/${encodeURIComponent(chatId)}/read`, { method: 'POST' }),
+  setLeadersOnly: (chatId: string, on: boolean) => request<{ ok: true }>(`/chats/${encodeURIComponent(chatId)}`, json('PATCH', { leaders_only: on })),
+  react: (messageId: string, emoji: string | null) => request<ChatMessage>(`/messages/${messageId}/reaction`, json('PUT', { emoji })),
+  deleteMessage: (messageId: string) => request<{ ok: true }>(`/messages/${messageId}`, { method: 'DELETE' }),
+  unread: () => request<{ total: number }>('/chats/unread'),
+  pushKey: () => request<{ key: string | null; on: boolean }>('/push/key'),
+  pushSubscribe: (endpoint: string) => request<{ ok: true }>('/push/subscribe', json('POST', { endpoint })),
+  pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('/push/subscribe', json('DELETE', { endpoint })),
   /** The admin page (admins only): songs waiting, your own not live, said no to, live, and others' kept ones. */
   adminSongs: () => request<AdminQueue>('/admin/songs'),
   /** Live for everyone: a song shared with everyone, or your own. */

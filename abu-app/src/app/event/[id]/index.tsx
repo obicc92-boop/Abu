@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { api, type EventDetails, type OrderItem, type Reply } from '@/api/client';
+import { groupChatId, partChatId } from '@/chat/ids';
 import { CheckedIn, CheckIn } from '@/components/check-in';
 import { ChurchDay } from '@/components/church-day';
 import { ChurchReadings } from '@/components/church-readings';
@@ -198,6 +199,14 @@ function WhoIsComing({ details }: { details: EventDetails }) {
   const replies = useQuery({ queryKey: ['replies', e.id], queryFn: () => api.replies(e.id) });
   const members = useQuery({ queryKey: ['members', e.group_id], queryFn: () => api.members(e.group_id) });
   const [open, setOpen] = useState(false);
+  // A reminder to those who haven't replied, in the group chat (a part leader, their part's): it came back in the app
+  // when WhatsApp's went (29 November 2026).
+  const remind = useMutation({
+    mutationFn: (names: string) =>
+      api.sendMessage(partLeader ? partChatId(e.group_id, partLeader) : groupChatId(e.group_id), {
+        body: `Please reply for ${e.title} on ${fmtDate(e.starts_at)} at ${fmtTime(e.starts_at)}, ${names}: open it in Schedule and tap “I will attend” or “I won’t attend”.`,
+      }),
+  });
   if (!replies.data || !members.data) return null;
 
   const people = members.data.filter((m) => m.status === 'active' && (!partLeader || m.part === partLeader));
@@ -234,7 +243,18 @@ function WhoIsComing({ details }: { details: EventDetails }) {
       ) : null}
       <View style={styles.actions}>
         <Button small kind="ghost" label={open ? 'Hide names' : 'Show names'} onPress={() => setOpen(!open)} />
+        {none.length ? (
+          <Button
+            small
+            kind="ghost"
+            label={remind.isSuccess ? 'Reminder sent ✓' : partLeader ? 'Remind them in the part chat' : 'Remind them in the group chat'}
+            busy={remind.isPending}
+            disabled={remind.isSuccess}
+            onPress={() => remind.mutate(names(none))}
+          />
+        ) : null}
       </View>
+      {remind.error ? <ErrorText message={remind.error.message} /> : null}
     </Card>
   );
 }
