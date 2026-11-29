@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import type { OrderItem } from '@/api/client';
 
-import { agoText, checkInOpen, countdownText, dayKey, hasStarted, isOver, monthName, postedText, relDay, sinceText, weekBucket } from '../dates';
+import { agoText, checkInOpen, countdownText, dayKey, dayMonthYear, fromDayMonthYear, hasStarted, isOver, monthName, postedText, relDay, sinceText, weekBucket } from '../dates';
 import { bySection, cleanSection, insertAfter, moveSection, moveSong, nextSection, renameSection, sectionChoices } from '../order';
 
 // Wednesday 11 November 2026, 10:00 local time.
@@ -10,6 +10,15 @@ const NOW = new Date(2026, 10, 11, 10, 0);
 const at = (day: number, hour = 8) => new Date(2026, 10, day, hour, 0).toISOString();
 
 describe('dates', () => {
+  it('writes and reads a date day first', () => {
+    expect(dayMonthYear('2026-12-06')).toBe('06-12-2026');
+    expect(dayMonthYear('')).toBe('');
+    expect(['6-12-2026', '06/12/2026', '6.12.2026', ' 06 - 12 - 2026 '].map(fromDayMonthYear)).toEqual(['2026-12-06', '2026-12-06', '2026-12-06', '2026-12-06']);
+    // Not dates: the old year-first form, a 31st of a 30-day month, half typed.
+    expect(['2026-12-06', '31-11-2026', '29-02-2027', '6-12-26', '6-12-'].map(fromDayMonthYear)).toEqual(['', '', '', '', '']);
+    expect(fromDayMonthYear('29-02-2028')).toBe('2028-02-29');
+  });
+
   it('says today, tomorrow and in n days for the coming week only', () => {
     expect(relDay(at(11), NOW)).toBe('today');
     expect(relDay(at(12), NOW)).toBe('tomorrow');

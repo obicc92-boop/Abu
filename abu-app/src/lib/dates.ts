@@ -21,6 +21,22 @@ export function fmtTime(iso: string | Date): string {
   return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
 }
 
+/** A date as people here write it, day first: "06-12-2026" for "2026-12-06". */
+export function dayMonthYear(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return y && m && d ? `${d}-${m}-${y}` : '';
+}
+
+/** A date typed day first ("6-12-2026", "06/12/2026", "6.12.2026") as "2026-12-06", or '' if it isn't a real date. */
+export function fromDayMonthYear(text: string): string {
+  const m = text.trim().match(/^(\d{1,2})\s*[-/.]\s*(\d{1,2})\s*[-/.]\s*(\d{4})$/);
+  if (!m) return '';
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const t = new Date(y, mo - 1, d);
+  if (t.getFullYear() !== y || t.getMonth() !== mo - 1 || t.getDate() !== d) return '';
+  return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
 /** A day on this phone's calendar, "2026-11-11". */
 export function dayKey(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
