@@ -11,7 +11,7 @@ import { API_URL } from '@/api/config';
 import { authCookie } from '@/auth/client';
 
 export type LiveEvent =
-  | { type: 'message' | 'reaction' | 'deleted'; chat_id: string; message_id: string }
+  | { type: 'message' | 'reaction' | 'deleted' | 'edited'; chat_id: string; message_id: string }
   | { type: 'chat'; chat_id: string }
   /** Connected again after a while away: anything may have changed. */
   | { type: 'reconnected' };

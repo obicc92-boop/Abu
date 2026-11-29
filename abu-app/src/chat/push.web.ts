@@ -59,3 +59,8 @@ export async function refreshSubscription(): Promise<void> {
   const sub = await subscription();
   if (sub) await api.pushSubscribe(sub.endpoint).catch(() => {});
 }
+
+/** A notification's tap opens its chat in the service worker (public/push-sw.js): nothing to do here. */
+export function openNotificationTaps(): () => void {
+  return () => {};
+}

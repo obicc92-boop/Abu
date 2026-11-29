@@ -60,6 +60,7 @@ import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCo
 import {
   chatDetails,
   deleteMessage,
+  editMessage,
   getMessage,
   latestUnread,
   listChats,
@@ -74,7 +75,7 @@ import {
   type NewMessage,
 } from './domain/chats';
 import { ChatRoom } from './live';
-import { knownPushService } from './push';
+import { isExpoToken, knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
@@ -884,7 +885,7 @@ app.post('/chats/:id/messages', async (c) => {
   const me = c.get('userId');
   const b = await body(c);
   const num = (k: string) => (typeof b[k] === 'number' ? (b[k] as number) : undefined);
-  const { message, people, groupId } = await sendMessage(c.env.DB, me, c.req.param('id'), {
+  const { message, people, groupId, again } = await sendMessage(c.env.DB, me, c.req.param('id'), {
     kind: text(b, 'kind') as NewMessage['kind'],
     body: typeof b.body === 'string' ? b.body : undefined,
     media_key: text(b, 'media_key'),
@@ -895,7 +896,11 @@ app.post('/chats/:id/messages', async (c) => {
     song_id: text(b, 'song_id'),
     part: text(b, 'part'),
     reply_to: text(b, 'reply_to'),
+    mentions: Array.isArray(b.mentions) ? (b.mentions as string[]) : undefined,
+    client_id: text(b, 'client_id'),
   });
+  // Sent before (a phone sending again what it wrote offline): the same message, told once already.
+  if (again) return c.json(message, 200);
   tell(c, groupId, people, { type: 'message', chat_id: message.chat_id, message_id: message.id }, people.filter((p) => p !== me));
   return c.json(message, 201);
 });
@@ -956,6 +961,13 @@ app.patch('/chats/:id', async (c) => {
   return c.json({ ok: true });
 });
 app.get('/messages/:id', async (c) => c.json(await getMessage(c.env.DB, c.get('userId'), c.req.param('id'))));
+/** Your own message's words, edited (and who it mentions: those newly mentioned are told). */
+app.patch('/messages/:id', async (c) => {
+  const b = await body(c);
+  const { message, people, groupId, mentioned } = await editMessage(c.env.DB, c.get('userId'), c.req.param('id'), { body: b.body, mentions: b.mentions });
+  tell(c, groupId, people, { type: 'edited', chat_id: message.chat_id, message_id: message.id }, mentioned);
+  return c.json(message);
+});
 app.put('/messages/:id/reaction', async (c) => {
   const emoji = (await body(c)).emoji;
   const { chatId, people, groupId } = await react(c.env.DB, c.get('userId'), c.req.param('id'), typeof emoji === 'string' ? emoji : null);
@@ -981,15 +993,19 @@ app.get('/live', async (c) => {
 /** Notifications: the key to subscribe with, and this phone's or browser's subscription. */
 app.get('/push/key', (c) => c.json({ key: c.env.VAPID_PUBLIC_KEY ?? null, on: !!c.env.VAPID_PRIVATE_JWK }));
 app.post('/push/subscribe', async (c) => {
-  const endpoint = text(await body(c), 'endpoint');
-  if (!endpoint || !knownPushService(endpoint)) throw badRequest('That isn’t a notification subscription SolfaScores can use.');
-  await c.env.DB.prepare('insert into push_subscriptions (endpoint, user_id) values (?, ?) on conflict (endpoint) do update set user_id = excluded.user_id')
-    .bind(endpoint, c.get('userId'))
+  const b = await body(c);
+  // A browser's Web Push subscription, or a phone's own app's Expo push token.
+  const expo = text(b, 'expo_token');
+  const endpoint = expo ?? text(b, 'endpoint');
+  if (!endpoint || (expo ? !isExpoToken(expo) : !knownPushService(endpoint))) throw badRequest('That isn’t a notification subscription SolfaScores can use.');
+  await c.env.DB.prepare('insert into push_subscriptions (endpoint, user_id, kind) values (?, ?, ?) on conflict (endpoint) do update set user_id = excluded.user_id, kind = excluded.kind')
+    .bind(endpoint, c.get('userId'), expo ? 'expo' : 'web')
     .run();
   return c.json({ ok: true });
 });
 app.delete('/push/subscribe', async (c) => {
-  const endpoint = text(await body(c), 'endpoint');
+  const b = await body(c);
+  const endpoint = text(b, 'expo_token') ?? text(b, 'endpoint');
   if (endpoint) await c.env.DB.prepare('delete from push_subscriptions where endpoint = ? and user_id = ?').bind(endpoint, c.get('userId')).run();
   return c.json({ ok: true });
 });

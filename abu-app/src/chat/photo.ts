@@ -9,7 +9,7 @@ import { Platform } from 'react-native';
 const LONGEST = 1600;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-export async function pickChatPhoto(): Promise<{ image: Blob; type: string; width?: number; height?: number } | null> {
+export async function pickChatPhoto(): Promise<{ image: Blob; type: string; width?: number; height?: number; uri?: string } | null> {
   const result = await DocumentPicker.getDocumentAsync({ type: ['image/*'], copyToCacheDirectory: true });
   if (result.canceled) return null;
   const a = result.assets[0];
@@ -38,5 +38,5 @@ export async function pickChatPhoto(): Promise<{ image: Blob; type: string; widt
   const type = (a.mimeType ?? original.type ?? '').toLowerCase();
   if (!TYPES.includes(type)) throw new Error('Choose a photo (JPEG, PNG or WebP).');
   if (original.size > 12 * 1024 * 1024) throw new Error('That photo is over 12 MB. Try a smaller one.');
-  return { image: original, type };
+  return { image: original, type, uri: Platform.OS === 'web' ? undefined : a.uri };
 }

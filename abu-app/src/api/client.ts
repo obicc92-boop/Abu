@@ -252,6 +252,8 @@ export interface ChatSummary {
   leaders_only: boolean;
   last: { sender_name: string | null; kind: MessageKind; body: string; created_at: string; deleted: boolean; mine: boolean } | null;
   unread: number;
+  /** Unread messages that mention you. */
+  mentioned: number;
 }
 
 export interface ChatDetails {
@@ -286,8 +288,13 @@ export interface ChatMessage {
   part: string | null;
   reply: { id: string; sender_name: string | null; kind: MessageKind; body: string; deleted: boolean } | null;
   reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
+  /** Who it mentions, by name as it's written ("@Adaeze Obi"). */
+  mentions: { id: string; name: string }[];
   created_at: string;
+  edited_at: string | null;
   deleted: boolean;
+  /** The phone's own id for it, when it was written offline. */
+  client_id: string | null;
 }
 
 export interface NewChatMessage {
@@ -301,6 +308,10 @@ export interface NewChatMessage {
   song_id?: string;
   part?: string;
   reply_to?: string;
+  /** People in the chat it mentions (@Name). */
+  mentions?: string[];
+  /** The phone's own id for a message written offline: sent twice, it's kept once. */
+  client_id?: string;
 }
 
 /** A chat's file (a voice message, a recording of someone singing, a photo), served only to its members. */
@@ -507,6 +518,8 @@ export const api = {
   messages: (chatId: string, at: { before?: string; after?: string } = {}) =>
     request<ChatMessage[]>(`/chats/${encodeURIComponent(chatId)}/messages${at.before ? `?before=${encodeURIComponent(at.before)}` : at.after ? `?after=${encodeURIComponent(at.after)}` : ''}`),
   message: (messageId: string) => request<ChatMessage>(`/messages/${messageId}`),
+  /** Your own message's words, edited, and who it mentions. */
+  editMessage: (messageId: string, body: string, mentions: string[]) => request<ChatMessage>(`/messages/${messageId}`, json('PATCH', { body, mentions })),
   sendMessage: (chatId: string, message: NewChatMessage) => request<ChatMessage>(`/chats/${encodeURIComponent(chatId)}/messages`, json('POST', message)),
   /** A voice message, a recording or a photo, before the message that sends it. */
   uploadChatMedia: (chatId: string, file: Blob, type: string) =>
@@ -518,6 +531,9 @@ export const api = {
   unread: () => request<{ total: number }>('/chats/unread'),
   pushKey: () => request<{ key: string | null; on: boolean }>('/push/key'),
   pushSubscribe: (endpoint: string) => request<{ ok: true }>('/push/subscribe', json('POST', { endpoint })),
+  /** Phones' own app: its Expo push token. */
+  pushSubscribeExpo: (token: string) => request<{ ok: true }>('/push/subscribe', json('POST', { expo_token: token })),
+  pushUnsubscribeExpo: (token: string) => request<{ ok: true }>('/push/subscribe', json('DELETE', { expo_token: token })),
   pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('/push/subscribe', json('DELETE', { endpoint })),
   /** The admin page (admins only): songs waiting, your own not live, said no to, live, and others' kept ones. */
   adminSongs: () => request<AdminQueue>('/admin/songs'),

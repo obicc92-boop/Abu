@@ -1,80 +1,105 @@
 /**
- * Plays a voice message, or someone singing their part, in a chat: play or pause, how far it's got, and how long it
- * is. One recording plays at a time, and the app's song player stops for it. In the web app (the browser's audio);
- * phones' own app plays them once its builds have a player for them.
+ * Plays a voice message, or someone singing their part, in phones' own app (Android and iOS builds): the file is
+ * downloaded once into the app's cache (src/chat/media.ts) and played from there with expo-audio, so it plays again
+ * without data. One recording plays at a time, and the app's song player stops for it. Browsers: voice-player.web.tsx.
  */
+import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import { useNowPlaying } from '@/audio/now-playing';
+import { localAudio } from '@/chat/media';
 import { makeStyles } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
-let playing: HTMLAudioElement | null = null;
+import { clock } from './clock';
 
-export const clock = (ms: number) => {
-  const s = Math.max(0, Math.round(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-};
+let playing: AudioPlayer | null = null;
 
-export function VoicePlayer({ url, durationMs, ink, track, label }: { url: string; durationMs: number; ink: string; track: string; label: string }) {
+export interface VoicePlayerProps {
+  mediaKey?: string | null;
+  localUri?: string | null;
+  durationMs: number;
+  ink: string;
+  track: string;
+  label: string;
+}
+
+export function VoicePlayer({ mediaKey, localUri, durationMs, ink, track, label }: VoicePlayerProps) {
   const styles = useStyles();
   const now = useNowPlaying();
-  const audio = useRef<HTMLAudioElement | null>(null);
+  const player = useRef<AudioPlayer | null>(null);
   const [on, setOn] = useState(false);
   const [at, setAt] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(
     () => () => {
-      audio.current?.pause();
-      if (playing === audio.current) playing = null;
+      if (playing === player.current) playing = null;
+      player.current?.remove();
     },
     [],
   );
-  if (Platform.OS !== 'web') return <Text style={[styles.time, { color: ink }]}>Listen in the web app · {clock(durationMs)}</Text>;
-  const toggle = () => {
-    if (!audio.current) {
-      const a = new Audio(url);
-      a.preload = 'auto';
-      a.ontimeupdate = () => setAt(a.currentTime * 1000);
-      a.onended = () => {
-        setOn(false);
-        setAt(0);
-      };
-      a.onpause = () => setOn(false);
-      a.onplay = () => setOn(true);
-      audio.current = a;
+  const toggle = async () => {
+    if (!player.current) {
+      setLoading(true);
+      setError(null);
+      try {
+        const uri = localUri ?? (await localAudio(mediaKey ?? ''));
+        const p = createAudioPlayer(uri, { updateInterval: 200 });
+        p.addListener('playbackStatusUpdate', (s) => {
+          setAt(s.currentTime * 1000);
+          setOn(s.playing);
+          if (s.didJustFinish) {
+            void p.seekTo(0);
+            setOn(false);
+            setAt(0);
+          }
+        });
+        player.current = p;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'It didn’t load.');
+        return;
+      } finally {
+        setLoading(false);
+      }
     }
-    const a = audio.current;
+    const p = player.current;
     if (on) {
-      a.pause();
+      p.pause();
       return;
     }
-    if (playing && playing !== a) playing.pause();
-    playing = a;
+    if (playing && playing !== p) playing.pause();
+    playing = p;
     if (now.player.playing) now.player.pause();
-    void a.play().catch(() => setOn(false));
+    await setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    p.play();
   };
   const progress = durationMs ? Math.min(1, at / durationMs) : 0;
   return (
     <View style={styles.row}>
-      <Pressable onPress={toggle} accessibilityRole="button" accessibilityLabel={on ? `Pause ${label}` : `Play ${label}`} hitSlop={8} style={[styles.button, { borderColor: ink }]}>
-        <Svg width={14} height={14} viewBox="0 0 14 14">
-          {on ? (
-            <>
-              <Rect x={2.5} y={2} width={3.2} height={10} rx={1} fill={ink} />
-              <Rect x={8.3} y={2} width={3.2} height={10} rx={1} fill={ink} />
-            </>
-          ) : (
-            <Path d="M3.5 1.8v10.4L12 7z" fill={ink} />
-          )}
-        </Svg>
+      <Pressable onPress={() => void toggle()} accessibilityRole="button" accessibilityLabel={on ? `Pause ${label}` : `Play ${label}`} hitSlop={8} style={[styles.button, { borderColor: ink }]}>
+        {loading ? (
+          <ActivityIndicator size="small" color={ink} />
+        ) : (
+          <Svg width={14} height={14} viewBox="0 0 14 14">
+            {on ? (
+              <>
+                <Rect x={2.5} y={2} width={3.2} height={10} rx={1} fill={ink} />
+                <Rect x={8.3} y={2} width={3.2} height={10} rx={1} fill={ink} />
+              </>
+            ) : (
+              <Path d="M3.5 1.8v10.4L12 7z" fill={ink} />
+            )}
+          </Svg>
+        )}
       </Pressable>
       <View style={styles.bar}>
         <View style={[styles.track, { backgroundColor: track }]} />
         <View style={[styles.track, { backgroundColor: ink, width: `${progress * 100}%` }]} />
       </View>
-      <Text style={[styles.time, { color: ink }]}>{clock(on || at ? at : durationMs)}</Text>
+      <Text style={[styles.time, { color: ink }]}>{error ? '!' : clock(on || at ? at : durationMs)}</Text>
     </View>
   );
 }
