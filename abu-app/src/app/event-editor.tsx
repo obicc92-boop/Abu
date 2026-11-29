@@ -1,7 +1,8 @@
 /**
  * Plan a service, rehearsal or concert (or a setlist in your own space), or
  * change one (?id=...). Dates and times are picked with taps; rehearsals can
- * repeat weekly.
+ * repeat weekly. A Catholic choir's Mass shows the Church's day for the date
+ * (src/liturgy), whose name is the title until the leader types one.
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -9,9 +10,11 @@ import { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 
 import { api, type EventKind, type GroupEvent } from '@/api/client';
+import { ChurchDay } from '@/components/church-day';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, TopBar } from '@/components/ui';
-import { addDays, fmtDate, startOfDay } from '@/lib/dates';
+import { addDays, dayMonthYear, fmtDate, fromDayMonthYear, startOfDay } from '@/lib/dates';
 import { defaultTitle, kindLabel } from '@/lib/group-types';
+import { massOf } from '@/liturgy/calendar';
 import { useOnline } from '@/lib/online';
 import { useSession } from '@/state/session';
 import { makeStyles } from '@/theme/theme';
@@ -56,9 +59,15 @@ function Editor({ event }: { event?: GroupEvent }) {
 
   const start = event ? new Date(event.starts_at) : null;
   const [kind, setKind] = useState<EventKind>(event?.kind ?? (personal ? 'service' : 'service'));
-  const [title, setTitle] = useState(event?.title ?? (group ? defaultTitle(group.type, 'service') : ''));
+  const [title, setTitle] = useState(event?.title ?? '');
   const [titleTouched, setTitleTouched] = useState(editing);
   const [date, setDate] = useState(start ? ymd(start) : '');
+  // Typed day first, as people here write dates (owner's request, 29 November 2026); `date` stays "2026-12-06".
+  const [dateText, setDateText] = useState(start ? dayMonthYear(ymd(start)) : '');
+  const chooseDate = (iso: string) => {
+    setDate(iso);
+    setDateText(dayMonthYear(iso));
+  };
   const [time, setTime] = useState(start ? hhmm(start) : '');
   const [venue, setVenue] = useState(event?.venue ?? '');
   const [note, setNote] = useState(event?.note ?? '');
@@ -67,11 +76,15 @@ function Editor({ event }: { event?: GroupEvent }) {
 
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(startOfDay(new Date()), i)), []);
   const when = /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{1,2}:\d{2}$/.test(time) ? new Date(`${date}T${time.padStart(5, '0')}:00`) : null;
-  const valid = !!title.trim() && !!when && !Number.isNaN(when.getTime());
+  // A Catholic choir's Mass: the Church's day for the date (from 4 PM the evening before a Sunday, that Sunday's).
+  const dayValid = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(new Date(`${date}T12:00:00`).getTime());
+  const churchDay = group?.type === 'catholic' && kind === 'service' && dayValid ? massOf(date, /^\d{1,2}:\d{2}$/.test(time) ? time.padStart(5, '0') : '') : null;
+  const shownTitle = titleTouched ? title : (churchDay?.title ?? (group ? defaultTitle(group.type, kind) : ''));
+  const valid = !!shownTitle.trim() && !!when && !Number.isNaN(when.getTime());
 
   const save = useMutation({
     mutationFn: async () => {
-      const input = { kind, title: title.trim(), starts_at: when!.toISOString(), venue: venue.trim(), note: note.trim() };
+      const input = { kind, title: shownTitle.trim(), starts_at: when!.toISOString(), venue: venue.trim(), note: note.trim() };
       return editing ? api.updateEvent(event!.id, input) : api.createEvent(group!.id, { ...input, repeat_weeks: kind === 'rehearsal' ? repeat : 0 });
     },
     onSuccess: async (saved) => {
@@ -100,11 +113,6 @@ function Editor({ event }: { event?: GroupEvent }) {
     );
   }
 
-  const chooseKind = (k: EventKind) => {
-    setKind(k);
-    if (!titleTouched) setTitle(defaultTitle(group.type, k));
-  };
-
   return (
     <Page>
       <TopBar back title={editing ? 'Change details' : personal ? 'New setlist' : 'Plan'} subtitle={personal ? undefined : group.name} />
@@ -114,14 +122,14 @@ function Editor({ event }: { event?: GroupEvent }) {
             <Text style={styles.label}>What is it?</Text>
             <View style={styles.wrap}>
               {(['service', 'rehearsal', 'concert'] as EventKind[]).map((k) => (
-                <Chip key={k} label={kindLabel(group.type, k)} on={kind === k} onPress={() => chooseKind(k)} />
+                <Chip key={k} label={kindLabel(group.type, k)} on={kind === k} onPress={() => setKind(k)} />
               ))}
             </View>
           </View>
         ) : null}
         <Field
           label="Title"
-          value={title}
+          value={shownTitle}
           onChangeText={(t) => {
             setTitle(t);
             setTitleTouched(true);
@@ -134,10 +142,20 @@ function Editor({ event }: { event?: GroupEvent }) {
         <Kicker>Date</Kicker>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
           {days.map((d, i) => (
-            <Chip key={ymd(d)} label={i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtDate(d)} on={date === ymd(d)} onPress={() => setDate(ymd(d))} />
+            <Chip key={ymd(d)} label={i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : fmtDate(d)} on={date === ymd(d)} onPress={() => chooseDate(ymd(d))} />
           ))}
         </ScrollView>
-        <Field label="Another date (year-month-day)" value={date} onChangeText={setDate} placeholder="2026-12-24" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
+        <Field
+          label="Another date (day-month-year)"
+          value={dateText}
+          onChangeText={(t) => {
+            setDateText(t);
+            setDate(fromDayMonthYear(t));
+          }}
+          placeholder="24-12-2026"
+          autoCapitalize="none"
+          keyboardType="numbers-and-punctuation"
+        />
         <Kicker>Time</Kicker>
         <View style={styles.wrap}>
           {TIMES.map((t) => (
@@ -147,9 +165,10 @@ function Editor({ event }: { event?: GroupEvent }) {
         <Field label="Another time (24-hour, e.g. 18:30)" value={time} onChangeText={setTime} placeholder="18:30" autoCapitalize="none" keyboardType="numbers-and-punctuation" />
         {when && !Number.isNaN(when.getTime()) ? (
           <Body>
-            {fmtDate(when)} at {timeLabel(hhmm(when))}
+            {fmtDate(when)} {when.getFullYear()} at {timeLabel(hhmm(when))}
           </Body>
         ) : null}
+        {churchDay ? <ChurchDay day={churchDay} vigil={churchDay.vigil} /> : null}
       </Card>
 
       {kind === 'rehearsal' && !editing ? (
