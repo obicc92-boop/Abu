@@ -20,6 +20,8 @@ export default defineConfig(async () => {
             ANTHROPIC_API_KEY: '',
             // Covers made without anyone asking (src/auto-covers.ts) stay off: its tests call it themselves.
             AUTO_COVERS: 'off',
+            // Admins (src/domain/admin.ts): test accounts only; the real ones are a secret, not in the code.
+            ADMIN_EMAILS: 'admin@abu.test, second.admin@abu.test',
           },
         },
       }),

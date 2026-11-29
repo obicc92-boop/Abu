@@ -33,3 +33,18 @@ export async function send<T = unknown>(path: string, method: string, cookie: st
   const res = await call(path, { method, cookie, body: data === undefined ? undefined : JSON.stringify(data) });
   return { status: res.status, body: (await res.json()) as T };
 }
+
+/** An admin's session (admin@abu.test is named in ADMIN_EMAILS in vitest.config.ts): signed in, or signed up the first time. */
+export async function asAdmin(email = 'admin@abu.test') {
+  const signIn = await call('/auth/sign-in/email', { method: 'POST', body: JSON.stringify({ email, password: PASSWORD }) });
+  if (signIn.status === 200) return { email, cookie: cookieFrom(signIn) };
+  const res = await call('/auth/sign-up/email', { method: 'POST', body: JSON.stringify({ name: 'Admin', email, password: PASSWORD }) });
+  expect(res.status).toBe(200);
+  return { email, cookie: cookieFrom(res) };
+}
+
+/** Puts a song shared with everyone live, as an admin does (songs shared with everyone wait for one). */
+export async function publish(songId: string) {
+  const admin = await asAdmin();
+  expect((await send(`/admin/songs/${songId}/approve`, 'POST', admin.cookie)).status).toBe(200);
+}

@@ -100,17 +100,23 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
       ) : null}
       {!signedIn ? <Body muted>Create an account to save songs and keep track of your practice.</Body> : null}
       {song && mine.data?.can_edit ? <CoverSheet open={covering} onClose={() => setCovering(false)} song={song} /> : null}
-      {song && (song.group_name || song.shared_by_name || song.audience !== 'everyone') ? (
+      {song && (song.group_name || song.shared_by_name || song.audience !== 'everyone' || song.review !== 'approved') ? (
         <Body muted>{[song.group_name || song.shared_by_name ? `Shared by ${song.group_name ?? song.shared_by_name}` : null, seenBy(song, s.profile?.id)].filter(Boolean).join(' · ')}</Body>
       ) : null}
     </Card>
   );
 }
 
-/** Who can see a song, said to the person looking (owner's request, 21 November 2026); nothing for everyone's. */
+/**
+ * Who can see a song, said to the person looking (owner's request, 21 November 2026); nothing for one live for
+ * everyone. One shared with everyone waits for an admin, or was said no to with a note (29 November 2026).
+ */
 function seenBy(song: Song, me: string | undefined): string | null {
   if (song.audience === 'group') return `Only ${song.group_name ?? 'the group'} can see it`;
   if (song.audience === 'me') return song.shared_by === me ? 'Only you can see it' : 'Not shared with everyone';
+  const until = song.group_name ? `only ${song.group_name} can see it` : song.shared_by === me ? 'only you can see it' : 'not everyone can see it yet';
+  if (song.review === 'pending') return `Waiting for an admin to check it for everyone; until then ${until}`;
+  if (song.review === 'declined') return `Not put live for everyone${song.review_note ? ` (the admin said: “${song.review_note}”)` : ''}; ${until}. Change it and save, and an admin checks it again`;
   return null;
 }
 

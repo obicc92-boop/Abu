@@ -139,6 +139,18 @@ export default function Me() {
       <Header />
       <YourPractice />
 
+      {/* Admins (named on the server): the songs waiting for them, theirs to put live (29 November 2026). */}
+      {s.admin ? (
+        <Section title="Admin">
+          <Row
+            icon={<SongsIcon color={colors.ink} size={20} />}
+            label="Songs for everyone"
+            value={s.admin.waiting ? `${s.admin.waiting} waiting` : 'Nothing waiting'}
+            onPress={() => router.push('/admin')}
+          />
+        </Section>
+      ) : null}
+
       <Section title="Your groups">
         {s.groups.map((g) => (
           <GroupRow key={g.id} group={g} me={profile.id} current={g.id === here?.id} open={open === `part:${g.id}`} onPart={() => toggle(`part:${g.id}`)} />

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { call, send, signUp } from './helpers';
+import { call, send, signUp, publish } from './helpers';
 
 interface Song {
   id: string;
@@ -78,6 +78,7 @@ describe('Sharing and editing songs', () => {
   it('whoever shared it, or their group, edits it; others can’t; signed out can’t share', async () => {
     const { emeka, adaeze, tobi, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Sanctus', solfa: GOOD, shared_from_group: group.id })).body;
+    await publish(song.id);
     expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { composer: 'Fixed by Adaeze' })).body.composer).toBe('Fixed by Adaeze');
     expect((await send(`/songs/${song.id}`, 'PATCH', tobi.cookie, { composer: 'Tobi' })).status).toBe(403);
     expect((await send(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { solfa: BAD })).status).toBe(400);
@@ -93,6 +94,7 @@ describe('Original sheets', () => {
   it('attaches a sheet, serves it to anyone, replaces and removes it', async () => {
     const { emeka, adaeze, tobi, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Ave Maria', shared_from_group: group.id })).body;
+    await publish(song.id);
     const pdf = new TextEncoder().encode('%PDF-1.4 a pretend sheet');
 
     // Wrong type, an outsider, and a member of the group.
@@ -188,6 +190,7 @@ describe('Who can see a song', () => {
   it('everyone, and the default for an app that doesn’t say; nonsense is refused', async () => {
     const { emeka, tobi } = await choir();
     const open = (await send<Song & { audience: string }>('/songs', 'POST', emeka.cookie, { title: 'For all', solfa: GOOD })).body;
+    await publish(open.id);
     expect(open.audience).toBe('everyone');
     expect(await ids(undefined)).toContain(open.id);
     expect(await ids(tobi.cookie)).toContain(open.id);
@@ -255,6 +258,7 @@ describe('Earlier versions', () => {
     expect((await send(`/songs/${song.id}/versions`, 'GET', tobi.cookie)).status).toBe(404);
     expect((await send(`/songs/${song.id}/versions`, 'GET', undefined)).status).toBe(401);
     const everyone = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Open hymn', solfa: GOOD })).body;
+    await publish(everyone.id);
     expect((await send(`/songs/${everyone.id}/versions`, 'GET', tobi.cookie)).status).toBe(403);
   });
 
@@ -269,6 +273,7 @@ describe('Earlier versions', () => {
   it('brings a version back, keeping the song as it was, so that can be undone too', async () => {
     const { emeka } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Worthy is the Lamb', solfa: GOOD })).body;
+    await publish(song.id);
     await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { solfa: OTHER });
     const [before] = (await send<Version[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body;
     const back = await send<Song>(`/songs/${song.id}/versions/${before.id}/bring-back`, 'POST', emeka.cookie);
@@ -278,6 +283,7 @@ describe('Earlier versions', () => {
     expect(versions.map((v) => v.solfa)).toEqual([OTHER, GOOD]);
     // Even a version whose bars don't add up comes back as it was saved.
     const rough = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Draft', solfa: BAD, ignore_problems: true })).body;
+    await publish(rough.id);
     await send(`/songs/${rough.id}`, 'PATCH', emeka.cookie, { solfa: GOOD });
     const [draft] = (await send<Version[]>(`/songs/${rough.id}/versions`, 'GET', emeka.cookie)).body;
     expect((await send<Song>(`/songs/${rough.id}/versions/${draft.id}/bring-back`, 'POST', emeka.cookie)).body.solfa).toBe(BAD);
@@ -287,6 +293,7 @@ describe('Earlier versions', () => {
   it('keeps the last 20, and goes with the song when it is deleted', async () => {
     const { emeka } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Many drafts', solfa: GOOD })).body;
+    await publish(song.id);
     for (let n = 1; n <= 22; n++) await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { composer: `Draft ${n}` });
     const versions = (await send<Version[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body;
     expect(versions).toHaveLength(20);

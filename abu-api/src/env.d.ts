@@ -6,6 +6,8 @@ interface Env {
   /** Claude, for reading scanned sheets. */
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE_URL?: string;
+  /** Admins, by the email they sign in with, separated by commas (`npx wrangler secret put ADMIN_EMAILS`). */
+  ADMIN_EMAILS?: string;
 }
 // Scanning sheets: `npx wrangler secret put ANTHROPIC_API_KEY` (optional). Without it, scanning uses only SolfaScores' own
 // reader and Cloudflare's (the AI binding, in wrangler.jsonc); Claude's routes say they aren't switched on.
@@ -15,5 +17,6 @@ declare namespace Cloudflare {
     BETTER_AUTH_SECRET: string;
     ANTHROPIC_API_KEY?: string;
     ANTHROPIC_BASE_URL?: string;
+    ADMIN_EMAILS?: string;
   }
 }

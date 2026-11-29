@@ -767,7 +767,11 @@ function Editor({
                   : 'Only you can see it.'
                 : audience === 'group'
                   ? `Only ${audienceGroup}’s members can see it.`
-                  : 'Anyone on SolfaScores can find it and sing it.'}
+                  : s.admin
+                    ? 'Anyone on SolfaScores can find it and sing it: it’s live as soon as it’s saved.'
+                    : song?.review === 'approved'
+                      ? 'Anyone on SolfaScores can find it and sing it.'
+                      : `An admin checks it before everyone can find it${audienceGroup ? `; until then only ${audienceGroup}’s members can see it` : '; until then only you can see it'}.`}
             </Body>
           </View>
         ) : null}

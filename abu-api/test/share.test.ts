@@ -21,12 +21,12 @@ const PAGE = `<!doctype html><html><head>
 describe('Link previews', () => {
   it('names a song open to everyone, and its composer', async () => {
     await ensureUser(env.DB, { id: 'share-user', name: 'Ada' });
-    const song = await shareSong(env.DB, 'share-user', { title: 'Worthy is the Lamb', composer: 'G. F. Handel', doh: 2, time_signature: '4/4', audience: 'everyone' });
+    const song = await shareSong(env.DB, 'share-user', { title: 'Worthy is the Lamb', composer: 'G. F. Handel', doh: 2, time_signature: '4/4', audience: 'everyone' }, true);
     expect(await previewFor(env.DB, at(`/song/${song.id}`))).toEqual({
       title: 'Worthy is the Lamb',
       description: 'G. F. Handel. Hear your part played and learn it in tonic sol-fa on SolfaScores.',
     });
-    const plain = await shareSong(env.DB, 'share-user', { title: 'Old Hundredth', doh: 7, time_signature: '4/4', audience: 'everyone' });
+    const plain = await shareSong(env.DB, 'share-user', { title: 'Old Hundredth', doh: 7, time_signature: '4/4', audience: 'everyone' }, true);
     expect((await previewFor(env.DB, at(`/song/${plain.id}/`)))?.description).toBe('Hear your part played and learn it in tonic sol-fa on SolfaScores.');
   });
 
@@ -68,7 +68,7 @@ describe('Link previews', () => {
 
   it("serves a song's page with its name, and the API as before", async () => {
     await ensureUser(env.DB, { id: 'share-page', name: 'Chi' });
-    const song = await shareSong(env.DB, 'share-page', { title: 'Amazing Grace', doh: 7, time_signature: '3/4', audience: 'everyone' });
+    const song = await shareSong(env.DB, 'share-page', { title: 'Amazing Grace', doh: 7, time_signature: '3/4', audience: 'everyone' }, true);
     const res = await SELF.fetch(`https://abu.test/song/${song.id}`, { headers: { 'if-none-match': '"anything"' } });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('<title>Amazing Grace · SolfaScores</title>');

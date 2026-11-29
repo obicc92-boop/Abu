@@ -24,6 +24,15 @@ export interface Song {
   cover_source: CoverSource | null;
   /** Who can see it: whoever shared it, the group it was shared from, or everyone. */
   audience: Audience;
+  /**
+   * For a song shared with everyone: waiting for an admin, live for everyone, or not (with the admin's note); until
+   * it's approved, only its group (or whoever shared it) sees it. null for songs not shared with everyone.
+   */
+  review: Review | null;
+  review_note: string | null;
+  /** Which admin approved it (or said no), and when. */
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   shared_by: string | null;
   shared_by_name: string | null;
   shared_from_group: string | null;
@@ -51,16 +60,37 @@ export type CoverSource = 'upload' | 'ai';
  * out, only everyone's. Home's feed (src/domain/home.ts) uses the same rule, so it never shows a song the list wouldn't.
  */
 export function seenBy(viewer: string | null): { sql: string; values: unknown[] } {
-  if (!viewer) return { sql: `s.audience = 'everyone'`, values: [] };
+  if (!viewer) return { sql: LIVE, values: [] };
+  // A song for everyone that's waiting for an admin (or that an admin said no to) is its group's in the meantime.
+  // Admins see every song (owner, 21 November 2026), to approve them.
   return {
-    sql: `(s.audience = 'everyone' or s.shared_by = ?
-      or (s.audience = 'group' and s.shared_from_group in (select group_id from memberships where user_id = ? and status = 'active'))
+    sql: `(${LIVE} or s.shared_by = ?
+      or (s.audience in ('group', 'everyone') and s.shared_from_group in (select group_id from memberships where user_id = ? and status = 'active'))
+      or exists (select 1 from profiles a where a.id = ? and a.is_admin = 1)
       or exists (select 1 from repertoire r join memberships m on m.group_id = r.group_id
                  where r.song_id = s.id and m.user_id = ? and m.status = 'active')
       or exists (select 1 from event_items i join events e on e.id = i.event_id join memberships m on m.group_id = e.group_id
                  where i.song_id = s.id and m.user_id = ? and m.status = 'active'))`,
-    values: [viewer, viewer, viewer, viewer],
+    values: [viewer, viewer, viewer, viewer, viewer],
   };
+}
+
+/** A song live for everyone: shared with everyone, and approved by an admin (or saved by one). */
+export const LIVE = `(s.audience = 'everyone' and s.review = 'approved')`;
+
+export type Review = 'pending' | 'approved' | 'declined';
+
+/**
+ * A song's review as it's saved for `audience`: an admin's song for everyone is live at once; anyone else's waits for
+ * an admin, unless it's live already (an edit to a live song keeps it live; admins can take it down). A song that's
+ * not for everyone has none.
+ */
+export function reviewOnSave(audience: Audience, admin: boolean, was: Review | null): Review | null {
+  if (audience !== 'everyone') return null;
+  if (was === 'approved') return 'approved';
+  // An admin's song they took down stays down until they put it live again from the admin page.
+  if (admin) return was === 'declined' ? 'declined' : 'approved';
+  return 'pending';
 }
 
 type SongRow = Omit<Song, 'tags'> & { tags: string };
@@ -151,7 +181,7 @@ function validate(song: Required<Pick<SongInput, 'title' | 'composer' | 'doh' | 
 }
 
 /** Share a song, optionally on behalf of a group you're in, for yourself, that group or everyone. */
-export async function shareSong(db: D1Database, me: string, input: SongInput & { title: string; shared_from_group?: string | null }): Promise<Song> {
+export async function shareSong(db: D1Database, me: string, input: SongInput & { title: string; shared_from_group?: string | null }, admin = false): Promise<Song> {
   const song = {
     title: input.title?.trim() ?? '',
     composer: input.composer?.trim() ?? '',
@@ -163,14 +193,30 @@ export async function shareSong(db: D1Database, me: string, input: SongInput & {
   validate(song, input.ignore_problems);
   if (input.shared_from_group) await requireMember(db, input.shared_from_group, me);
   const audience = audienceFor(input.audience ?? 'everyone', input.shared_from_group ?? null);
+  const review = reviewOnSave(audience, admin, null);
   const id = newId();
   try {
     await db
       .prepare(
-        `insert into songs (id, title, composer, doh, time_signature, tags, solfa, shared_by, shared_from_group, audience, updated_by)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into songs (id, title, composer, doh, time_signature, tags, solfa, shared_by, shared_from_group, audience, updated_by, review, reviewed_by, reviewed_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .bind(id, song.title, song.composer, song.doh, song.time_signature, JSON.stringify(song.tags), song.solfa, me, input.shared_from_group ?? null, audience, me)
+      .bind(
+        id,
+        song.title,
+        song.composer,
+        song.doh,
+        song.time_signature,
+        JSON.stringify(song.tags),
+        song.solfa,
+        me,
+        input.shared_from_group ?? null,
+        audience,
+        me,
+        review,
+        review === 'approved' ? me : null,
+        review === 'approved' ? nowIso() : null,
+      )
       .run();
   } catch (e) {
     throw friendly(e);
@@ -188,7 +234,7 @@ export async function canEditSong(db: D1Database, me: string, song: Pick<Song, '
 
 const CANT_EDIT = 'Only whoever shared this song, or their group, can edit it.';
 
-export async function editSong(db: D1Database, me: string, songId: string, patch: SongInput): Promise<Song> {
+export async function editSong(db: D1Database, me: string, songId: string, patch: SongInput, admin = false): Promise<Song> {
   const current = await getSong(db, songId, me);
   if (!(await canEditSong(db, me, current))) throw forbidden(CANT_EDIT);
   // Only whoever shared it changes who sees it (so nobody else can make it theirs alone, or open it to everyone).
@@ -211,9 +257,30 @@ export async function editSong(db: D1Database, me: string, songId: string, patch
     JSON.stringify(next.tags) !== JSON.stringify(current.tags) ||
     next.solfa !== current.solfa;
   const now = nowIso();
+  // For everyone: a song not live yet waits for an admin again (with what was changed), one live stays live.
+  const review = changed || audience !== current.audience ? reviewOnSave(audience, admin, current.review) : current.review;
+  const newlyApproved = review === 'approved' && current.review !== 'approved';
   const update = db
-    .prepare('update songs set title = ?, composer = ?, doh = ?, time_signature = ?, tags = ?, solfa = ?, audience = ?, updated_at = ?, updated_by = ? where id = ?')
-    .bind(next.title, next.composer, next.doh, next.time_signature, JSON.stringify(next.tags), next.solfa, audience, now, changed ? me : current.updated_by, songId);
+    .prepare(
+      `update songs set title = ?, composer = ?, doh = ?, time_signature = ?, tags = ?, solfa = ?, audience = ?, updated_at = ?, updated_by = ?,
+         review = ?, review_note = ?, reviewed_by = ?, reviewed_at = ? where id = ?`,
+    )
+    .bind(
+      next.title,
+      next.composer,
+      next.doh,
+      next.time_signature,
+      JSON.stringify(next.tags),
+      next.solfa,
+      audience,
+      now,
+      changed ? me : current.updated_by,
+      review,
+      review === current.review ? current.review_note : null,
+      newlyApproved ? me : review === current.review ? current.reviewed_by : null,
+      newlyApproved ? now : review === current.review ? current.reviewed_at : null,
+      songId,
+    );
   try {
     // A change keeps the song as it was, in the same transaction as the change (see `songVersions`).
     await db.batch(changed ? [...keepVersion(db, songId, me, now), update] : [update]);

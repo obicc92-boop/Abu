@@ -6,7 +6,7 @@ import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 import { COVER_MODEL, coverMaker, coverPrompt, SCENE_MODEL, sceneWriter, smaller } from '../src/covers';
-import { call, send, signUp } from './helpers';
+import { call, send, signUp, publish } from './helpers';
 
 interface Song {
   id: string;
@@ -62,6 +62,7 @@ describe('Choosing a cover', () => {
   it('puts, serves, replaces and takes away a cover, deleting the old picture, and keeps no version', async () => {
     const { emeka, adaeze, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Ave Maria', solfa: GOOD, shared_from_group: group.id })).body;
+    await publish(song.id);
     expect(song).toMatchObject({ cover_key: null, cover_source: null });
 
     // Anyone in the group it was shared from can change it, as they can edit it.
@@ -106,6 +107,7 @@ describe('Choosing a cover', () => {
   it('refuses what isn’t a picture, a picture over 5 MB, and anyone who can’t edit the song', async () => {
     const [emeka, tobi] = [await person('Emeka Nwosu'), await person('Tobi Adeyemi')];
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Open hymn', solfa: GOOD })).body;
+    await publish(song.id);
     const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
 
     const text = await putCover(song.id, emeka.cookie, 'text/plain', JPEG);
@@ -139,6 +141,7 @@ describe('A cover made by AI', () => {
   it('is made from the song and the idea, stored as the song’s cover, and replaces the old one', async () => {
     const { emeka, adaeze, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Ekeresimesi Erutego', composer: 'C. Ọkafor', tags: ['Christmas', 'Igbo'], solfa: GOOD, shared_from_group: group.id })).body;
+    await publish(song.id);
     const chosen = (await (await putCover(song.id, adaeze.cookie, 'image/jpeg', JPEG)).json()) as Song;
 
     const made = await makeCover(song.id, adaeze.cookie, '  a choir under a mango tree\n\tat dusk\u0007 ');
@@ -180,6 +183,7 @@ describe('A cover made by AI', () => {
   it('allows 10 a person a day and 200 for everyone, counting only covers that were made', async () => {
     const [emeka, adaeze] = [await person('Emeka Nwosu'), await person('Adaeze Obi')];
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Gloria', tags: ['Gloria'], solfa: GOOD })).body;
+    await publish(song.id);
     const used = async (userId: string) =>
       (await env.DB.prepare('select made from cover_usage where user_id = ? and day = ?').bind(userId, today()).first<{ made: number }>())?.made ?? 0;
     const errors: string[] = [];
@@ -209,6 +213,7 @@ describe('A cover made by AI', () => {
 
     // Everyone together: 200 made today (as if Emeka had made the other 190 too) stops Adaeze before her first.
     const mine = (await send<Song>('/songs', 'POST', adaeze.cookie, { title: 'Adaeze’s hymn', solfa: GOOD })).body;
+    await publish(mine.id);
     const setMade = (made: number) => env.DB.prepare('update cover_usage set made = ? where user_id = ? and day = ?').bind(made, emeka.id, today()).run();
     await setMade(200);
     try {
@@ -279,6 +284,7 @@ describe('A deleted song', () => {
   it('takes its cover with it, and its plays', async () => {
     const emeka = await person('Emeka Nwosu');
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Short-lived', solfa: GOOD })).body;
+    await publish(song.id);
     const cover = ((await (await putCover(song.id, emeka.cookie, 'image/jpeg', JPEG)).json()) as Song).cover_key!;
     await send(`/songs/${song.id}/plays`, 'POST', emeka.cookie);
     await send(`/songs/${song.id}/plays`, 'POST', emeka.cookie);
