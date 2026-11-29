@@ -7,9 +7,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
-import { api, eventLink, whatsappUrl, type EventDetails, type OrderItem, type Reply } from '@/api/client';
+import { api, type EventDetails, type OrderItem, type Reply } from '@/api/client';
 import { CheckedIn, CheckIn } from '@/components/check-in';
 import { ChurchDay } from '@/components/church-day';
 import { ChurchReadings } from '@/components/church-readings';
@@ -127,21 +127,8 @@ function EventView({ details }: { details: EventDetails }) {
       ) : null}
 
       {!personal && (leader || my_role === 'part_leader') && items.length ? <Readiness eventId={e.id} /> : null}
-
-      <Button
-        small
-        kind="ghost"
-        label="Share on WhatsApp"
-        accessibilityLabel={`Share ${e.title} on WhatsApp`}
-        onPress={() =>
-          void Linking.openURL(
-            whatsappUrl(
-              `${e.title}: ${fmtDate(e.starts_at)} at ${fmtTime(e.starts_at)}${e.venue ? `, ${e.venue}` : ''}.${items.length ? ' The song order is on SolfaScores:' : ''} ${eventLink(e.id)}`,
-            ),
-          )
-        }
-        style={{ alignSelf: 'center' }}
-      />
+      {/* No "Share on WhatsApp" here, nor "Remind on WhatsApp" under Who's coming (the owner's colleagues, 29 November
+          2026: what happens on WhatsApp is to happen in the app; songs can still be shared there). */}
     </Page>
   );
 }
@@ -202,7 +189,7 @@ function ReplyCard({ details }: { details: EventDetails }) {
 
 /**
  * Leaders: who's coming, who can't and who hasn't replied, by name, and a
- * WhatsApp reminder. Part leaders see their own part.
+ * reason someone gave for not coming. Part leaders see their own part.
  */
 function WhoIsComing({ details }: { details: EventDetails }) {
   const styles = useStyles();
@@ -220,7 +207,6 @@ function WhoIsComing({ details }: { details: EventDetails }) {
   const cant = people.filter((m) => reply.get(m.user_id) === 'cant');
   const none = people.filter((m) => !reply.has(m.user_id));
   const names = (list: typeof people) => list.map((m) => m.display_name).join(', ');
-  const reminder = `Please reply on SolfaScores: are you coming to ${e.title} on ${fmtDate(e.starts_at)} at ${fmtTime(e.starts_at)}? Tap “I will attend” or “I won’t attend”: ${eventLink(e.id)}`;
 
   return (
     <Card>
@@ -248,7 +234,6 @@ function WhoIsComing({ details }: { details: EventDetails }) {
       ) : null}
       <View style={styles.actions}>
         <Button small kind="ghost" label={open ? 'Hide names' : 'Show names'} onPress={() => setOpen(!open)} />
-        {none.length ? <Button small kind="ghost" label="Remind on WhatsApp" onPress={() => void Linking.openURL(whatsappUrl(reminder))} /> : null}
       </View>
     </Card>
   );
