@@ -170,10 +170,21 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
   useEffect(() => {
     actions.current = barActions;
   });
+  // A bar tapped twice quickly opens it to edit, where the song can be edited (owner's request, 29 November 2026).
+  const lastTap = useRef<{ bar: number; at: number } | null>(null);
   const onBar = useCallback((bar: number, action?: string) => {
     const span = bars.find((b) => b.bar === bar);
     const act = actions.current;
-    if (!action || action === 'activate') return setPicked((now) => (now === bar ? null : bar));
+    if (!action || action === 'activate') {
+      const now = Date.now();
+      const twice = !action && lastTap.current?.bar === bar && now - lastTap.current.at < DOUBLE_TAP;
+      lastTap.current = twice ? null : { bar, at: now };
+      if (twice && act?.edit) {
+        setPicked(null);
+        return act.edit(bar);
+      }
+      return setPicked((was) => (was === bar ? null : bar));
+    }
     if (!span || !act) return;
     if (action === 'edit') act.edit?.(bar);
     else if (!act.canPlay) return;
@@ -257,6 +268,9 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
     </View>
   );
 }
+
+/** The most time between two taps on a bar for them to count as a double tap. */
+const DOUBLE_TAP = 400;
 
 /** The lines, with something put in among them (`at` -1: after them all). */
 function withOpen(lines: ReactNode[], put: { at: number; node: ReactNode } | null): ReactNode[] {

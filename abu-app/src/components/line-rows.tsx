@@ -31,7 +31,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { keepCursor, placeCursor } from '@/lib/field-cursor';
 import { lowMarksShown, lowMarksTyped, type Selection } from '@/lib/solfa-keys';
-import { barNumbers, checkRows } from '@/scan/bar-check';
+import { barNumbers, barSpans, checkRows } from '@/scan/bar-check';
 import { alignedRows, barColumns, wordsAsSpaced, wordsFromSpaced, wordsUnderNotes, type LineRow } from '@/scan/line-text';
 import { beatOffset } from '@/score/bars';
 import { rowsLine } from '@/score/layout';
@@ -39,6 +39,7 @@ import { partName, splitWords, type ParsedSong } from '@/solfa';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts, partColor, partInk } from '@/theme/tokens';
 
+import { FadeAway } from './motion';
 import { ScoreLine, useScoreLook, type RowFlags } from './score';
 import { keysJustTouched } from './solfa-keypad';
 
@@ -105,12 +106,26 @@ export interface LineRowsProps {
   onBar?(bar: number): void;
   /** The bar tapped, as numbered, shown picked. */
   pickedBar?: number | null;
+  /**
+   * A bar to start typing in as the line opens, as numbered (the song editor's Edit on a bar): the line's first row
+   * of notes is typed in with the cursor at the bar's first note, the bar slid into sight and lit up for a moment
+   * (owner's request, 29 November 2026: Edit on bar 8 showed bars 5 to 7, bar 8 out of sight along the line, and
+   * nothing said where to type).
+   */
+  startBar?: number | null;
 }
 
 const nothing = () => {};
 
+/** A bar lit up while typing: from its opening bar line (-1 at the row's start) to its closing one, in the row's text. */
+interface Lit {
+  from: number;
+  to: number;
+  closed: boolean;
+}
+
 export function LineRows(props: LineRowsProps) {
-  const { rows, editing, keyboard, parsed, firstBar = 1, label, activeBeat = -1, scroller, onScroll, onWidths, onPart, onBar, pickedBar = null, ...handlers } = props;
+  const { rows, editing, keyboard, parsed, firstBar = 1, label, activeBeat = -1, scroller, onScroll, onWidths, onPart, onBar, pickedBar = null, startBar = null, ...handlers } = props;
   const styles = useStyles();
   const colors = useColors();
   const look = useScoreLook();
@@ -182,8 +197,10 @@ export function LineRows(props: LineRowsProps) {
     return bars.length || m.whole ? { bars, whole: m.whole } : null;
   });
 
-  // Where a tap on the score lands: which row and which of its beats, for the cursor once it's typed in.
-  const pending = useRef<{ row: number; notes: number; beat: number } | null>(null);
+  // Where a tap on the score lands: which row and which of its beats, for the cursor once it's typed in; or, for a
+  // line opened at a bar (`startBar`), where in the row's text, and that bar to light up.
+  const pending = useRef<{ row: number; notes: number; beat: number; at?: number; bar?: Lit } | null>(null);
+  const [lit, setLit] = useState<Lit | null>(null);
   const focusRow = (i: number) => {
     const f = fields.current[i];
     if (!f) return;
@@ -202,10 +219,38 @@ export function LineRows(props: LineRowsProps) {
     pending.current = { row: i, notes, beat: at < 0 ? 0 : cells.slice(0, at).filter((c) => !c.pad).length };
     focusRow(i);
   };
+  // Opened at a bar: typing in the first row of notes there, as if its first note were tapped.
+  useEffect(() => {
+    if (startBar === null) return;
+    const i = rows.findIndex((r) => r.part);
+    if (i < 0) {
+      reveal();
+      return;
+    }
+    const span = barSpans(shown[i] ?? '', firstBar).find((b) => b.bar === startBar);
+    pending.current = { row: i, notes: i, beat: 0, at: span?.first ?? 0, bar: span ? { from: span.from, to: span.to, closed: span.closed } : undefined };
+    focusRow(i);
+    // Only as the line opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Typing in the row tapped: the cursor at the beat tapped, and that beat in sight.
   useEffect(() => {
     const p = pending.current;
     if (!p || !editing || editing.row !== p.row) return;
+    if (p.at !== undefined) {
+      // Opened at a bar: the cursor at its first note, the bar slid to near the start of the line and lit up.
+      pending.current = null;
+      const { row, at, bar } = p;
+      const sel = { start: at, end: at };
+      requestAnimationFrame(() => {
+        if (bar) setLit(bar);
+        placeCursor(fields.current[row], sel);
+        handlers.onSelection(sel);
+        const x = PAD_X + TEXT_LEFT + (bar ? Math.max(0, bar.from) : at) * charWidth;
+        scroll.current?.scrollTo({ x: Math.max(0, x - 28), animated: true });
+      });
+      return;
+    }
     const words = !rows[p.row]?.part;
     const at = words ? beatOffset(valueOf(p.notes), p.beat) : beatOffset(editing.value, p.beat);
     // A row of words tapped under a note past its last word: spaced out to there, to type under that note (the
@@ -359,6 +404,21 @@ export function LineRows(props: LineRowsProps) {
                     }),
                 ])}
               </View>
+              {/* The bar the line was opened at, lit up behind every row for a moment: where to type. */}
+              {lit && typing ? (
+                <FadeAway
+                  style={[
+                    styles.lit,
+                    {
+                      left: lit.from < 0 ? TEXT_LEFT - TEXT_PAD : TEXT_LEFT + (lit.from + 0.5) * charWidth,
+                      width: (lit.closed ? TEXT_LEFT + (lit.to + 0.5) * charWidth : TEXT_LEFT + lit.to * charWidth + TEXT_PAD) - (lit.from < 0 ? TEXT_LEFT - TEXT_PAD : TEXT_LEFT + (lit.from + 0.5) * charWidth),
+                      height: tops[tops.length - 1] + heights[heights.length - 1],
+                      backgroundColor: colors.accentTint,
+                      borderColor: colors.accentLine,
+                    },
+                  ]}
+                />
+              ) : null}
               {rows.map((r, i) => (
                 <View key={i} style={[styles.gridRow, { height: heights[i] }]}>
                   {/* Each part by its colour, not its name; tapped, who sings it. */}
@@ -535,6 +595,7 @@ const useStyles = makeStyles((colors) => ({
   overlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none' },
   // Both marks stop above the row's foot; the bar's is the stronger.
   barTint: { position: 'absolute', borderBottomWidth: 2, borderRadius: 3 },
+  lit: { position: 'absolute', top: 0, borderWidth: 1.5, borderRadius: 5 },
   wholeMark: { position: 'absolute', left: 0, right: 0, borderBottomWidth: 2 },
   beats: { position: 'absolute', top: 1, left: 3, minWidth: 13, height: 12, borderRadius: 6, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
   beatsText: { fontFamily: fonts.heavy, fontSize: 9.5, lineHeight: 12 },
