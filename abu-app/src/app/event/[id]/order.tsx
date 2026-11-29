@@ -3,8 +3,9 @@
  * allowed). Each section has its songs and its own "Add a song", so a section
  * can hold several; sections can be renamed, moved, and added with any name.
  * Every change saves straight away, one request at a time, so quick taps
- * arrive in order. A Catholic choir's Mass shows the Church's day and its
- * readings at the top, and suggests songs tagged for the day (src/liturgy).
+ * arrive in order. A Catholic choir's Mass or an Anglican choir's service shows
+ * the Church's day and its readings at the top, and suggests songs tagged for
+ * the day (src/liturgy).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -14,14 +15,13 @@ import { Pressable, Text, TextInput, View } from 'react-native';
 import { api, type EventDetails, type MyGroup, type OrderItem, type Song } from '@/api/client';
 import { ChurchDay } from '@/components/church-day';
 import { SearchIcon } from '@/components/icons';
-import { MassReadings } from '@/components/mass-readings';
+import { ChurchReadings } from '@/components/church-readings';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { agoText } from '@/lib/dates';
 import { bySection, cleanSection, insertAfter, moveSection, moveSong, renameSection, sectionChoices } from '@/lib/order';
 import { useOnline } from '@/lib/online';
 import { useSerial } from '@/lib/serial';
-import { massOf, type LiturgicalDay } from '@/liturgy/calendar';
-import { tagsForDay } from '@/liturgy/words';
+import { churchDayFor } from '@/liturgy/church-day';
 import { KEY_NAMES } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
@@ -79,7 +79,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
   const rehearsal = e.kind === 'rehearsal';
   const start = new Date(e.starts_at);
   const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
-  const churchDay = group.type === 'catholic' && e.kind === 'service' ? massOf(start, time) : null;
+  const churchDay = churchDayFor(group.type, e.kind, start, time);
 
   // The list as shown. The ref is the truth that queued saves read when they run.
   const [items, setItems] = useState<OrderItem[]>(details.items);
@@ -153,8 +153,8 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
       ) : null}
       {churchDay ? (
         <>
-          <ChurchDay day={churchDay} vigil={churchDay.vigil} card />
-          <MassReadings day={churchDay} vigil={churchDay.vigil} time={time} />
+          <ChurchDay view={churchDay} card />
+          <ChurchReadings view={churchDay} />
         </>
       ) : null}
 
@@ -170,7 +170,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
             onRename={(name) => change(renameSection(itemsRef.current, r, name))}
             adding={adding === run.section && runs.findIndex((x) => x.section === run.section) === r}
             onAdding={(on) => setAdding(on ? run.section : null)}
-            picker={<SongPicker group={group} items={items} section={run.section} day={churchDay} onAdd={(song) => add(song, run.section, last.id)} />}
+            picker={<SongPicker group={group} items={items} section={run.section} dayTags={churchDay?.tags ?? []} onAdd={(song) => add(song, run.section, last.id)} />}
           >
             {run.items.map(({ item, n }) => (
               <View key={item.id} style={styles.row}>
@@ -203,7 +203,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
           onRemove={() => setPending(pending.filter((x) => x !== name))}
           adding={adding === name}
           onAdding={(on) => setAdding(on ? name : null)}
-          picker={<SongPicker group={group} items={items} section={name} day={churchDay} onAdd={(song) => add(song, name, null)} />}
+          picker={<SongPicker group={group} items={items} section={name} dayTags={churchDay?.tags ?? []} onAdd={(song) => add(song, name, null)} />}
         />
       ))}
 
@@ -384,10 +384,10 @@ function Tool({ label, a11y, onPress, disabled, small }: { label: string; a11y: 
 
 /**
  * Songs to add to one section: the group's repertoire first, or search the whole library. Stays open to add several.
- * For a Catholic Mass, songs tagged for the day come first ("Advent songs": the repertoire's and the library's), those
- * tagged for this section (Entrance, Communion...) at their top.
+ * For a Catholic Mass or an Anglican service, songs tagged for the day come first ("Advent songs": the repertoire's
+ * and the library's), those tagged for this section (Entrance, Communion...) at their top.
  */
-function SongPicker({ group, items, section, day, onAdd }: { group: MyGroup; items: OrderItem[]; section: string; day?: LiturgicalDay | null; onAdd: (song: Song) => Promise<void> }) {
+function SongPicker({ group, items, section, dayTags, onAdd }: { group: MyGroup; items: OrderItem[]; section: string; dayTags: string[]; onAdd: (song: Song) => Promise<void> }) {
   const styles = useStyles();
   const colors = useColors();
   const [query, setQuery] = useState('');
@@ -399,7 +399,6 @@ function SongPicker({ group, items, section, day, onAdd }: { group: MyGroup; ite
   const history = useQuery({ queryKey: ['song-history', group.id], queryFn: () => api.songHistory(group.id), enabled: group.type !== 'personal' });
   const lastSung = new Map((history.data ?? []).map((h) => [h.song_id, h]));
   const inOrder = new Set(items.map((i) => i.song_id));
-  const dayTags = day ? tagsForDay(day) : [];
   const tagged = useQuery({ queryKey: ['songs', '', dayTags[0] ?? null, false], queryFn: () => api.songs({ tag: dayTags[0] }), enabled: !q && dayTags.length > 0 });
 
   const list: Song[] = q ? (library.data ?? []) : repertoire.data?.length ? repertoire.data : (library.data ?? []);

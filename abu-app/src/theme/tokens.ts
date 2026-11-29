@@ -218,13 +218,14 @@ export const partColors: Readonly<Record<string, string>> = {
  * The vestments' colours in the Church's calendar (src/liturgy), shown as a dot beside the day on the Plan screen and
  * a Mass's page. The same in light and dark; the dot has a border so white and black still show.
  */
-export const vestmentColors: Readonly<Record<'green' | 'purple' | 'rose' | 'white' | 'red' | 'black', string>> = {
+export const vestmentColors: Readonly<Record<'green' | 'purple' | 'rose' | 'white' | 'red' | 'black' | 'gold', string>> = {
   green: '#2E8540',
   purple: '#6B3FA0',
   rose: '#E58FB0',
   white: '#FFFFFF',
   red: '#C62828',
   black: '#141414',
+  gold: '#D4A52A',
 };
 
 export function partColor(part: string): string {

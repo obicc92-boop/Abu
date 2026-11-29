@@ -41,6 +41,32 @@ Asked for on 29 November 2026 by a colleague of the owner: "*For the Catholics*:
 
 **Songs for the day.** `tagsForDay` (`words.ts`) gives the song tags (`src/lib/tags.ts`) that suit the Mass: the season's (Advent, Christmas, Lent, Easter; Pentecost on Pentecost; the Easter Vigil Easter), and Marian on Our Lady's days. Ordinary Time has none. In a Catholic Mass's song order (`src/app/event/[id]/order.tsx`), the day and its readings show at the top. Adding a song, "Advent songs" (the repertoire's and the library's with the tag) come first, with those tagged for the section (Entrance, Communion…) at their top.
 
-## Next step
+## Step 4: Anglican choirs (done)
 
-4. Anglican choirs: the Church of Nigeria's calendar and lectionary.
+The owner asked for it on 29 November 2026: "Do step 4. Use any source you can find online, but the calendar also changes every year, so I don't know how we do that." It doesn't need changing by hand.
+
+`anglicanDay(date)` (`anglican.ts`) works out the Church of Nigeria (Anglican Communion)'s year from Easter and Advent, as `liturgicalDay` does the Catholic one. The rules come from the Church's lectionaries for 2019, 2020 and 2021 (shared by its parishes) and its calendar on anglican-nig.org.
+
+- **The year.** It follows the Prayer Book's year:
+  - Advent Sunday and Advent II to IV.
+  - Christmas I and II; the Naming and Circumcision (1 January); the Epiphany (6 January, even on a Sunday).
+  - Epiphany I (the Baptism of Christ) and the Sundays after it.
+  - Septuagesima, Sexagesima and Quinquagesima; Ash Wednesday; Lent I to V (IV is Mothering Sunday).
+  - Palm Sunday, Holy Week, Maundy Thursday, Good Friday, Easter Eve, Easter Day and Easter Week.
+  - Easter I to V (V is Rogation Sunday, then the Rogation Days); Ascension Day and the Sunday after it.
+  - Pentecost (Whitsunday); Trinity Sunday (Fathers' Day); the Sundays after Trinity; the Sunday next before Advent (Christ the King).
+  - The Ember Days.
+- **Holy days.** Its 33 holy days include the Inauguration of the Church of Nigeria with Saint Matthias (24 February), Samuel Ajayi Crowther (3 October) and All Souls. Independence Day and New Year's Eve are noted as observances.
+- **When holy days move.** A holy day on a Sunday moves to the Monday, past another holy day. Saint Matthias, the Epiphany and All Saints stay on the Sunday. Those in Holy Week or Easter Week move to the Monday after Easter I, as the lectionaries printed. Every move in 2019 and 2020 comes out the same.
+- **Names.** In words ("Fifth Sunday after Trinity"), with the lectionary's short name under it ("Trinity V · Green").
+- **Colours.** The lectionaries' colours, with the Church's guide where it allows another: "Purple or rose" on Advent III and Mothering Sunday, "Red or black" on Good Friday, "White or gold" at Christmas, the Epiphany, Easter and Ascension. Easter Eve has none.
+- **Holy Communion readings** (`anglican-readings.ts`, `public/liturgy/anglican.json`, 12 KB) are the same every year for Sundays, holy days, Holy Week, Easter Week, the Rogation Days and Christmas Eve, so they're taken by the day's name: psalm, Old Testament, Epistle, Gospel.
+- **What isn't there.** Other weekdays' readings change from year to year in the Church's lectionary, as do the Ember Days', Morning and Evening Prayer's, and Independence Day's and New Year's Eve's, so the app shows none for them. Trinity XXIV to XXVI have none yet, as neither year had them. How the lectionaries were read and compared: `scripts/readings/anglican/README.md`.
+
+**In the app**, an Anglican choir's **service** gets what a Catholic choir's Mass does, through `churchDayFor` (`church-day.ts`), which both use:
+
+- the day under the date on the Plan screen, and the service named after it;
+- the day and its Holy Communion readings on the service's page and at the top of its song order;
+- songs tagged for the season first when adding a song (`anglicanTags`).
+
+There is no Saturday-evening Vigil for Anglicans.

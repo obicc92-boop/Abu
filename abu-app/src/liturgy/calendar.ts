@@ -18,7 +18,7 @@
  */
 import { GENERAL, NIGERIA_ADDS, NIGERIA_DROPS, type Saint } from './saints';
 
-export type Colour = 'green' | 'purple' | 'rose' | 'white' | 'red' | 'black';
+export type Colour = 'green' | 'purple' | 'rose' | 'white' | 'red' | 'black' | 'gold';
 export type Rank = 'solemnity' | 'feast' | 'memorial' | 'optional' | 'commemoration' | 'sunday' | 'weekday' | 'triduum';
 export type Season = 'advent' | 'christmas' | 'lent' | 'triduum' | 'easter' | 'ordinary';
 export type CalendarName = 'nigeria' | 'general';
@@ -80,6 +80,8 @@ const DAY = 864e5;
 const dn = (y: number, m: number, d: number) => Math.round(Date.UTC(y, m - 1, d) / DAY);
 const weekday = (n: number) => (((n + 4) % 7) + 7) % 7;
 const isoOf = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
+/** For the Anglican calendar (anglican.ts): a day's number, its weekday (0 Sunday), and its "2026-11-29". */
+export { dn as dayNumber, isoOf as isoDay, weekday as weekdayOf };
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const ORDINALS = ['', 'First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh', 'Eighth', 'Ninth', 'Tenth', 'Eleventh', 'Twelfth', 'Thirteenth', 'Fourteenth', 'Fifteenth', 'Sixteenth', 'Seventeenth', 'Eighteenth', 'Nineteenth'];

@@ -1,7 +1,7 @@
 /** The Church's day in a few words for the Plan screen and a Mass's page: "Year B · Purple", "Feast · Red". */
 import type { Colour, LiturgicalDay } from './calendar';
 
-const COLOUR_WORDS: Record<Colour, string> = { green: 'green', purple: 'purple', rose: 'rose', white: 'white', red: 'red', black: 'black' };
+const COLOUR_WORDS: Record<Colour, string> = { green: 'green', purple: 'purple', rose: 'rose', white: 'white', red: 'red', black: 'black', gold: 'gold' };
 
 /** "Purple", "Rose or purple". */
 export function colourText(colours: readonly Colour[]): string {
