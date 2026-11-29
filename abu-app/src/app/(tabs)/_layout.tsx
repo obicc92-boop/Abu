@@ -1,6 +1,7 @@
 /**
- * The tabs: Home, Songs, Chats, Schedule, Group, Me (docs/app-plan.md; Chats since 29 November 2026, with how many
- * messages are unread), in a bar like Suno's
+ * The tabs: Home, Songs, Chats, Schedule, Group (docs/app-plan.md; Chats since 29 November 2026, with how many
+ * messages are unread; Me left the bar the same day, at the owner's choice, for five tabs: it opens from your picture
+ * at the top of Home, src/app/me.tsx), in a bar like Suno's
  * (src/components/tab-bar.tsx). Add a song's "+" floats on the Songs tab.
  * Without a group, Schedule reads "Setlists" and Group reads "Groups".
  * People who are neither signed in nor looking around go to the welcome screen.
@@ -14,7 +15,7 @@ import { api } from '@/api/client';
 import { useLiveConnection, useLiveEvents } from '@/chat/live';
 import { flush, startOutbox } from '@/chat/outbox';
 import { openNotificationTaps, refreshSubscription } from '@/chat/push';
-import { CalendarIcon, ChatIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
+import { CalendarIcon, ChatIcon, HomeIcon, PeopleIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
@@ -60,7 +61,6 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="schedule" options={{ title: personal ? 'Setlists' : 'Schedule', tabBarIcon: ({ color }) => <CalendarIcon color={color} /> }} />
       <Tabs.Screen name="group" options={{ title: personal ? 'Groups' : 'Group', tabBarIcon: ({ color }) => <PeopleIcon color={color} /> }} />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <PersonIcon color={color} /> }} />
     </Tabs>
   );
 }

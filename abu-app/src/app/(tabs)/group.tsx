@@ -10,7 +10,9 @@ import { Pressable, Switch, Text, View } from 'react-native';
 
 import { AccountLoading } from '@/components/account-loading';
 import { api, type Member, type MyGroup, type Role } from '@/api/client';
+import { ChatIcon } from '@/components/icons';
 import { InviteCard } from '@/components/invite';
+import { directChatId } from '@/chat/ids';
 import { NoticesSection } from '@/components/notices';
 import { Avatar, Body, Button, Card, ErrorText, Kicker, Loading, Page, PartPicker, TopBar } from '@/components/ui';
 import { rangeFrom, rateColor } from '@/lib/attendance';
@@ -270,12 +272,13 @@ function MemberRow({
 
   return (
     <View>
+      <View style={styles.memberLine}>
       <Pressable
         onPress={() => canOpen && setOpen(!open)}
         disabled={!canOpen}
         accessibilityRole={canOpen ? 'button' : undefined}
         accessibilityLabel={`${member.display_name}${role ? `, ${role}` : ''}`}
-        style={styles.memberRow}
+        style={[styles.memberRow, { flex: 1 }]}
       >
         <Avatar name={member.display_name} part={member.part} photo={member.avatar_key} />
         <View style={{ flex: 1 }}>
@@ -293,6 +296,19 @@ function MemberRow({
         </View>
         {canOpen ? <Text style={styles.more}>{open ? 'Close' : isMe ? 'Change' : 'Manage'}</Text> : null}
       </Pressable>
+        {/* Write to them straight from the list (the owner's suggestion, 29 November 2026). */}
+        {!isMe && member.status === 'active' ? (
+          <Pressable
+            onPress={() => router.push({ pathname: '/chat/[id]', params: { id: directChatId(group.id, me, member.user_id) } })}
+            accessibilityRole="button"
+            accessibilityLabel={`Message ${member.display_name}`}
+            hitSlop={6}
+            style={({ pressed }) => [styles.message, { backgroundColor: pressed ? colors.line : colors.board }]}
+          >
+            <ChatIcon color={colors.ink} size={18} />
+          </Pressable>
+        ) : null}
+      </View>
       {open ? (
         <View style={styles.actions}>
           <Kicker>{isMe ? 'Your part' : 'Part'}</Kicker>
@@ -379,6 +395,8 @@ const useStyles = makeStyles((colors) => ({
   hint: { fontFamily: fonts.body, fontSize: 12.5, color: colors.muted },
   list: { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 4 },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  memberLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  message: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink },
   you: { fontFamily: fonts.body, color: colors.muted },
   role: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.accent },

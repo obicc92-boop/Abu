@@ -28,6 +28,7 @@ import {
   type Song,
 } from '@/api/client';
 import { AccountLoading } from '@/components/account-loading';
+import { PersonIcon } from '@/components/icons';
 import { BottomSheet, SheetRow } from '@/components/bottom-sheet';
 import { BrandMark, MainFill, Motif } from '@/components/brand';
 import { CheckedIn, CheckIn } from '@/components/check-in';
@@ -254,8 +255,14 @@ export default function Home() {
             </Text>
           </Pressable>
         </View>
-        <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Your profile">
+        {/* Your profile and settings (Me, out of the tab bar since 29 November 2026); a dot when songs wait for an admin. */}
+        <Pressable
+          onPress={() => router.push('/me')}
+          accessibilityRole="button"
+          accessibilityLabel={s.admin?.waiting ? `Your profile and settings, ${s.admin.waiting} songs waiting for you` : 'Your profile and settings'}
+        >
           <Avatar name={s.profile.display_name} part={g.part} size={42} photo={s.profile.avatar_key} />
+          {s.admin?.waiting ? <View style={[styles.dot, { backgroundColor: colors.primary, borderColor: colors.sand }]} /> : null}
         </Pressable>
       </View>
 
@@ -700,6 +707,10 @@ function LookingAround() {
           <Text style={styles.brandName}>SolfaScores</Text>
         </View>
         <Button small label="Sign in" onPress={join} />
+        {/* Settings (appearance, sound) and credits, as signed in: Me, opened from here. */}
+        <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={6} style={[styles.settings, { backgroundColor: colors.board }]}>
+          <PersonIcon color={colors.ink} size={20} />
+        </Pressable>
       </View>
       {feed.data?.tags.length ? <GenreChips tags={feed.data.tags} value={genre} onChange={setGenre} /> : null}
       {genre && feed.data ? (
@@ -735,6 +746,8 @@ function LookingAround() {
 
 const useStyles = makeStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dot: { position: 'absolute', top: -1, right: -1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
+  settings: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   hello: { fontFamily: fonts.heavy, fontSize: 22, color: colors.ink },
   groupLineBox: { alignSelf: 'flex-start', marginTop: 2 },
   groupLine: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },
