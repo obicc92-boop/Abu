@@ -146,6 +146,39 @@ describe('Replies and readiness', () => {
     expect((await send(`/events/${ev.id}/reply`, 'PUT', tobi.cookie, { status: 'going' })).status).toBe(403);
   });
 
+  // Owner's request, 29 November 2026: "a space for someone who can't attend to write down his/her excuse".
+  it('keeps why someone can’t come, for them, the leaders and their part’s leader only', async () => {
+    const { emeka, adaeze, group } = await choir();
+    const chiamaka = await signUp('Chiamaka Eze');
+    await send('/groups/join', 'POST', chiamaka.cookie, { code: group.invite_code, part: 'S' });
+    const chidi = await signUp('Chidi Okafor');
+    await send('/groups/join', 'POST', chidi.cookie, { code: group.invite_code, part: 'A' });
+    const idOf = async (cookie: string) => (await send<{ profile: { id: string } }>('/me', 'GET', cookie)).body.profile.id;
+    await send(`/groups/${group.id}/members/${await idOf(chidi.cookie)}`, 'PATCH', emeka.cookie, { role: 'part_leader' });
+    const ev = (await send<{ id: string }>(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'rehearsal', title: 'Rehearsal', starts_at: days(1) })).body;
+
+    await send(`/events/${ev.id}/reply`, 'PUT', adaeze.cookie, { status: 'cant', reason: '  Travelling   to Onitsha for a wedding ' });
+    expect((await send<Details & { my_reason: string | null }>(`/events/${ev.id}`, 'GET', adaeze.cookie)).body).toMatchObject({ my_reply: 'cant', my_reason: 'Travelling to Onitsha for a wedding' });
+    const reasonFor = async (cookie: string) =>
+      (await send<{ display_name: string; reason: string | null }[]>(`/events/${ev.id}/replies`, 'GET', cookie)).body.find((r) => r.display_name === 'Adaeze Obi')?.reason;
+    expect(await reasonFor(adaeze.cookie)).toBe('Travelling to Onitsha for a wedding');
+    expect(await reasonFor(emeka.cookie)).toBe('Travelling to Onitsha for a wedding'); // the leader
+    expect(await reasonFor(chidi.cookie)).toBe('Travelling to Onitsha for a wedding'); // the altos' part leader
+    expect(await reasonFor(chiamaka.cookie)).toBeNull(); // a soprano
+    const sheet = (await send<{ display_name: string; reply: string; reason: string | null }[]>(`/events/${ev.id}/attendance`, 'GET', emeka.cookie)).body;
+    expect(sheet.find((r) => r.display_name === 'Adaeze Obi')).toMatchObject({ reply: 'cant', reason: 'Travelling to Onitsha for a wedding' });
+
+    // Replying again without one keeps it; "I will attend" takes it away; and it's kept to 300 characters.
+    await send(`/events/${ev.id}/reply`, 'PUT', adaeze.cookie, { status: 'cant' });
+    expect(await reasonFor(emeka.cookie)).toBe('Travelling to Onitsha for a wedding');
+    await send(`/events/${ev.id}/reply`, 'PUT', adaeze.cookie, { status: 'going' });
+    expect(await reasonFor(emeka.cookie)).toBeNull();
+    await send(`/events/${ev.id}/reply`, 'PUT', adaeze.cookie, { status: 'cant' });
+    expect(await reasonFor(emeka.cookie)).toBeNull();
+    await send(`/events/${ev.id}/reply`, 'PUT', adaeze.cookie, { status: 'cant', reason: 'x'.repeat(400) });
+    expect((await reasonFor(emeka.cookie))?.length).toBe(300);
+  });
+
   it('leaders see how ready each part is, as totals only', async () => {
     const { emeka, adaeze, group } = await choir();
     const ev = (await send<{ id: string }>(`/groups/${group.id}/events`, 'POST', emeka.cookie, { kind: 'service', title: 'Mass', starts_at: days(3) })).body;

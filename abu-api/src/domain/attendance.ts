@@ -1,6 +1,6 @@
 /** Attendance: marking by leaders and part leaders, and self check-in with the rehearsal's code. */
 import { badRequest, forbidden } from '../errors';
-import { groupOfEvent, LEADERS, membershipOf, nowIso, requireMember, requireRole, type Role } from './access';
+import { groupOfEvent, LEADERS, membershipOf, nowIso, requireMember, requireRole, seesReason, type Role } from './access';
 
 export type AttendanceStatus = 'present' | 'absent' | 'excused';
 
@@ -125,6 +125,8 @@ export interface SheetRow {
   role: Role;
   /** Their own reply before the day. */
   reply: 'going' | 'cant' | null;
+  /** Why they can't come, where you may read it (a leader anyone's, a part leader their own part's). */
+  reason: string | null;
   /** The mark, or null when nobody has marked them yet. */
   status: AttendanceStatus | null;
   self_check_in: boolean;
@@ -138,7 +140,7 @@ export async function attendanceSheet(db: D1Database, me: string, eventId: strin
   const mine = await requireRole(db, groupId, me, LEADERS, 'Only leaders and part leaders can see the attendance register.');
   const { results } = await db
     .prepare(
-      `select m.user_id, p.display_name, p.avatar_key, m.part, m.role, r.status as reply, a.status, coalesce(a.self_check_in, 0) as self_check_in
+      `select m.user_id, p.display_name, p.avatar_key, m.part, m.role, r.status as reply, r.reason, a.status, coalesce(a.self_check_in, 0) as self_check_in
        from memberships m
        join profiles p on p.id = m.user_id
        left join rsvps r on r.event_id = ?1 and r.user_id = m.user_id
@@ -150,6 +152,7 @@ export async function attendanceSheet(db: D1Database, me: string, eventId: strin
     .all<Omit<SheetRow, 'self_check_in' | 'can_mark'> & { self_check_in: number }>();
   return results.map((r) => ({
     ...r,
+    reason: r.reply === 'cant' && seesReason(mine, me, r) ? r.reason : null,
     self_check_in: r.self_check_in === 1,
     can_mark: mine.role === 'leader' || (mine.part !== null && r.part === mine.part),
   }));

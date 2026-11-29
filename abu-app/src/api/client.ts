@@ -248,6 +248,8 @@ export interface EventDetails {
   event: GroupEvent;
   items: OrderItem[];
   my_reply: Reply | null;
+  /** Why you can't come, as you wrote it (with "I won't attend" only). */
+  my_reason: string | null;
   replies: { going: number; cant: number };
   my_role: Role;
   my_part: string | null;
@@ -269,6 +271,8 @@ export interface SheetRow {
   part: string | null;
   role: Role;
   reply: Reply | null;
+  /** Why they can't come, where you may read it (a leader anyone's, a part leader their own part's). */
+  reason: string | null;
   /** null until someone marks them. */
   status: AttendanceStatus | null;
   self_check_in: boolean;
@@ -512,8 +516,10 @@ export const api = {
   removeFromOrder: (eventId: string, itemId: string) => request<{ ok: true }>(`/events/${eventId}/items/${itemId}`, { method: 'DELETE' }),
   setOrder: (eventId: string, items: { id: string; section: string }[]) => request<OrderItem[]>(`/events/${eventId}/order`, json('PUT', { items })),
   copyOrder: (eventId: string, fromEventId: string) => request<OrderItem[]>(`/events/${eventId}/copy-order`, json('POST', { from_event_id: fromEventId })),
-  reply: (eventId: string, status: Reply) => request<{ ok: true }>(`/events/${eventId}/reply`, json('PUT', { status })),
-  replies: (eventId: string) => request<{ user_id: string; status: Reply; display_name: string; part: string | null }[]>(`/events/${eventId}/replies`),
+  /** Your reply; with "cant", why (`reason`: text, or null to take it away; left out, the one written before stays). */
+  reply: (eventId: string, status: Reply, reason?: string | null) => request<{ ok: true }>(`/events/${eventId}/reply`, json('PUT', reason === undefined ? { status } : { status, reason })),
+  /** Who replied what; `reason` only where you may read it (yours, a leader anyone's, a part leader their part's). */
+  replies: (eventId: string) => request<{ user_id: string; status: Reply; display_name: string; part: string | null; reason: string | null }[]>(`/events/${eventId}/replies`),
   readiness: (eventId: string) => request<PartReadiness[]>(`/events/${eventId}/readiness`),
   todo: (groupId: string) => request<TodoItem[]>(`/groups/${groupId}/todo`),
 
