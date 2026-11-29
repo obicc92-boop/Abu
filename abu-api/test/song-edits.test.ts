@@ -49,9 +49,10 @@ describe('A change to a song live for everyone', () => {
     expect((await send<Song>(`/songs/${song.id}`, 'GET', undefined)).body.solfa).toBe('S  d :r /m :f |');
     expect((await edits(adaeze.cookie, song.id)).mine).toMatchObject({ status: 'pending' });
     expect((await edits(adaeze.cookie, song.id)).to_approve).toEqual([]);
-    // Nor can she change its sheet meanwhile.
-    const sheet = await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, body: new Uint8Array([1, 2, 3]), headers: { 'content-type': 'image/png' } });
-    expect(sheet.status).toBe(403);
+    // A first sheet goes on, but only Emeka changes it after.
+    const sheet = (type: string) => call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, body: new Uint8Array([1, 2, 3]), headers: { 'content-type': type } });
+    expect((await sheet('image/png')).status).toBe(200);
+    expect((await sheet('image/jpeg')).status).toBe(403);
 
     // Emeka sees it on the song and in his To do, and puts it in.
     const his = await edits(emeka.cookie, song.id);
@@ -101,14 +102,38 @@ describe('A change to a song live for everyone', () => {
     expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Straight in' })).body.title).toBe('Straight in');
   });
 
-  it('isn’t needed for songs kept to the group', async () => {
+  it('is needed for songs kept to the group too, and tells the creator, then the writer', async () => {
     const emeka = await signUp('Emeka Nwosu');
     const group = (await send<{ id: string; invite_code: string }>('/groups', 'POST', emeka.cookie, { name: "St. Mary's Choir", type: 'catholic' })).body;
     const adaeze = await signUp('Adaeze Obi');
     await send('/groups/join', 'POST', adaeze.cookie, { code: group.invite_code });
-    const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Ours', solfa: 'S  d :r /m :f |', shared_from_group: group.id, audience: 'group' })).body;
+    const song = (await send<Song>('/songs', 'POST', adaeze.cookie, { title: 'Ours', solfa: 'S  d :r /m :f |', shared_from_group: group.id, audience: 'group' })).body;
+    // A sheet for a song with none yet goes on at once (the editor sends it just after saving a new song).
+    const sheet = (type: string) => call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, body: new Uint8Array([1, 2, 3]), headers: { 'content-type': type } });
+    expect((await sheet('image/png')).status).toBe(200);
+    expect((await sheet('image/jpeg')).status).toBe(403);
+
     const changed = await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Ours, changed' });
-    expect(changed.body).toMatchObject({ title: 'Ours, changed' });
-    expect(changed.body.proposed).toBeUndefined();
+    expect(changed.body).toMatchObject({ title: 'Ours', proposed: { to: 'Emeka Nwosu' } });
+    // Emeka is told: his service worker, asking what's new, gets it.
+    const latest = (await send<{ alerts: { title: string; body: string; url: string }[] }>('/push/latest', 'GET', emeka.cookie)).body;
+    expect(latest.alerts[0]).toEqual(expect.objectContaining({ title: 'A change to “Ours”', body: 'Adaeze Obi suggested a change. Look at it, then put it in or say no.', url: `/song/${song.id}` }));
+    expect((await send<{ alerts: unknown[] }>('/push/latest', 'GET', adaeze.cookie)).body.alerts).toEqual([]);
+
+    const edit = (await edits(emeka.cookie, song.id)).to_approve[0];
+    await send(`/song-edits/${edit.id}/decline`, 'POST', emeka.cookie, { note: 'Not yet' });
+    expect((await send<{ alerts: { body: string }[] }>('/push/latest', 'GET', adaeze.cookie)).body.alerts[0].body).toBe('Emeka Nwosu said no: “Not yet”');
+    await send(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Ours, again' });
+    await send(`/song-edits/${(await edits(emeka.cookie, song.id)).to_approve[0].id}/approve`, 'POST', emeka.cookie);
+    expect((await send<{ alerts: { title: string }[] }>('/push/latest', 'GET', adaeze.cookie)).body.alerts[0].title).toBe('Your change to “Ours, again” is in');
+  });
+
+  it('isn’t needed for a song kept to its sharer', async () => {
+    const emeka = await signUp('Emeka Nwosu');
+    const group = (await send<{ id: string; invite_code: string }>('/groups', 'POST', emeka.cookie, { name: "St. Mary's Choir", type: 'catholic' })).body;
+    const adaeze = await signUp('Adaeze Obi');
+    await send('/groups/join', 'POST', adaeze.cookie, { code: group.invite_code });
+    const song = (await send<Song>('/songs', 'POST', adaeze.cookie, { title: 'Mine', solfa: 'S  d :r /m :f |', shared_from_group: group.id, audience: 'me' })).body;
+    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Mine, changed' })).body).toMatchObject({ title: 'Mine, changed' });
   });
 });

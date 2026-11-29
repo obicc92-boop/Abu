@@ -1,6 +1,7 @@
 /**
- * Changes waiting for approval (owner, 29 November 2026: "The edit should go through the group creator"). A change to
- * a song live for everyone, by anyone but the person who started the group it was shared from (or an admin), is kept
+ * Changes waiting for approval (owner, 29 November 2026: "The edit should go through the group creator", for songs live
+ * for everyone and, the same day, for songs kept to the group too). A change to a group's song, by anyone but the
+ * person who started the group it was shared from (or an admin), is kept
  * here (`editSong` in songs.ts) and the song stays as it is. Its approver sees it on the song's page and in their To
  * do, opens it to see and play it, and puts it in (as if its writer had saved it: an earlier version is kept, so it
  * can be undone) or says no, with a note the writer sees. The writer can take it back while it waits.
@@ -70,7 +71,7 @@ async function forApprover(db: D1Database, me: string, editId: string): Promise<
 }
 
 /** Puts a waiting change in, as its writer's save (the song as it was is kept as an earlier version). */
-export async function approveEdit(db: D1Database, me: string, editId: string): Promise<Song> {
+export async function approveEdit(db: D1Database, me: string, editId: string): Promise<{ song: Song; proposedBy: string }> {
   const { edit, song } = await forApprover(db, me, editId);
   const next = { title: edit.title, composer: edit.composer, doh: edit.doh, time_signature: edit.time_signature, tags: edit.tags, solfa: edit.solfa };
   const changed =
@@ -82,14 +83,15 @@ export async function approveEdit(db: D1Database, me: string, editId: string): P
     next.solfa !== song.solfa;
   const saved = await saveSong(db, edit.proposed_by, song, next, song.audience, false, changed);
   await db.prepare(`update song_edits set status = 'approved', reviewed_by = ?, reviewed_at = ? where id = ?`).bind(me, nowIso(), editId).run();
-  return saved;
+  return { song: saved, proposedBy: edit.proposed_by };
 }
 
 /** Says no to a waiting change, with a note its writer sees (optional). */
-export async function declineEdit(db: D1Database, me: string, editId: string, note: string | null): Promise<void> {
-  await forApprover(db, me, editId);
+export async function declineEdit(db: D1Database, me: string, editId: string, note: string | null): Promise<{ song: Song; proposedBy: string; note: string | null }> {
+  const { edit, song } = await forApprover(db, me, editId);
   const said = note?.trim().slice(0, 300) || null;
   await db.prepare(`update song_edits set status = 'declined', reviewed_by = ?, reviewed_at = ?, note = ? where id = ?`).bind(me, nowIso(), said, editId).run();
+  return { song, proposedBy: edit.proposed_by, note: said };
 }
 
 /** Its writer takes back a change still waiting, or puts away one said no to. */
@@ -111,9 +113,9 @@ export async function editsToApprove(db: D1Database, me: string, groupId: string
     .bind(groupId)
     .all<{ song_id: string; title: string; audience: Song['audience']; review: Song['review']; shared_from_group: string | null }>();
   if (!results.length) return null;
-  const approver = await editApprover(db, { audience: 'everyone', review: 'approved', shared_from_group: groupId });
+  const approver = await editApprover(db, { audience: 'group', shared_from_group: groupId });
   if (!approver?.ids.includes(me)) return null;
-  // Only songs still live for everyone (one taken down meanwhile is edited straight away by its group).
-  const live = results.filter((r) => r.audience === 'everyone' && r.review === 'approved');
+  // Only songs still the group's (one its sharer has kept to themselves since is theirs to change at once).
+  const live = results.filter((r) => r.audience !== 'me');
   return live.length ? { count: live.length, song_id: live[0].song_id, song_title: live[0].title } : null;
 }

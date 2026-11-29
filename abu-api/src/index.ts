@@ -82,10 +82,12 @@ import { isExpoToken, knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
 import { approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
+import { alertPeople, recentAlerts, type Alert } from './alerts';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
   addToRepertoire,
   deleteSong,
+  editApprover,
   editSong,
   getSong,
   listRepertoire,
@@ -101,6 +103,7 @@ import {
   songVersions,
   type Audience,
   type CoverSource,
+  type Song,
   type SongInput,
 } from './domain/songs';
 import { homeFeed } from './domain/home';
@@ -283,7 +286,24 @@ app.post('/songs', signedIn, async (c) => {
   return c.json(song, 201);
 });
 
-app.patch('/songs/:id', signedIn, async (c) => c.json(await editSong(c.env.DB, c.get('userId'), c.req.param('id'), songInput(await body(c)), c.get('admin'))));
+/** The group's creator told of a change waiting for them (src/alerts.ts), after the answer has gone. */
+async function tellApprover(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void }; get(k: 'userId'): string }, song: Song) {
+  if (!song.proposed) return;
+  const approver = await editApprover(c.env.DB, song);
+  const who = (await c.env.DB.prepare('select display_name from profiles where id = ?').bind(c.get('userId')).first<{ display_name: string }>())?.display_name ?? 'Someone';
+  const people = (approver?.ids ?? []).filter((p) => p !== c.get('userId'));
+  c.executionCtx.waitUntil(
+    alertPeople(c.env, people, { title: `A change to “${song.title}”`, body: `${who} suggested a change. Look at it, then put it in or say no.`, url: `/song/${song.id}` }).catch((e: unknown) =>
+      console.error('alerts:', e),
+    ),
+  );
+}
+
+app.patch('/songs/:id', signedIn, async (c) => {
+  const song = await editSong(c.env.DB, c.get('userId'), c.req.param('id'), songInput(await body(c)), c.get('admin'));
+  await tellApprover(c, song);
+  return c.json(song);
+});
 
 app.delete('/songs/:id', signedIn, async (c) => {
   const { sheet, cover } = await deleteSong(c.env.DB, c.get('userId'), c.req.param('id'));
@@ -294,19 +314,34 @@ app.delete('/songs/:id', signedIn, async (c) => {
 
 /** Earlier versions of a song, for whoever can edit it, and bringing one back (src/domain/songs.ts). */
 app.get('/songs/:id/versions', signedIn, async (c) => c.json(await songVersions(c.env.DB, c.get('userId'), c.req.param('id'))));
-app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) =>
-  c.json(await bringBackVersion(c.env.DB, c.get('userId'), c.req.param('id'), c.req.param('version'), c.get('admin'))),
-);
+app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) => {
+  const song = await bringBackVersion(c.env.DB, c.get('userId'), c.req.param('id'), c.req.param('version'), c.get('admin'));
+  await tellApprover(c, song);
+  return c.json(song);
+});
 
 /** What you can do with a song, and your own practice of it. */
 app.get('/songs/:id/me', signedIn, async (c) => c.json(await songForMe(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'))));
 
 /** Changes to a song live for everyone, waiting for its group's creator (src/domain/song-edits.ts). */
 app.get('/songs/:id/edits', signedIn, async (c) => c.json(await songEdits(c.env.DB, c.get('userId'), c.req.param('id'))));
-app.post('/song-edits/:id/approve', signedIn, async (c) => c.json(await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'))));
+/** Its writer told, after the answer has gone. */
+const tellWriter = (c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, to: string, alert: Alert) =>
+  c.executionCtx.waitUntil(alertPeople(c.env, [to], alert).catch((e: unknown) => console.error('alerts:', e)));
+const nameOf = async (db: D1Database, id: string) => (await db.prepare('select display_name from profiles where id = ?').bind(id).first<{ display_name: string }>())?.display_name ?? 'The group’s leader';
+app.post('/song-edits/:id/approve', signedIn, async (c) => {
+  const { song, proposedBy } = await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'));
+  tellWriter(c, proposedBy, { title: `Your change to “${song.title}” is in`, body: `${await nameOf(c.env.DB, c.get('userId'))} put it in.`, url: `/song/${song.id}` });
+  return c.json(song);
+});
 app.post('/song-edits/:id/decline', signedIn, async (c) => {
   const note = (await body(c)).note;
-  await declineEdit(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);
+  const { song, proposedBy, note: said } = await declineEdit(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);
+  tellWriter(c, proposedBy, {
+    title: `Your change to “${song.title}”`,
+    body: `${await nameOf(c.env.DB, c.get('userId'))} said no${said ? `: “${said}”` : '.'}`,
+    url: `/song/${song.id}`,
+  });
   return c.json({ ok: true });
 });
 app.delete('/song-edits/:id', signedIn, async (c) => {
@@ -934,6 +969,8 @@ app.get('/chats', async (c) => {
 app.get('/chats/unread', async (c) => c.json({ total: await unreadTotal(c.env.DB, c.get('userId')) }));
 /** For the service worker, as a notification arrives: what's newest and unread. */
 app.get('/chats/latest-unread', async (c) => c.json(await latestUnread(c.env.DB, c.get('userId'))));
+/** For the service worker, as a notification arrives: the last few minutes' alerts (src/alerts.ts) and the newest message. */
+app.get('/push/latest', async (c) => c.json({ alerts: await recentAlerts(c.env.DB, c.get('userId')), chat: await latestUnread(c.env.DB, c.get('userId')) }));
 app.get('/chats/:id', async (c) => c.json(await chatDetails(c.env.DB, c.get('userId'), c.req.param('id'))));
 app.get('/chats/:id/messages', async (c) =>
   c.json(await listMessages(c.env.DB, c.get('userId'), c.req.param('id'), { before: c.req.query('before') || undefined, after: c.req.query('after') || undefined })),

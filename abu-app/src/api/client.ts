@@ -160,7 +160,7 @@ export interface SongVersion {
   replaced_by_name: string | null;
 }
 
-/** A change to a song live for everyone, waiting for its group's creator (abu-api/src/domain/song-edits.ts). */
+/** A change to a group's song, waiting for the group's creator (abu-api/src/domain/song-edits.ts). */
 export interface SongEdit {
   id: string;
   song_id: string;
@@ -184,7 +184,7 @@ export interface SongEdits {
   to_approve: SongEdit[];
   /** Your own change, waiting or said no to lately. */
   mine: SongEdit | null;
-  /** Who puts changes in (null: the song isn't live for everyone, so changes save at once). */
+  /** Who puts changes in (null: nobody needs to, so changes save at once). */
   approver: string | null;
 }
 
@@ -205,7 +205,7 @@ export interface SongForMe {
   can_edit: boolean;
   /**
    * Who your changes go to first (the owner, 29 November 2026: "The edit should go through the group creator"): a
-   * song live for everyone is changed by its group's creator, others' changes waiting for them. null: saved at once.
+   * group's song is changed by the group's creator, others' changes waiting for them. null: saved at once.
    */
   edits_go_to: string | null;
   /** Your groups that have it in their repertoire (your own space = My songs). */

@@ -99,7 +99,7 @@ function Editor({
   const s = useSession();
   const queryClient = useQueryClient();
   const editing = !!song;
-  // A song live for everyone: changes go to its group's creator to put in (the owner, 29 November 2026).
+  // A group's song: changes go to the group's creator to put in (the owner, 29 November 2026).
   const forMe = useQuery({ queryKey: ['songForMe', song?.id], queryFn: () => api.songForMe(song!.id), enabled: editing && s.status === 'signedIn' });
   const goesTo = forMe.data?.edits_go_to ?? null;
   const choirs = s.groups.filter((g) => g.type !== 'personal' && g.status === 'active');
@@ -449,7 +449,7 @@ function Editor({
     },
     onSuccess: async (saved) => {
       // Sent for approval: the song is as it was; its page says the change is waiting.
-      if (saved.proposed) {
+      if (editing && saved.proposed) {
         await queryClient.invalidateQueries({ queryKey: ['songEdits', saved.id] });
         if (router.canGoBack()) router.back();
         else router.replace({ pathname: '/song/[id]', params: { id: saved.id } });
@@ -838,7 +838,9 @@ function Editor({
       {save.error ? <ErrorText message={save.error.message} /> : null}
       {goesTo ? (
         <Card tone="sand">
-          <Body>This song is live for everyone, so your changes go to {goesTo} to put in. Until then, everyone sees it as it is now.</Body>
+          <Body>
+            Changes to {song?.group_name ?? 'the group'}’s songs go to {goesTo} to put in. Until then, everyone sees the song as it is now.
+          </Body>
         </Card>
       ) : null}
       <Button

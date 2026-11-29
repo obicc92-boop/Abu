@@ -54,8 +54,8 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
 
   return (
     <>
-      {/* Changes to a song live for everyone, waiting for the group's creator (or yours, waiting). */}
-      {song && mine.data?.can_edit && song.audience === 'everyone' ? <SongChanges song={song} /> : null}
+      {/* Changes to a group's song, waiting for the group's creator (or yours, waiting). */}
+      {song && mine.data?.can_edit && song.audience !== 'me' ? <SongChanges song={song} /> : null}
     <Card>
       <View style={styles.row}>
         {signedIn && s.personal && song ? (

@@ -98,12 +98,11 @@ describe('Original sheets', () => {
     await publish(song.id);
     const pdf = new TextEncoder().encode('%PDF-1.4 a pretend sheet');
 
-    // Wrong type, an outsider, a member of the group (the song is live for everyone: its sheet is the group's
-    // creator's to change), and the creator.
+    // Wrong type, an outsider, and a member of the group (a first sheet goes on; changing it is the group's creator's
+    // to do: song-edits.test.ts).
     expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'text/plain' }, body: pdf })).status).toBe(400);
     expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: tobi.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf })).status).toBe(403);
-    expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf })).status).toBe(403);
-    const put = await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: emeka.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf });
+    const put = await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: adaeze.cookie, headers: { 'content-type': 'application/pdf' }, body: pdf });
     expect(put.status).toBe(200);
     const withSheet = (await put.json()) as Song;
     expect(withSheet.sheet_type).toBe('application/pdf');
@@ -249,9 +248,12 @@ describe('Earlier versions', () => {
     const { emeka, adaeze, tobi, group } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Gloria', composer: 'Handel l', solfa: GOOD, shared_from_group: group.id, audience: 'group' })).body;
     expect((await send<Version[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body).toEqual([]);
-    // The composer put right by its sharer, then the music changed by a member of the group.
+    // The composer put right by its sharer, then the music changed by a member of the group (put in by Emeka, who
+    // started the group: the change is kept as hers).
     await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { composer: 'Handel' });
     await send(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { solfa: OTHER });
+    const [waiting] = (await send<{ to_approve: { id: string }[] }>(`/songs/${song.id}/edits`, 'GET', emeka.cookie)).body.to_approve;
+    await send(`/song-edits/${waiting.id}/approve`, 'POST', emeka.cookie);
     const versions = (await send<Version[]>(`/songs/${song.id}/versions`, 'GET', adaeze.cookie)).body;
     expect(versions.map((v) => [v.composer, v.solfa, v.saved_by_name, v.replaced_by_name])).toEqual([
       ['Handel', GOOD, 'Emeka Nwosu', 'Adaeze Obi'],

@@ -1,6 +1,6 @@
 /**
- * Changes to a song live for everyone, on its page (the owner, 29 November 2026: "The edit should go through the group
- * creator"; abu-api/src/domain/song-edits.ts). To the group's creator: each change waiting, to open, play and put in
+ * Changes to a group's song, on its page (the owner, 29 November 2026: "The edit should go through the group creator",
+ * for songs live for everyone, then "Yes" for songs kept to the group too; abu-api/src/domain/song-edits.ts). To the group's creator: each change waiting, to open, play and put in
  * or say no to (src/app/song-change.tsx). To whoever made one: that it's waiting (and Take it back), or that it was
  * said no to, with the note.
  */
@@ -34,7 +34,7 @@ export function SongChanges({ song }: { song: Song }) {
       {d.to_approve.length ? (
         <>
           <Text style={styles.title}>{d.to_approve.length === 1 ? 'A change waiting for you' : `${d.to_approve.length} changes waiting for you`}</Text>
-          <Body muted>This song is live for everyone, so changes to it wait for you before anyone sees them.</Body>
+          <Body muted>Changes to {song.group_name ?? 'your group'}’s songs wait for you, as its creator, before anyone sees them.</Body>
           {d.to_approve.map((e) => {
             const diff = differences(e, song);
             return (
@@ -56,8 +56,8 @@ export function SongChanges({ song }: { song: Song }) {
           <Text style={styles.title}>{d.approver ? `Your changes are waiting for ${d.approver}` : 'Your changes are waiting'}</Text>
           <Body muted>
             {d.approver
-              ? 'This song is live for everyone, so changes to it are checked before they go in. Until then, everyone sees it as it was.'
-              : 'This song isn’t live for everyone any more, so changes to it now save straight away. Take these back and edit it again.'}
+              ? `Changes to ${song.group_name ?? 'the group'}’s songs are checked before they go in. Until then, everyone sees it as it was.`
+              : 'Changes to this song now save straight away. Take these back and edit it again.'}
           </Body>
           <Text style={styles.meta}>Sent {when(mine.created_at)}</Text>
           <Button small kind="ghost" label="Take them back" busy={withdraw.isPending} onPress={() => withdraw.mutate(mine.id)} style={{ alignSelf: 'flex-start' }} />

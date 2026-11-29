@@ -68,7 +68,7 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const open = versions.find((v) => v.id === openId) ?? null;
-  // A song live for everyone: bringing a version back goes to its group's creator to put in, like any change.
+  // A group's song: bringing a version back goes to the group's creator to put in, like any change.
   const goesTo = useQuery({ queryKey: ['songForMe', song.id], queryFn: () => api.songForMe(song.id) }).data?.edits_go_to ?? null;
 
   // The open version, to see and play (here, not in the app's player: it isn't the song as it is).
@@ -209,7 +209,7 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
                   <View style={styles.confirm}>
                     <Text style={styles.confirmText}>
                       {goesTo
-                        ? `Ask ${goesTo} to bring back the version saved ${when(v.saved_at)}? The song is live for everyone, so it stays as it is until they put it in.`
+                        ? `Ask ${goesTo} to bring back the version saved ${when(v.saved_at)}? The song stays as it is until they put it in.`
                         : `Bring back the version saved ${when(v.saved_at)}? ${replacing(diff)} The song as it is now is kept here too.`}
                     </Text>
                     <View style={styles.buttons}>
