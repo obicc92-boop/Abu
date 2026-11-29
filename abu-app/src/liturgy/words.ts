@@ -29,3 +29,19 @@ export function readingYear(day: LiturgicalDay): string {
 export function dayLine(day: LiturgicalDay): string {
   return [RANK_WORDS[day.rank], readingYear(day), colourText(day.colours)].filter(Boolean).join(' · ');
 }
+
+const SEASON_TAGS: Partial<Record<LiturgicalDay['season'], string>> = { advent: 'Advent', christmas: 'Christmas', lent: 'Lent', easter: 'Easter' };
+
+/**
+ * The song tags (src/lib/tags.ts) that suit a Mass on the day, to suggest songs for it: Marian on Our Lady's days,
+ * Pentecost on Pentecost, and the season's (Advent, Christmas, Lent, Easter; the Easter Vigil Easter, the rest of
+ * the Triduum Lent). Ordinary Time has none of its own.
+ */
+export function tagsForDay(day: LiturgicalDay): string[] {
+  const tags: string[] = [];
+  if (/Our Lady|Blessed Virgin Mary|Mother of God|Name of Mary|Mary Major/.test(day.name)) tags.push('Marian');
+  if (day.key === 'pentecost') tags.push('Pentecost');
+  const season = day.season === 'triduum' ? (day.key === 'easter-vigil' ? 'Easter' : 'Lent') : SEASON_TAGS[day.season];
+  if (season) tags.push(season);
+  return tags;
+}

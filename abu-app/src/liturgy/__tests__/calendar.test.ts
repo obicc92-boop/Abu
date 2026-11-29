@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { easter, liturgicalDay, massOf, ordinal } from '../calendar';
-import { colourText, dayLine, readingYear } from '../words';
+import { colourText, dayLine, readingYear, tagsForDay } from '../words';
 
 const day = (date: string, calendar: 'nigeria' | 'general' = 'nigeria') => liturgicalDay(date, calendar);
 const iso = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
@@ -161,6 +161,20 @@ describe('the words under the name', () => {
     expect(dayLine(day('2027-05-23'))).toBe('Solemnity · Year B · White');
     expect(readingYear(day('2026-12-01'))).toBe('');
     expect(colourText(['purple', 'black'])).toBe('Purple or black');
+  });
+});
+
+describe('songs for the day', () => {
+  it('suggests the season’s tag, Marian for Our Lady, and nothing of its own in Ordinary Time', () => {
+    expect(tagsForDay(day('2026-11-29'))).toEqual(['Advent']);
+    expect(tagsForDay(day('2026-12-08'))).toEqual(['Marian', 'Advent']);
+    expect(tagsForDay(day('2026-12-25'))).toEqual(['Christmas']);
+    expect(tagsForDay(day('2027-03-26'))).toEqual(['Lent']);
+    expect(tagsForDay(day('2027-03-27'))).toEqual(['Easter']);
+    expect(tagsForDay(day('2027-05-16'))).toEqual(['Pentecost', 'Easter']);
+    expect(tagsForDay(day('2026-10-01'))).toEqual(['Marian']);
+    expect(tagsForDay(day('2026-07-29'))).toEqual([]);
+    expect(tagsForDay(day('2027-01-17'))).toEqual([]);
   });
 });
 

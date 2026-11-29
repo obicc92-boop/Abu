@@ -45,6 +45,8 @@ export interface LiturgicalDay extends Celebration {
   weekdayCycle: 'I' | 'II';
   /** The day of the season, "Monday of the First Week of Advent", even when a celebration takes its place. */
   ofSeason: string;
+  /** Its key ("advent-1-mon"): a memorial's Mass takes the weekday's readings. */
+  seasonKey: string;
   /** What may be kept instead: optional memorials, and memorials Lent or the last days of Advent make optional. */
   options: Celebration[];
 }
@@ -292,7 +294,7 @@ function buildYear(y: number, calendar: CalendarName): LiturgicalDay[] {
     // On a free Saturday in Ordinary Time, Our Lady may be remembered (unless a feast of hers is offered already).
     if (win === season && season.season === 'ordinary' && weekday(n) === 6 && !options.some((c) => c.rank === 'memorial' || /Our Lady|Virgin Mary|Name of Mary|Mary Major/.test(c.name))) options.push(SATURDAY_MARY);
     const year = n >= a.advent ? y + 1 : y;
-    days.push({ ...strip(win), date: isoOf(n), season: season.season, week: season.week, sundayCycle: cycles[year % 3], weekdayCycle: year % 2 ? 'I' : 'II', ofSeason: season.name, options });
+    days.push({ ...strip(win), date: isoOf(n), season: season.season, week: season.week, sundayCycle: cycles[year % 3], weekdayCycle: year % 2 ? 'I' : 'II', ofSeason: season.name, seasonKey: season.key, options });
   }
   return days;
 }

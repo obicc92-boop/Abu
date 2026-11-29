@@ -3,7 +3,8 @@
  * allowed). Each section has its songs and its own "Add a song", so a section
  * can hold several; sections can be renamed, moved, and added with any name.
  * Every change saves straight away, one request at a time, so quick taps
- * arrive in order.
+ * arrive in order. A Catholic choir's Mass shows the Church's day and its
+ * readings at the top, and suggests songs tagged for the day (src/liturgy).
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -11,12 +12,16 @@ import { useDeferredValue, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { api, type EventDetails, type MyGroup, type OrderItem, type Song } from '@/api/client';
+import { ChurchDay } from '@/components/church-day';
 import { SearchIcon } from '@/components/icons';
+import { MassReadings } from '@/components/mass-readings';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { agoText } from '@/lib/dates';
 import { bySection, cleanSection, insertAfter, moveSection, moveSong, renameSection, sectionChoices } from '@/lib/order';
 import { useOnline } from '@/lib/online';
 import { useSerial } from '@/lib/serial';
+import { massOf, type LiturgicalDay } from '@/liturgy/calendar';
+import { tagsForDay } from '@/liturgy/words';
 import { KEY_NAMES } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
@@ -72,6 +77,9 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
   const queryClient = useQueryClient();
   const e = details.event;
   const rehearsal = e.kind === 'rehearsal';
+  const start = new Date(e.starts_at);
+  const time = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+  const churchDay = group.type === 'catholic' && e.kind === 'service' ? massOf(start, time) : null;
 
   // The list as shown. The ref is the truth that queued saves read when they run.
   const [items, setItems] = useState<OrderItem[]>(details.items);
@@ -143,6 +151,12 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
           <Button small kind="ghost" label="Reload the order" onPress={reload} style={{ alignSelf: 'flex-start' }} />
         </Card>
       ) : null}
+      {churchDay ? (
+        <>
+          <ChurchDay day={churchDay} vigil={churchDay.vigil} card />
+          <MassReadings day={churchDay} vigil={churchDay.vigil} time={time} />
+        </>
+      ) : null}
 
       {runs.map((run, r) => {
         const last = run.items[run.items.length - 1].item;
@@ -156,7 +170,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
             onRename={(name) => change(renameSection(itemsRef.current, r, name))}
             adding={adding === run.section && runs.findIndex((x) => x.section === run.section) === r}
             onAdding={(on) => setAdding(on ? run.section : null)}
-            picker={<SongPicker group={group} items={items} section={run.section} onAdd={(song) => add(song, run.section, last.id)} />}
+            picker={<SongPicker group={group} items={items} section={run.section} day={churchDay} onAdd={(song) => add(song, run.section, last.id)} />}
           >
             {run.items.map(({ item, n }) => (
               <View key={item.id} style={styles.row}>
@@ -189,7 +203,7 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
           onRemove={() => setPending(pending.filter((x) => x !== name))}
           adding={adding === name}
           onAdding={(on) => setAdding(on ? name : null)}
-          picker={<SongPicker group={group} items={items} section={name} onAdd={(song) => add(song, name, null)} />}
+          picker={<SongPicker group={group} items={items} section={name} day={churchDay} onAdd={(song) => add(song, name, null)} />}
         />
       ))}
 
@@ -368,8 +382,12 @@ function Tool({ label, a11y, onPress, disabled, small }: { label: string; a11y: 
   );
 }
 
-/** Songs to add to one section: the group's repertoire first, or search the whole library. Stays open to add several. */
-function SongPicker({ group, items, section, onAdd }: { group: MyGroup; items: OrderItem[]; section: string; onAdd: (song: Song) => Promise<void> }) {
+/**
+ * Songs to add to one section: the group's repertoire first, or search the whole library. Stays open to add several.
+ * For a Catholic Mass, songs tagged for the day come first ("Advent songs": the repertoire's and the library's), those
+ * tagged for this section (Entrance, Communion...) at their top.
+ */
+function SongPicker({ group, items, section, day, onAdd }: { group: MyGroup; items: OrderItem[]; section: string; day?: LiturgicalDay | null; onAdd: (song: Song) => Promise<void> }) {
   const styles = useStyles();
   const colors = useColors();
   const [query, setQuery] = useState('');
@@ -381,9 +399,19 @@ function SongPicker({ group, items, section, onAdd }: { group: MyGroup; items: O
   const history = useQuery({ queryKey: ['song-history', group.id], queryFn: () => api.songHistory(group.id), enabled: group.type !== 'personal' });
   const lastSung = new Map((history.data ?? []).map((h) => [h.song_id, h]));
   const inOrder = new Set(items.map((i) => i.song_id));
+  const dayTags = day ? tagsForDay(day) : [];
+  const tagged = useQuery({ queryKey: ['songs', '', dayTags[0] ?? null, false], queryFn: () => api.songs({ tag: dayTags[0] }), enabled: !q && dayTags.length > 0 });
 
   const list: Song[] = q ? (library.data ?? []) : repertoire.data?.length ? repertoire.data : (library.data ?? []);
   const label = q ? 'From the library' : repertoire.data?.length ? (group.type === 'personal' ? 'My songs' : 'Our repertoire') : 'From the library';
+  const forSection = (song: Song) => song.tags.some((t) => t.toLowerCase() === section.trim().toLowerCase());
+  const suggested = q
+    ? []
+    : [...new Map([...(repertoire.data ?? []), ...(tagged.data ?? [])].map((x) => [x.id, x])).values()]
+        .filter((x) => x.tags.some((t) => dayTags.includes(t)))
+        .sort((a, b) => Number(forSection(b)) - Number(forSection(a)))
+        .slice(0, 8);
+  const shown = new Set(suggested.map((x) => x.id));
 
   return (
     <View style={{ gap: 6 }}>
@@ -393,45 +421,52 @@ function SongPicker({ group, items, section, onAdd }: { group: MyGroup; items: O
           <SearchIcon color={colors.muted} />
         </View>
       </View>
+      {suggested.length ? <Text style={styles.label}>{dayTags.join(' and ')} songs</Text> : null}
+      {suggested.map((song) => row(song))}
       <Text style={styles.label}>{label}</Text>
       {(q ? library.isPending : repertoire.isPending) ? <Loading /> : null}
-      {list.slice(0, 30).map((song) => {
-        const h = lastSung.get(song.id);
-        const already = inOrder.has(song.id);
-        const playable = !!song.solfa.trim();
-        return (
-          <View key={song.id} style={styles.pick}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.title} numberOfLines={2}>
-                {song.title}
-              </Text>
-              <Text style={styles.small} numberOfLines={1}>
-                {[song.composer, playable ? `Doh is ${KEY_NAMES[song.doh]}` : 'sheet only', h ? `last sung ${agoText(h.last_sung_at)}` : null].filter(Boolean).join(' · ')}
-              </Text>
-            </View>
-            {already ? (
-              <Text style={styles.small}>In the order</Text>
-            ) : (
-              <Button
-                small
-                kind="ghost"
-                label="Add"
-                accessibilityLabel={`Add ${song.title}`}
-                busy={adding === song.id}
-                onPress={() => {
-                  setAdding(song.id);
-                  onAdd(song)
-                    .catch(() => {})
-                    .finally(() => setAdding(null));
-                }}
-              />
-            )}
-          </View>
-        );
-      })}
+      {list
+        .filter((x) => !shown.has(x.id))
+        .slice(0, 30)
+        .map((song) => row(song))}
       {q && library.data && !library.data.length ? <Body muted>No songs match “{q}”. Share it from the Songs tab first.</Body> : null}
     </View>
   );
+
+  function row(song: Song) {
+    const h = lastSung.get(song.id);
+    const already = inOrder.has(song.id);
+    const playable = !!song.solfa.trim();
+    return (
+      <View key={song.id} style={styles.pick}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.title} numberOfLines={2}>
+            {song.title}
+          </Text>
+          <Text style={styles.small} numberOfLines={1}>
+            {[song.composer, playable ? `Doh is ${KEY_NAMES[song.doh]}` : 'sheet only', h ? `last sung ${agoText(h.last_sung_at)}` : null].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+        {already ? (
+          <Text style={styles.small}>In the order</Text>
+        ) : (
+          <Button
+            small
+            kind="ghost"
+            label="Add"
+            accessibilityLabel={`Add ${song.title}`}
+            busy={adding === song.id}
+            onPress={() => {
+              setAdding(song.id);
+              onAdd(song)
+                .catch(() => {})
+                .finally(() => setAdding(null));
+            }}
+          />
+        )}
+      </View>
+    );
+  }
 }
 
 const useStyles = makeStyles((colors) => ({
