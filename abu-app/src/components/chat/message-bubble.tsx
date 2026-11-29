@@ -1,23 +1,70 @@
 /**
  * One message in a chat (src/app/chat/[id].tsx): yours on the right in ink, others' on the left on a card with the
- * sender's name in their part's colour (in the group and part chats). Text; a voice message; someone singing their
- * part (the song and part named, opening the song); a photo (tap to see it whole). A reply shows what it answers;
- * reactions sit under it. A long press (or the "…" on the web) offers reactions, Reply, Copy and Delete.
+ * sender's name in their part's colour (in the group and part chats). Text, with the people it mentions picked out
+ * (you most of all); a voice message; someone singing their part (the song and part named, opening the song); a
+ * photo (tap to see it whole; kept on the phone once seen). A reply shows what it answers; reactions sit under it;
+ * "Edited" by the time. A long press (or the "•••") offers reactions, Reply, Edit, Copy and Delete. `PendingBubble`
+ * is a message of yours still waiting to be sent (src/chat/outbox.ts).
  */
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { chatMediaUrl, type ChatMessage } from '@/api/client';
+import { useMediaHeaders } from '@/chat/media';
+import type { PendingMessage } from '@/chat/outbox';
 import { fmtTime } from '@/lib/dates';
 import { partName } from '@/solfa';
 import { makeStyles, useColors, usePartInk } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { clock } from './clock';
 import { VoicePlayer } from './voice-player';
+
+/** A message's words, with each "@Name" it mentions picked out (you, most of all). */
+function Words({ body, mentions, myId, ink, style }: { body: string; mentions: ChatMessage['mentions']; myId?: string; ink: string; style: object }) {
+  const colors = useColors();
+  if (!mentions.length) return <Text style={[style, { color: ink }]} selectable>{body}</Text>;
+  const names = [...mentions].sort((a, b) => b.name.length - a.name.length);
+  const pieces: { text: string; who?: (typeof mentions)[number] }[] = [];
+  let rest = body;
+  while (rest) {
+    let at = -1;
+    let who: (typeof mentions)[number] | undefined;
+    for (const m of names) {
+      const i = rest.indexOf(`@${m.name}`);
+      if (i >= 0 && (at < 0 || i < at)) {
+        at = i;
+        who = m;
+      }
+    }
+    if (at < 0 || !who) {
+      pieces.push({ text: rest });
+      break;
+    }
+    if (at > 0) pieces.push({ text: rest.slice(0, at) });
+    pieces.push({ text: `@${who.name}`, who });
+    rest = rest.slice(at + who.name.length + 1);
+  }
+  return (
+    <Text style={[style, { color: ink }]} selectable>
+      {pieces.map((p, i) =>
+        p.who ? (
+          <Text key={i} style={{ fontFamily: fonts.heavy, color: p.who.id === myId ? colors.primary : ink, textDecorationLine: p.who.id === myId ? 'none' : 'underline' }}>
+            {p.text}
+          </Text>
+        ) : (
+          p.text
+        ),
+      )}
+    </Text>
+  );
+}
 
 export function MessageBubble({
   message,
   mine,
+  myId,
   showName,
   partOf,
   onActions,
@@ -26,6 +73,7 @@ export function MessageBubble({
 }: {
   message: ChatMessage;
   mine: boolean;
+  myId?: string;
   /** Group and part chats: who sent it. */
   showName: boolean;
   /** The sender's part, for the colour of their name. */
@@ -37,6 +85,7 @@ export function MessageBubble({
   const styles = useStyles();
   const colors = useColors();
   const partInk = usePartInk();
+  const headers = useMediaHeaders();
   const m = message;
   const ink = mine ? colors.onInk : colors.ink;
   const soft = mine ? colors.onInk : colors.muted;
@@ -81,18 +130,21 @@ export function MessageBubble({
               </Pressable>
             ) : null}
             {(m.kind === 'voice' || m.kind === 'singing') && media ? (
-              <VoicePlayer url={media} durationMs={m.duration_ms ?? 0} ink={ink} track={mine ? 'rgba(255,255,255,0.25)' : colors.line} label={m.kind === 'singing' ? 'the singing' : 'the voice message'} />
+              <VoicePlayer mediaKey={m.media_key} durationMs={m.duration_ms ?? 0} ink={ink} track={mine ? 'rgba(255,255,255,0.25)' : colors.line} label={m.kind === 'singing' ? 'the singing' : 'the voice message'} />
             ) : null}
             {m.kind === 'photo' && media ? (
               <Pressable onPress={() => onPhoto(media)} accessibilityRole="imagebutton" accessibilityLabel="Photo: tap to see it whole">
-                <Image source={{ uri: media }} style={[styles.photo, { width: photoWidth, height: photoHeight, backgroundColor: colors.board }]} resizeMode="cover" />
+                <Image source={{ uri: media, headers }} cachePolicy="disk" style={[styles.photo, { width: photoWidth, height: photoHeight, backgroundColor: colors.board }]} contentFit="cover" />
               </Pressable>
             ) : null}
-            {m.body ? <Text style={[styles.text, { color: ink }]} selectable>{m.body}</Text> : null}
+            {m.body ? <Words body={m.body} mentions={m.mentions} myId={myId} ink={ink} style={styles.text} /> : null}
           </>
         )}
         <View style={styles.foot}>
-          <Text style={[styles.time, { color: soft }]}>{fmtTime(m.created_at)}</Text>
+          <Text style={[styles.time, { color: soft }]}>
+            {m.edited_at && !m.deleted ? 'Edited · ' : ''}
+            {fmtTime(m.created_at)}
+          </Text>
           <Pressable onPress={onActions} accessibilityRole="button" accessibilityLabel="Reactions, reply and more" hitSlop={10}>
             <Text style={[styles.more, { color: soft }]}>•••</Text>
           </Pressable>
@@ -120,7 +172,62 @@ export function MessageBubble({
   );
 }
 
+/** A message of yours still waiting to be sent: what it is, "Waiting to send", or why it wasn't, with Try again. */
+export function PendingBubble({ pending, onRetry, onDrop }: { pending: PendingMessage; onRetry(): void; onDrop(): void }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const p = pending.input;
+  const what =
+    p.kind === 'voice'
+      ? `🎤 Voice message · ${clock(p.duration_ms ?? 0)}`
+      : p.kind === 'singing'
+        ? `🎶 ${pending.song_title ?? 'Singing your part'} · ${clock(p.duration_ms ?? 0)}`
+        : p.kind === 'photo'
+          ? '📷 Photo'
+          : null;
+  return (
+    <View style={[styles.line, styles.lineMine]}>
+      <View style={[styles.bubble, styles.mine, { backgroundColor: colors.ink, opacity: pending.error ? 1 : 0.75 }]}>
+        {pending.reply ? (
+          <View style={[styles.quote, { borderLeftColor: colors.onInk, backgroundColor: 'rgba(255,255,255,0.12)' }]}>
+            <Text style={[styles.quoteName, { color: colors.onInk }]} numberOfLines={1}>
+              {pending.reply.sender_name ?? 'Someone'}
+            </Text>
+            <Text style={[styles.quoteText, { color: colors.onInk }]} numberOfLines={1}>
+              {pending.reply.body || '…'}
+            </Text>
+          </View>
+        ) : null}
+        {what ? <Text style={[styles.sangText, { color: colors.onInk }]}>{what}</Text> : null}
+        {p.body ? <Text style={[styles.text, { color: colors.onInk }]}>{p.body}</Text> : null}
+        <View style={styles.foot}>
+          <Text style={[styles.time, { color: colors.onInk }]} accessibilityLiveRegion="polite">
+            {pending.error ? `Not sent: ${pending.error}` : '🕓 Waiting to send'}
+          </Text>
+        </View>
+        {pending.error ? (
+          <View style={styles.pendingActions}>
+            <Pressable onPress={onRetry} accessibilityRole="button" style={[styles.pendingButton, { borderColor: colors.onInk }]}>
+              <Text style={[styles.pendingButtonText, { color: colors.onInk }]}>Try again</Text>
+            </Pressable>
+            <Pressable onPress={onDrop} accessibilityRole="button" style={[styles.pendingButton, { borderColor: colors.onInk }]}>
+              <Text style={[styles.pendingButtonText, { color: colors.onInk }]}>Delete</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <Pressable onPress={onDrop} accessibilityRole="button" accessibilityLabel="Don’t send it" hitSlop={8} style={{ alignSelf: 'flex-end' }}>
+            <Text style={[styles.time, { color: colors.onInk, textDecorationLine: 'underline' }]}>Don’t send</Text>
+          </Pressable>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const useStyles = makeStyles((colors) => ({
+  pendingActions: { flexDirection: 'row', gap: 8, justifyContent: 'flex-end' },
+  pendingButton: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
+  pendingButtonText: { fontFamily: fonts.bold, fontSize: 12.5 },
   line: { alignItems: 'flex-start', marginVertical: 3, paddingHorizontal: 12 },
   lineMine: { alignItems: 'flex-end' },
   bubble: { maxWidth: '84%', borderRadius: 16, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 5, gap: 5 },

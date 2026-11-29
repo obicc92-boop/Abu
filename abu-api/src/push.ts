@@ -56,3 +56,42 @@ export function knownPushService(endpoint: string): boolean {
     return false;
   }
 }
+
+/*
+ * Phones' own app (Android and iOS builds) is notified through Expo's push service, which passes the notification to
+ * Google's and Apple's: Cloudflare has no way to reach a phone's app. A phone's app can't ask what's new before showing
+ * a notification, so these carry the title and a short body (who wrote, and the start of it).
+ */
+
+/** An Expo push token ("ExponentPushToken[…]"), as a phone's app gets it. */
+export const isExpoToken = (token: string) => /^Expo(nent)?PushToken\[[\w-]{10,}\]$/.test(token);
+
+export interface ExpoPush {
+  to: string;
+  title: string;
+  body: string;
+  data: { url: string };
+}
+
+/** Sends phones' notifications through Expo (up to 100 a request); returns the tokens that no longer work. */
+export async function sendExpoPushes(pushes: ExpoPush[]): Promise<string[]> {
+  const gone: string[] = [];
+  for (let i = 0; i < pushes.length; i += 100) {
+    const batch = pushes.slice(i, i + 100);
+    try {
+      const res = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        body: JSON.stringify(batch.map((p) => ({ ...p, sound: 'default', channelId: 'messages', priority: 'high' }))),
+      });
+      if (!res.ok) continue;
+      const { data } = (await res.json()) as { data?: { status: string; details?: { error?: string } }[] };
+      (data ?? []).forEach((ticket, k) => {
+        if (ticket.status === 'error' && ticket.details?.error === 'DeviceNotRegistered') gone.push(batch[k].to);
+      });
+    } catch {
+      // Expo out of reach: these are lost, as a push service's failure would be.
+    }
+  }
+  return gone;
+}

@@ -66,6 +66,18 @@ const { count, size, warnings } = await generateSW({
       },
     },
     {
+      // A chat's recordings and photos (src/chat/media.web.ts): a file's address never changes, so the kept copy is
+      // used first, and they play and show without data. Cleared when someone signs out (src/lib/offline.ts).
+      urlPattern: /\/api\/chat-media\//,
+      handler: 'CacheFirst',
+      options: {
+        cacheName: 'abu-chat-media',
+        rangeRequests: true,
+        expiration: { maxEntries: 500, maxAgeSeconds: 60 * 60 * 24 * 90, purgeOnQuotaError: true },
+        cacheableResponse: { statuses: [200] },
+      },
+    },
+    {
       // A recorded instrument (src/audio/instruments.ts), kept the first time it's fetched, so it plays without data.
       // The files never change under the same ?v= (SOUNDS_VERSION), so the saved copy is used first.
       urlPattern: /\/sounds\/.+\.(?:mp3|json)(?:\?.*)?$/,

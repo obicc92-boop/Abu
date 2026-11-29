@@ -12,7 +12,8 @@ import { View } from 'react-native';
 
 import { api } from '@/api/client';
 import { useLiveConnection, useLiveEvents } from '@/chat/live';
-import { refreshSubscription } from '@/chat/push';
+import { flush, startOutbox } from '@/chat/outbox';
+import { openNotificationTaps, refreshSubscription } from '@/chat/push';
 import { CalendarIcon, ChatIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
 import { useSession } from '@/state/session';
@@ -29,10 +30,16 @@ export default function TabsLayout() {
   const unread = useQuery({ queryKey: ['chats-unread'], queryFn: api.unread, enabled: inAGroup, refetchInterval: 60_000 });
   useLiveEvents((e) => {
     if (e.type === 'message' || e.type === 'deleted' || e.type === 'reconnected') void queryClient.invalidateQueries({ queryKey: ['chats-unread'] });
+    // Back in touch: anything written meanwhile goes now.
+    if (e.type === 'reconnected') void flush();
   });
+  // Messages written without a connection are sent as soon as there's one.
+  useEffect(() => (signedIn ? startOutbox() : undefined), [signedIn]);
   useEffect(() => {
     if (signedIn) void refreshSubscription();
   }, [signedIn]);
+  // On a phone's own app, a notification tapped opens its chat.
+  useEffect(() => (signedIn ? openNotificationTaps() : undefined), [signedIn]);
   if (status === 'loading') return <View style={{ flex: 1, backgroundColor: colors.sand }} />;
   if (status === 'signedOut' && !lookingAround) return <Redirect href="/welcome" />;
 

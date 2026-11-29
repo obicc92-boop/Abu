@@ -49,8 +49,9 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   dehydrateOptions: { shouldDehydrateQuery: keepOffline },
 };
 
-/** Forget everything saved on this phone (signing out, or "Clear saved data"). */
+/** Forget everything saved on this phone (signing out, or "Clear saved data"), chats' recordings and photos too. */
 export async function clearOfflineData(): Promise<void> {
   queryClient.clear();
   await persister.removeClient();
+  if (typeof caches !== 'undefined') await caches.delete('abu-chat-media').catch(() => false);
 }

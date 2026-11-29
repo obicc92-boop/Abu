@@ -91,7 +91,7 @@ function ChatRow({ chat: c }: { chat: ChatSummary }) {
   const partInk = usePartInk();
   const name = c.kind === 'part' ? partPlural(c.part ?? c.name) : c.name;
   return (
-    <Pressable onPress={() => openChat(c.id)} accessibilityRole="button" accessibilityLabel={`${name}${c.unread ? `, ${c.unread} unread` : ''}`} style={({ pressed }) => [styles.chat, pressed && { backgroundColor: colors.board }]}>
+    <Pressable onPress={() => openChat(c.id)} accessibilityRole="button" accessibilityLabel={`${name}${c.unread ? `, ${c.unread} unread` : ''}${c.mentioned ? ', you were mentioned' : ''}`} style={({ pressed }) => [styles.chat, pressed && { backgroundColor: colors.board }]}>
       {c.kind === 'direct' && c.other ? (
         <Avatar name={c.other.name} part={c.other.part} photo={c.other.avatar_key ? avatarUrl(c.other.avatar_key) : null} size={48} />
       ) : (
@@ -110,6 +110,11 @@ function ChatRow({ chat: c }: { chat: ChatSummary }) {
           <Text style={[styles.preview, c.unread ? { color: colors.ink } : null]} numberOfLines={1}>
             {c.leaders_only && !c.last ? 'Only leaders post here' : preview(c)}
           </Text>
+          {c.mentioned ? (
+            <View style={[styles.unread, { backgroundColor: colors.accentTint, borderWidth: 1, borderColor: colors.primary }]} accessibilityLabel="You were mentioned">
+              <Text style={[styles.unreadText, { color: colors.primary }]}>@</Text>
+            </View>
+          ) : null}
           {c.unread ? (
             <View style={[styles.unread, { backgroundColor: colors.primary }]}>
               <Text style={[styles.unreadText, { color: colors.onPrimary }]}>{c.unread > 99 ? '99+' : c.unread}</Text>

@@ -1,24 +1,29 @@
 /**
  * A chat (owner's request, 29 November 2026; see abu-api/src/domain/chats.ts): its messages, newest at the bottom,
- * coming in live (src/chat/live.ts) and older ones as you scroll up, under day headings; writing (Composer); a long
- * press on a message for reactions, Reply, Copy and Delete; a photo seen whole; the chat's people, and for a leader
- * in the group chat, "Only leaders can post". Opening it marks it read.
+ * coming in live (src/chat/live.ts) and older ones as you scroll up, under day headings; yours still waiting to be
+ * sent at the bottom (src/chat/outbox.ts); writing (Composer: "@" to mention); a long press on a message for
+ * reactions, Reply, Edit (your own), Copy and Delete; a photo seen whole; the chat's people, and for a leader in the
+ * group chat, "Only leaders can post". Opening it marks it read. Its newest messages are kept on the phone (the
+ * query cache), with their recordings and photos (src/chat/media.ts), so it opens without data.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, Modal, Platform, Pressable, Switch, Text, View } from 'react-native';
+import { Image } from 'expo-image';
+import { FlatList, Modal, Platform, Pressable, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api, avatarUrl, type ChatMessage } from '@/api/client';
 import { BottomSheet } from '@/components/bottom-sheet';
-import { MessageBubble } from '@/components/chat/message-bubble';
+import { MessageBubble, PendingBubble } from '@/components/chat/message-bubble';
 import { Composer } from '@/components/chat/composer';
 import { SingSheet } from '@/components/chat/sing-sheet';
 import { BackIcon, CloseIcon } from '@/components/icons';
 import { Avatar, Button, ErrorText, Loading } from '@/components/ui';
 import { groupOfChat } from '@/chat/ids';
 import { liveConnected, useLiveConnection, useLiveEvents } from '@/chat/live';
+import { keepMedia, useMediaHeaders } from '@/chat/media';
+import { dropMessage, flush, retryMessage, startOutbox, usePending, useSent, type PendingMessage } from '@/chat/outbox';
 import { dayKey, fmtDate } from '@/lib/dates';
 import { partName, partPlural } from '@/solfa';
 import { useSession } from '@/state/session';
@@ -30,8 +35,18 @@ const REACTIONS = ['👍', '❤️', '😂', '🙏', '👏', '🎶'];
 /** The messages of a chat, newest first, kept up to date. */
 function useConversation(chatId: string) {
   const queryClient = useQueryClient();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  // What was kept on the phone shows as soon as it's restored (offline too); the server's latest follows.
+  const kept = useQuery({ queryKey: ['chat-messages', chatId], queryFn: () => api.messages(chatId), enabled: false }).data;
+  const [messages, setMessages] = useState<ChatMessage[]>(kept ?? []);
+  const [loaded, setLoaded] = useState(!!kept);
+  const [shownKept, setShownKept] = useState(!!kept);
+  if (kept && !shownKept) {
+    setShownKept(true);
+    if (!messages.length) {
+      setMessages(kept);
+      setLoaded(true);
+    }
+  }
   const [error, setError] = useState<string | null>(null);
   const [allOlder, setAllOlder] = useState(false);
   const older = useRef(false);
@@ -39,6 +54,10 @@ function useConversation(chatId: string) {
   useEffect(() => {
     latest.current = messages;
   });
+  // The newest 50 kept on the phone, for opening without data.
+  useEffect(() => {
+    if (messages.length) queryClient.setQueryData(['chat-messages', chatId], messages.slice(0, 50));
+  }, [messages, chatId, queryClient]);
 
   const merge = useCallback((incoming: ChatMessage[]) => {
     setMessages((now) => {
@@ -78,6 +97,8 @@ function useConversation(chatId: string) {
       const got = await api.messages(chatId, { before: last.created_at });
       if (got.length < 50) setAllOlder(true);
       merge(got);
+    } catch {
+      // Offline: the older ones come when there's a connection (scrolling up again).
     } finally {
       older.current = false;
     }
@@ -103,6 +124,8 @@ function useConversation(chatId: string) {
         setAllOlder(got.length < 50);
         setLoaded(true);
         markRead();
+        // Its newest recordings and photos, kept to hear and see without data.
+        void keepMedia(got);
       })
       .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'The chat didn’t load.'));
     return () => {
@@ -110,10 +133,13 @@ function useConversation(chatId: string) {
     };
   }, [chatId, markRead]);
   useLiveEvents((e) => {
-    if (e.type === 'reconnected') return void newer();
+    if (e.type === 'reconnected') {
+      void flush();
+      return void newer();
+    }
     if (e.chat_id !== chatId) return;
     if (e.type === 'message') void newer();
-    else if (e.type === 'reaction' || e.type === 'deleted') void refresh(e.message_id);
+    else if (e.type === 'reaction' || e.type === 'deleted' || e.type === 'edited') void refresh(e.message_id);
     else if (e.type === 'chat') void queryClient.invalidateQueries({ queryKey: ['chat', chatId] });
   });
   // Without the live connection (a bad network), a look every 12 seconds.
@@ -124,7 +150,7 @@ function useConversation(chatId: string) {
   return { messages, loaded, error, allOlder, loadOlder, merge, refresh, newer };
 }
 
-type Item = { kind: 'message'; message: ChatMessage } | { kind: 'day'; key: string; label: string };
+type Item = { kind: 'message'; message: ChatMessage } | { kind: 'pending'; pending: PendingMessage } | { kind: 'day'; key: string; label: string };
 
 function dayLabel(iso: string): string {
   const d = new Date(iso);
@@ -145,7 +171,15 @@ export default function ChatScreen() {
   const details = useQuery({ queryKey: ['chat', chatId], queryFn: () => api.chat(chatId), enabled: !!chatId && s.status === 'signedIn' });
   const convo = useConversation(chatId);
   const me = s.profile?.id;
+  const headers = useMediaHeaders();
+  // Yours still waiting to be sent; as each is taken, the message itself.
+  const pending = usePending(chatId);
+  const sent = useCallback((m: ChatMessage) => m.chat_id === chatId && convo.merge([m]), [chatId, convo]);
+  useSent(sent);
+  // Sent as soon as there's a connection, even in a chat opened straight from a notification.
+  useEffect(() => startOutbox(), []);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [acting, setActing] = useState<ChatMessage | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [photo, setPhoto] = useState<string | null>(null);
@@ -156,7 +190,7 @@ export default function ChatScreen() {
   const d = details.data;
   const partOf = useMemo(() => new Map((d?.people ?? []).map((p) => [p.id, p.part])), [d]);
   const items = useMemo(() => {
-    const out: Item[] = [];
+    const out: Item[] = [...pending].reverse().map((p): Item => ({ kind: 'pending', pending: p }));
     const list = convo.messages;
     list.forEach((m, i) => {
       out.push({ kind: 'message', message: m });
@@ -166,7 +200,8 @@ export default function ChatScreen() {
       }
     });
     return out;
-  }, [convo.messages, convo.allOlder]);
+  }, [convo.messages, convo.allOlder, pending]);
+  const people = useMemo(() => (d?.people ?? []).filter((p) => p.id !== me).map((p) => ({ id: p.id, name: p.name })), [d, me]);
 
   const title = d ? (d.kind === 'part' ? partPlural(d.part ?? d.name) : d.name) : 'Chat';
   const sub = d
@@ -231,7 +266,7 @@ export default function ChatScreen() {
         <FlatList
           inverted
           data={items}
-          keyExtractor={(it) => (it.kind === 'message' ? it.message.id : it.key)}
+          keyExtractor={(it) => (it.kind === 'message' ? it.message.id : it.kind === 'pending' ? `pending-${it.pending.client_id}` : it.key)}
           onEndReached={() => void convo.loadOlder()}
           onEndReachedThreshold={0.4}
           contentContainerStyle={{ paddingVertical: 10 }}
@@ -247,10 +282,13 @@ export default function ChatScreen() {
               <View style={styles.day}>
                 <Text style={[styles.dayText, { backgroundColor: colors.board }]}>{item.label}</Text>
               </View>
+            ) : item.kind === 'pending' ? (
+              <PendingBubble pending={item.pending} onRetry={() => void retryMessage(item.pending.client_id)} onDrop={() => void dropMessage(item.pending.client_id)} />
             ) : (
               <MessageBubble
                 message={item.message}
                 mine={item.message.sender_id === me}
+                myId={me}
                 showName={d?.kind !== 'direct'}
                 partOf={item.message.sender_id ? (partOf.get(item.message.sender_id) ?? null) : null}
                 onActions={() => {
@@ -271,9 +309,12 @@ export default function ChatScreen() {
         <Composer
           chatId={chatId}
           canPost={d.can_post}
+          people={people}
           replyTo={replyTo}
           onCancelReply={() => setReplyTo(null)}
-          onSent={(m) => convo.merge([m])}
+          editing={editing}
+          onCancelEdit={() => setEditing(null)}
+          onEdited={(m) => convo.merge([m])}
           onSing={() => setSinging(true)}
         />
       ) : null}
@@ -308,6 +349,18 @@ export default function ChatScreen() {
                   label="Reply"
                   onPress={() => {
                     setReplyTo(acting);
+                    setActing(null);
+                  }}
+                />
+              ) : null}
+              {!acting.deleted && acting.sender_id === me && acting.kind !== 'voice' && d?.can_post ? (
+                <Button
+                  small
+                  kind="ghost"
+                  label="Edit"
+                  onPress={() => {
+                    setReplyTo(null);
+                    setEditing(acting);
                     setActing(null);
                   }}
                 />
@@ -363,11 +416,11 @@ export default function ChatScreen() {
         </View>
       </BottomSheet>
 
-      {d ? <SingSheet open={singing} onClose={() => setSinging(false)} groupId={d.group_id} myPart={d.my_part} chatId={chatId} onSent={() => void convo.newer()} /> : null}
+      {d ? <SingSheet open={singing} onClose={() => setSinging(false)} groupId={d.group_id} myPart={d.my_part} chatId={chatId} /> : null}
 
       <Modal visible={!!photo} transparent animationType="fade" onRequestClose={() => setPhoto(null)}>
         <Pressable style={styles.viewer} onPress={() => setPhoto(null)} accessibilityRole="button" accessibilityLabel="Close the photo">
-          {photo ? <Image source={{ uri: photo }} style={styles.full} resizeMode="contain" /> : null}
+          {photo ? <Image source={{ uri: photo, headers }} cachePolicy="disk" style={styles.full} contentFit="contain" /> : null}
           <View style={styles.close}>
             <CloseIcon color="#FFFFFF" size={18} />
           </View>

@@ -4,7 +4,7 @@
 import { SELF } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
-import { base64url, knownPushService, vapidHeader } from '../src/push';
+import { base64url, isExpoToken, knownPushService, vapidHeader } from '../src/push';
 import { call, send, signUp } from './helpers';
 
 interface Summary {
@@ -12,6 +12,7 @@ interface Summary {
   kind: string;
   name: string;
   unread: number;
+  mentioned: number;
   leaders_only: boolean;
   last: { body: string; sender_name: string | null } | null;
 }
@@ -26,6 +27,8 @@ interface Message {
   media_key: string | null;
   song_title: string | null;
   part: string | null;
+  mentions: { id: string; name: string }[];
+  edited_at: string | null;
 }
 
 async function choir() {
@@ -133,6 +136,46 @@ describe('Messages', () => {
   });
 });
 
+describe('Mentions, editing, and messages written offline', () => {
+  it('mention people in the chat, and tell them', async () => {
+    const { emeka, adaeze, chiamaka, group, id } = await choir();
+    const chat = `p:${group.id}:A`;
+    // In the altos' chat: Adaeze can be mentioned; Chiamaka (a soprano) and Tobi (outside) can't, nor yourself.
+    const msg = (await say(emeka.cookie, chat, '@Adaeze Obi please lead bar 5', { mentions: [id.adaeze, id.chiamaka, id.tobi, id.emeka] })).body;
+    expect(msg.mentions).toEqual([{ id: id.adaeze, name: 'Adaeze Obi' }]);
+    expect((await chats(adaeze.cookie, group.id)).find((c) => c.id === chat)).toMatchObject({ unread: 1, mentioned: 1 });
+    expect((await send<{ body: string }>('/chats/latest-unread', 'GET', adaeze.cookie)).body.body).toBe('Emeka Nwosu mentioned you: @Adaeze Obi please lead bar 5');
+    await send(`/chats/${encodeURIComponent(chat)}/read`, 'POST', adaeze.cookie);
+    expect((await chats(adaeze.cookie, group.id)).find((c) => c.id === chat)).toMatchObject({ unread: 0, mentioned: 0 });
+    expect((await say(chiamaka.cookie, `g:${group.id}`, 'Hi', { mentions: 'everyone' })).body.mentions).toEqual([]);
+  });
+
+  it('edit your own message’s words, and say it was edited', async () => {
+    const { emeka, adaeze, group, id } = await choir();
+    const chat = `g:${group.id}`;
+    const msg = (await say(emeka.cookie, chat, 'Rehersal at 6')).body;
+    expect(msg.edited_at).toBeNull();
+    expect((await send(`/messages/${msg.id}`, 'PATCH', adaeze.cookie, { body: 'Mine now' })).status).toBe(403);
+    expect((await send(`/messages/${msg.id}`, 'PATCH', emeka.cookie, { body: '  ' })).status).toBe(400);
+    const edited = (await send<Message>(`/messages/${msg.id}`, 'PATCH', emeka.cookie, { body: 'Rehearsal at 6, @Adaeze Obi', mentions: [id.adaeze] })).body;
+    expect(edited).toMatchObject({ body: 'Rehearsal at 6, @Adaeze Obi', mentions: [{ id: id.adaeze, name: 'Adaeze Obi' }] });
+    expect(edited.edited_at).not.toBeNull();
+    expect((await messages(adaeze.cookie, chat))[0]).toMatchObject({ id: msg.id, body: 'Rehearsal at 6, @Adaeze Obi' });
+    await send(`/messages/${msg.id}`, 'DELETE', emeka.cookie);
+    expect((await send(`/messages/${msg.id}`, 'PATCH', emeka.cookie, { body: 'Back' })).status).toBe(400);
+  });
+
+  it('keep a message sent twice (a lost reply, a phone back online) once', async () => {
+    const { adaeze, emeka, group } = await choir();
+    const chat = `g:${group.id}`;
+    const first = await say(adaeze.cookie, chat, 'Written on the bus', { client_id: 'phone-1234-5678' });
+    const again = await say(adaeze.cookie, chat, 'Written on the bus', { client_id: 'phone-1234-5678' });
+    expect([first.status, again.status]).toEqual([201, 200]);
+    expect(again.body.id).toBe(first.body.id);
+    expect((await messages(emeka.cookie, chat)).filter((m) => m.body === 'Written on the bus')).toHaveLength(1);
+  });
+});
+
 describe('Voice messages, singing and photos', () => {
   it('upload a file to the chat, send it, and serve it to the chat only, in parts when asked', async () => {
     const { emeka, adaeze, tobi, group } = await choir();
@@ -210,6 +253,9 @@ describe('Notifications', () => {
     expect(knownPushService('https://fcm.googleapis.com/fcm/send/abc')).toBe(true);
     expect(knownPushService('https://web.push.apple.com/abc')).toBe(true);
     expect(knownPushService('https://evil.example.com/push')).toBe(false);
+    expect(isExpoToken('ExponentPushToken[xXyY123abcDEF456]')).toBe(true);
+    expect(isExpoToken('ExponentPushToken[]')).toBe(false);
+    expect(isExpoToken('https://fcm.googleapis.com/x')).toBe(false);
   });
 
   it('keeps and forgets this phone’s subscription', async () => {
@@ -218,5 +264,9 @@ describe('Notifications', () => {
     expect((await send('/push/subscribe', 'POST', adaeze.cookie, { endpoint: 'https://fcm.googleapis.com/fcm/send/adaeze-phone' })).status).toBe(200);
     expect((await send('/push/subscribe', 'DELETE', adaeze.cookie, { endpoint: 'https://fcm.googleapis.com/fcm/send/adaeze-phone' })).status).toBe(200);
     expect((await send<{ key: string | null }>('/push/key', 'GET', adaeze.cookie)).body.key).toMatch(/^B[\w-]{86}$/);
+    // A phone's own app: an Expo push token.
+    expect((await send('/push/subscribe', 'POST', adaeze.cookie, { expo_token: 'not a token' })).status).toBe(400);
+    expect((await send('/push/subscribe', 'POST', adaeze.cookie, { expo_token: 'ExponentPushToken[adaezePhone123456]' })).status).toBe(200);
+    expect((await send('/push/subscribe', 'DELETE', adaeze.cookie, { expo_token: 'ExponentPushToken[adaezePhone123456]' })).status).toBe(200);
   });
 });

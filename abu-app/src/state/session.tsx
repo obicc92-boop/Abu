@@ -12,6 +12,8 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 
 import { api, type MyGroup, type Profile } from '@/api/client';
 import { authClient } from '@/auth/client';
+import { clearOutbox } from '@/chat/outbox';
+import { turnOffNotifications } from '@/chat/push';
 import { clearOfflineData } from '@/lib/offline';
 import { readSetting, writeSetting } from '@/lib/storage';
 
@@ -103,6 +105,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await queryClient.invalidateQueries({ queryKey: ['me'] });
       },
       signOut: async () => {
+        // This phone stops being told of the account's messages, and forgets any waiting to be sent.
+        await turnOffNotifications().catch(() => {});
+        await clearOutbox().catch(() => {});
         await authClient.signOut();
         writeSetting(LAST_KEY, null);
         await clearOfflineData();

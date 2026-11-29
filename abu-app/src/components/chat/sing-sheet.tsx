@@ -5,19 +5,22 @@
  * record, listen back, and send with a word if you like ("Is bar 3 right?").
  */
 import { useQuery } from '@tanstack/react-query';
-import { useDeferredValue, useEffect, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { useDeferredValue, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 
 import { api, type ChatSummary } from '@/api/client';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Button, Chip, ErrorText } from '@/components/ui';
-import { canRecord, MAX_RECORDING_MS, startRecording, type Recorder, type Recording } from '@/chat/recorder';
+import { queueMessage } from '@/chat/outbox';
+import { MAX_RECORDING_MS, type Recording } from '@/chat/recording';
+import { useRecorder } from '@/chat/use-recorder';
 import { partName } from '@/solfa';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { clock } from './clock';
 import { MicIcon } from './composer';
-import { clock, VoicePlayer } from './voice-player';
+import { VoicePlayer } from './voice-player';
 
 export function SingSheet({
   open,
@@ -42,9 +45,8 @@ export function SingSheet({
   const [picked, setChat] = useState<string | null>(givenChat ?? null);
   const [q, setQ] = useState('');
   const query = useDeferredValue(q.trim());
-  const [recorder, setRecorder] = useState<Recorder | null>(null);
+  const recorder = useRecorder();
   const [take, setTake] = useState<(Recording & { url: string }) | null>(null);
-  const [elapsed, setElapsed] = useState(0);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,46 +56,36 @@ export function SingSheet({
 
   // Your part's chat, unless another was chosen.
   const chat = picked ?? (chats.data?.find((c) => c.kind === 'part' && c.part === myPart) ?? chats.data?.find((c) => c.kind === 'group'))?.id ?? null;
-  useEffect(() => {
-    if (!recorder) return;
-    const t = setInterval(() => setElapsed(Date.now() - recorder.startedAt), 200);
-    return () => clearInterval(t);
-  }, [recorder]);
   // Closed: a recording in progress is thrown away.
   const close = () => {
-    recorder?.cancel();
-    setRecorder(null);
+    if (recorder.recording) recorder.cancel();
     onClose();
   };
 
   const start = async () => {
     setError(null);
     try {
-      const r = await startRecording(() => void stop(r));
       setTake(null);
-      setElapsed(0);
-      setRecorder(r);
+      await recorder.start(() => void stop());
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Recording didn’t start.');
     }
   };
-  async function stop(r: Recorder | null = recorder) {
-    if (!r) return;
-    setRecorder(null);
+  async function stop() {
     try {
-      const rec = await r.stop();
-      setTake({ ...rec, url: URL.createObjectURL(rec.blob) });
+      const rec = await recorder.stop();
+      setTake({ ...rec, url: Platform.OS === 'web' ? URL.createObjectURL(rec.blob) : (rec.uri ?? '') });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Nothing was recorded.');
     }
   }
+  // Through the outbox: sent now, or as soon as there's a connection.
   const send = async () => {
     if (!take || !song || !chat) return;
     setBusy(true);
     setError(null);
     try {
-      const up = await api.uploadChatMedia(chat, take.blob, take.type);
-      await api.sendMessage(chat, { kind: 'singing', media_key: up.key, media_type: take.type, duration_ms: take.durationMs, song_id: song.id, part: myPart ?? undefined, body: note.trim() });
+      await queueMessage(chat, { kind: 'singing', media_type: take.type, duration_ms: take.durationMs, song_id: song.id, part: myPart ?? undefined, body: note.trim() }, { blob: take.blob, uri: take.uri }, undefined, song.title);
       setTake(null);
       setNote('');
       onSent?.(chat);
@@ -157,13 +149,13 @@ export function SingSheet({
           </View>
         ) : null}
         {song ? (
-          !canRecord() ? (
+          !recorder.supported ? (
             <Text style={styles.hint}>Recording works in the web app: open solfascores.com in Chrome, or Safari on an iPhone.</Text>
-          ) : recorder ? (
+          ) : recorder.recording ? (
             <View style={styles.recordRow} accessibilityLiveRegion="polite">
               <View style={[styles.dot, { backgroundColor: colors.danger }]} />
               <Text style={styles.clock}>
-                {clock(elapsed)} <Text style={styles.hint}>/ {clock(MAX_RECORDING_MS)}</Text>
+                {clock(recorder.elapsed)} <Text style={styles.hint}>/ {clock(MAX_RECORDING_MS)}</Text>
               </Text>
               <View style={{ flex: 1 }} />
               <Button small label="Stop" onPress={() => void stop()} />
@@ -171,7 +163,7 @@ export function SingSheet({
           ) : take ? (
             <View style={{ gap: 10 }}>
               <View style={[styles.take, { backgroundColor: colors.board }]}>
-                <VoicePlayer url={take.url} durationMs={take.durationMs} ink={colors.ink} track={colors.line} label="your recording" />
+                <VoicePlayer localUri={take.url} durationMs={take.durationMs} ink={colors.ink} track={colors.line} label="your recording" />
               </View>
               <TextInput
                 value={note}

@@ -9,7 +9,8 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 
-import { sendPush } from './push';
+import { latestUnread } from './domain/chats';
+import { sendExpoPushes, sendPush, type ExpoPush } from './push';
 
 /** People notified per alarm run. */
 const PUSH_BATCH = 20;
@@ -61,7 +62,7 @@ export class ChatRoom extends DurableObject<Env> {
       }
     }
     const away = notify.filter((person) => this.ctx.getWebSockets(person).length === 0);
-    if (!away.length || !this.env.VAPID_PRIVATE_JWK) return;
+    if (!away.length) return;
     const queued = new Set((await this.ctx.storage.get<string[]>('push')) ?? []);
     for (const person of away) queued.add(person);
     await this.ctx.storage.put('push', [...queued]);
@@ -80,11 +81,22 @@ export class ChatRoom extends DurableObject<Env> {
     const due = away.filter((person) => !last[person] || now - last[person] >= PUSH_GAP_MS);
     const later = away.filter((person) => !due.includes(person));
     if (due.length) {
-      const { results } = await this.env.DB.prepare(`select endpoint from push_subscriptions where user_id in (${due.map(() => '?').join(', ')})`)
+      const { results } = await this.env.DB.prepare(`select endpoint, kind, user_id from push_subscriptions where user_id in (${due.map(() => '?').join(', ')})`)
         .bind(...due)
-        .all<{ endpoint: string }>();
+        .all<{ endpoint: string; kind: 'web' | 'expo'; user_id: string }>();
       const gone: string[] = [];
-      for (const { endpoint } of results) if ((await sendPush(this.env, endpoint)) === 'gone') gone.push(endpoint);
+      // Browsers: a push with nothing in it (the service worker asks what's new).
+      for (const { endpoint } of results.filter((r) => r.kind === 'web')) if ((await sendPush(this.env, endpoint)) === 'gone') gone.push(endpoint);
+      // Phones' own app: what's new, in the notification.
+      const phones = results.filter((r) => r.kind === 'expo');
+      const pushes: ExpoPush[] = [];
+      for (const person of [...new Set(phones.map((r) => r.user_id))]) {
+        const news = await latestUnread(this.env.DB, person);
+        if (!news.count) continue;
+        const url = news.chat_id ? `/chat/${encodeURIComponent(news.chat_id)}` : '/chats';
+        for (const r of phones.filter((x) => x.user_id === person)) pushes.push({ to: r.endpoint, title: news.title, body: news.body, data: { url } });
+      }
+      if (pushes.length) gone.push(...(await sendExpoPushes(pushes)));
       if (gone.length) await this.env.DB.batch(gone.map((endpoint) => this.env.DB.prepare('delete from push_subscriptions where endpoint = ?').bind(endpoint)));
       for (const person of due) last[person] = now;
     }

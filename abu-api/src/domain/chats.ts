@@ -96,6 +96,8 @@ export interface ChatSummary {
   leaders_only: boolean;
   last: { sender_name: string | null; kind: MessageKind; body: string; created_at: string; deleted: boolean; mine: boolean } | null;
   unread: number;
+  /** Unread messages that mention you (the chat shows "@"). */
+  mentioned: number;
 }
 
 /** A group's chats for you: its group chat, your part's (a leader, every part's), and your direct chats with messages. */
@@ -119,13 +121,16 @@ export async function listChats(db: D1Database, me: string, groupId: string): Pr
     .prepare(
       `select c.id, c.kind, c.part, c.leaders_only, c.user_a, c.user_b, c.last_message_at,
          (select count(*) from messages x where x.chat_id = c.id and x.deleted_at is null and coalesce(x.sender_id, '') <> ?1
-            and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ?3)) as unread
+            and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ?3)) as unread,
+         (select count(*) from messages x join message_mentions mm on mm.message_id = x.id and mm.user_id = ?1
+          where x.chat_id = c.id and x.deleted_at is null
+            and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ?3)) as mentioned
        from chats c
        where c.group_id = ?2 and (c.id in (${ids.map((_, i) => `?${i + 4}`).join(', ')})
          or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1) and c.last_message_at is not null))`,
     )
     .bind(me, groupId, m.joined_at, ...ids)
-    .all<{ id: string; kind: ChatKind; part: string | null; leaders_only: number; user_a: string | null; user_b: string | null; last_message_at: string | null; unread: number }>();
+    .all<{ id: string; kind: ChatKind; part: string | null; leaders_only: number; user_a: string | null; user_b: string | null; last_message_at: string | null; unread: number; mentioned: number }>();
   // Each chat's last message, and each direct chat's other person.
   const lasts = new Map<string, ChatSummary['last']>();
   const others = new Map<string, ChatSummary['other']>();
@@ -169,6 +174,7 @@ export async function listChats(db: D1Database, me: string, groupId: string): Pr
         leaders_only: r.leaders_only === 1,
         last: lasts.get(r.id) ?? null,
         unread: r.unread,
+        mentioned: r.mentioned,
       };
     })
     .sort((a, b) => order(a) - order(b) || (b.last?.created_at ?? '').localeCompare(a.last?.created_at ?? '') || a.name.localeCompare(b.name));
@@ -209,11 +215,17 @@ export interface Message {
   part: string | null;
   reply: { id: string; sender_name: string | null; kind: MessageKind; body: string; deleted: boolean } | null;
   reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
+  /** Who it mentions, by name as it's written ("@Adaeze Obi"). */
+  mentions: { id: string; name: string }[];
   created_at: string;
+  /** When it was last edited, or null. */
+  edited_at: string | null;
   deleted: boolean;
+  /** The phone's own id for it, when it was written offline. */
+  client_id: string | null;
 }
 
-type MessageRow = Omit<Message, 'reply' | 'reactions' | 'deleted'> & {
+type MessageRow = Omit<Message, 'reply' | 'reactions' | 'deleted' | 'mentions'> & {
   deleted_at: string | null;
   reply_to: string | null;
   reply_sender: string | null;
@@ -223,13 +235,24 @@ type MessageRow = Omit<Message, 'reply' | 'reactions' | 'deleted'> & {
 };
 
 const SELECT_MESSAGES = `select m.id, m.chat_id, m.sender_id, p.display_name as sender_name, p.avatar_key as sender_avatar, m.kind, m.body,
-  m.media_key, m.media_type, m.duration_ms, m.width, m.height, m.song_id, m.song_title, m.part, m.created_at, m.deleted_at,
+  m.media_key, m.media_type, m.duration_ms, m.width, m.height, m.song_id, m.song_title, m.part, m.created_at, m.deleted_at, m.edited_at, m.client_id,
   m.reply_to, rp.display_name as reply_sender, r.kind as reply_kind, r.body as reply_body, r.deleted_at as reply_deleted
   from messages m left join profiles p on p.id = m.sender_id
   left join messages r on r.id = m.reply_to left join profiles rp on rp.id = r.sender_id`;
 
 async function withReactions(db: D1Database, me: string, rows: MessageRow[]): Promise<Message[]> {
   const ids = rows.map((r) => r.id);
+  const mentions = ids.length
+    ? (
+        await db
+          .prepare(
+            `select mm.message_id, mm.user_id, p.display_name from message_mentions mm join profiles p on p.id = mm.user_id
+             where mm.message_id in (${ids.map(() => '?').join(', ')})`,
+          )
+          .bind(...ids)
+          .all<{ message_id: string; user_id: string; display_name: string }>()
+      ).results
+    : [];
   const reactions = ids.length
     ? (
         await db
@@ -270,8 +293,11 @@ async function withReactions(db: D1Database, me: string, rows: MessageRow[]): Pr
       part: r.part,
       reply: r.reply_to && r.reply_kind ? { id: r.reply_to, sender_name: r.reply_sender, kind: r.reply_kind, body: r.reply_deleted ? '' : (r.reply_body ?? ''), deleted: !!r.reply_deleted } : null,
       reactions: [...byEmoji.values()],
+      mentions: deleted ? [] : mentions.filter((x) => x.message_id === r.id).map((x) => ({ id: x.user_id, name: x.display_name })),
       created_at: r.created_at,
+      edited_at: deleted ? null : r.edited_at,
       deleted,
+      client_id: r.client_id,
     };
   });
 }
@@ -305,14 +331,29 @@ export interface NewMessage {
   song_id?: string;
   part?: string;
   reply_to?: string;
+  /** People in the chat it mentions (@Name). */
+  mentions?: string[];
+  /** The phone's own id for a message written offline: sent twice, it's kept once. */
+  client_id?: string;
+}
+
+/** The mentions to keep: people in the chat, not you, at most 50. */
+function mentionsIn(people: string[], me: string, mentions: unknown): string[] {
+  if (!Array.isArray(mentions)) return [];
+  return [...new Set(mentions.filter((m): m is string => typeof m === 'string' && m !== me && people.includes(m)))].slice(0, 50);
 }
 
 /** Where a chat's files go in the abu-chat bucket: under the chat, so a file is only ever served to its chat. */
 export const mediaPrefix = (chatId: string) => `chats/${chatId}/`;
 
 /** Sends a message; returns it and who it goes to (for the live connection and notifications). */
-export async function sendMessage(db: D1Database, me: string, chatId: string, input: NewMessage): Promise<{ message: Message; people: string[]; groupId: string }> {
+export async function sendMessage(db: D1Database, me: string, chatId: string, input: NewMessage): Promise<{ message: Message; people: string[]; groupId: string; mentioned: string[]; again: boolean }> {
   const { chat, me: m } = await openChat(db, me, chatId);
+  const clientId = typeof input.client_id === 'string' && /^[\w-]{8,64}$/.test(input.client_id) ? input.client_id : null;
+  if (clientId) {
+    const sent = await db.prepare('select id from messages where sender_id = ? and client_id = ?').bind(me, clientId).first<{ id: string }>();
+    if (sent) return { message: await getMessage(db, me, sent.id), people: await chatPeople(db, chat), groupId: chat.groupId, mentioned: [], again: true };
+  }
   if (chat.kind === 'group') {
     const row = await db.prepare('select leaders_only from chats where id = ?').bind(chatId).first<{ leaders_only: number }>();
     if (row?.leaders_only === 1 && !leads(m)) throw forbidden('Only leaders can post in the group chat now. Write in your part’s chat, or to a leader.');
@@ -342,11 +383,13 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
   }
   const id = newId();
   const now = nowIso();
+  const people = await chatPeople(db, chat);
+  const mentioned = mentionsIn(people, me, input.mentions);
   await db.batch([
     db
       .prepare(
-        `insert into messages (id, chat_id, sender_id, kind, body, media_key, media_type, duration_ms, width, height, song_id, song_title, part, reply_to, created_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into messages (id, chat_id, sender_id, kind, body, media_key, media_type, duration_ms, width, height, song_id, song_title, part, reply_to, created_at, client_id)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -364,11 +407,38 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
         kind === 'singing' ? (input.part ?? m.part ?? null) : null,
         input.reply_to ?? null,
         now,
+        clientId,
       ),
+    ...mentioned.map((u) => db.prepare('insert into message_mentions (message_id, user_id) values (?, ?)').bind(id, u)),
     db.prepare('update chats set last_message_at = ? where id = ?').bind(now, chatId),
     db.prepare('insert into chat_reads (chat_id, user_id, read_at) values (?, ?, ?) on conflict do update set read_at = excluded.read_at').bind(chatId, me, now),
   ]);
-  return { message: await getMessage(db, me, id), people: await chatPeople(db, chat), groupId: chat.groupId };
+  return { message: await getMessage(db, me, id), people, groupId: chat.groupId, mentioned, again: false };
+}
+
+/**
+ * Edits your own message's words (a text, or a photo's or a recording's words), and who it mentions; it then says
+ * "Edited". A deleted message can't be.
+ */
+export async function editMessage(db: D1Database, me: string, messageId: string, input: { body?: unknown; mentions?: unknown }): Promise<{ message: Message; people: string[]; groupId: string; mentioned: string[] }> {
+  const row = await db.prepare('select chat_id, sender_id, kind, body, deleted_at from messages where id = ?').bind(messageId).first<{ chat_id: string; sender_id: string | null; kind: MessageKind; body: string; deleted_at: string | null }>();
+  if (!row) throw notFound('That message doesn’t exist.');
+  const { chat } = await openChat(db, me, row.chat_id);
+  if (row.sender_id !== me) throw forbidden('You can only edit your own messages.');
+  if (row.deleted_at) throw badRequest('That message was deleted.');
+  const body = (typeof input.body === 'string' ? input.body : '').trim();
+  if (body.length > TEXT_LENGTH) throw badRequest(`A message can be up to ${TEXT_LENGTH} characters.`);
+  if (row.kind === 'text' && !body) throw badRequest('Write something, or delete the message.');
+  const people = await chatPeople(db, chat);
+  const mentioned = mentionsIn(people, me, input.mentions);
+  const before = new Set(((await db.prepare('select user_id from message_mentions where message_id = ?').bind(messageId).all<{ user_id: string }>()).results).map((r) => r.user_id));
+  await db.batch([
+    db.prepare('update messages set body = ?, edited_at = ? where id = ?').bind(body, nowIso(), messageId),
+    db.prepare('delete from message_mentions where message_id = ?').bind(messageId),
+    ...mentioned.map((u) => db.prepare('insert into message_mentions (message_id, user_id) values (?, ?)').bind(messageId, u)),
+  ]);
+  // Only those newly mentioned are told again.
+  return { message: await getMessage(db, me, messageId), people, groupId: chat.groupId, mentioned: mentioned.filter((u) => !before.has(u)) };
 }
 
 /** Your reaction to a message (one of REACTIONS), or none. */
@@ -458,7 +528,7 @@ export async function latestUnread(db: D1Database, me: string): Promise<{ count:
   if (!count) return { count: 0, chat_id: null, title: 'SolfaScores', body: 'You’re up to date.' };
   const row = await db
     .prepare(
-      `select x.chat_id, x.kind, x.body, x.song_title, p.display_name as sender, c.kind as chat_kind, c.part, g.name as group_name from messages x
+      `select x.id, x.chat_id, x.kind, x.body, x.song_title, p.display_name as sender, c.kind as chat_kind, c.part, g.name as group_name from messages x
        join chats c on c.id = x.chat_id join groups g on g.id = c.group_id
        join memberships m on m.group_id = c.group_id and m.user_id = ?1 and m.status = 'active'
        left join profiles p on p.id = x.sender_id
@@ -468,11 +538,12 @@ export async function latestUnread(db: D1Database, me: string): Promise<{ count:
        order by x.created_at desc limit 1`,
     )
     .bind(me)
-    .first<{ chat_id: string; kind: MessageKind; body: string; song_title: string | null; sender: string | null; chat_kind: ChatKind; part: string | null; group_name: string }>();
+    .first<{ id: string; chat_id: string; kind: MessageKind; body: string; song_title: string | null; sender: string | null; chat_kind: ChatKind; part: string | null; group_name: string }>();
   if (!row) return { count, chat_id: null, title: 'SolfaScores', body: `${count} new messages` };
   const what =
     row.kind === 'voice' ? '🎤 Voice message' : row.kind === 'singing' ? `🎶 Sang ${row.song_title ?? 'a song'}` : row.kind === 'photo' ? `📷 Photo${row.body ? `: ${row.body}` : ''}` : row.body;
   const title = row.chat_kind === 'direct' ? (row.sender ?? 'SolfaScores') : `${row.chat_kind === 'part' ? `${row.part} · ` : ''}${row.group_name}`;
-  const body = `${row.chat_kind === 'direct' ? '' : `${row.sender ?? 'Someone'}: `}${what}`.slice(0, 180);
+  const mentionsMe = !!(await db.prepare('select 1 from message_mentions where message_id = ? and user_id = ?').bind(row.id, me).first());
+  const body = `${row.chat_kind === 'direct' ? '' : `${row.sender ?? 'Someone'}${mentionsMe ? ' mentioned you' : ''}: `}${what}`.slice(0, 180);
   return { count, chat_id: row.chat_id, title, body: count > 1 ? `${body} (${count} new)` : body };
 }

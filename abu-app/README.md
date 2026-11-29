@@ -29,6 +29,18 @@ Sound on Android and iOS comes from `react-native-audio-api`, a native module, s
 
 For testers, `npx eas-cli@latest build --profile preview --platform android` makes an ordinary installable APK (profiles in `eas.json`). Building needs an Expo account; see "Pilot ready" in `../docs/app-plan.md`. To check the Android code bundles without building: `npx expo export --platform android --output-dir /tmp/abu-android`.
 
+### Chats on phones' own app
+
+Chats record, play and notify in the phone builds too (29 November 2026): `expo-audio` records (AAC, `.m4a`) and plays (each recording downloaded once into the app's cache, so it plays without data), `expo-image` keeps photos on the phone, `expo-file-system` keeps what's written offline until it's sent, and `expo-notifications` gets the phone's Expo push token, which the Worker sends through Expo's push service (a phone's app can't be reached by Cloudflare). These are native modules: **make a new development or preview build** before trying them on a phone.
+
+Notifications on phones need, once, from the owner's accounts:
+
+1. **The Expo project:** `npx eas init` in `abu-app/` (signed in to the owner's Expo account) writes `extra.eas.projectId` into `app.json`. Until it's there, the Chats tab doesn't offer notifications on phones (the web app has them).
+2. **Android:** a Firebase project with an Android app `com.solfascores.app`; its `google-services.json` in `abu-app/` and `"googleServicesFile": "./google-services.json"` under `android` in `app.json`; and its FCM V1 service-account key uploaded with `npx eas credentials` (Android → Push Notifications).
+3. **iPhone:** an Apple Developer account; `eas build` sets up the push key (APNs) when asked.
+
+Nothing else changes on the server: tokens arrive at `POST /api/push/subscribe` (`expo_token`) and `abu-api/src/live.ts` sends them with the browsers'. Not yet heard on a real phone.
+
 ### Offline and installable (web)
 
 - `npm run build:web` runs `expo export`, then `scripts/offline-build.mjs`, which preloads the interface fonts in `index.html` (the sol-fa font loads after the first screen) and uses Workbox to write `dist/sw.js`: every file of the build is kept on the phone (versioned, so a deploy replaces them), pages open from the kept shell, and original sheets are network-first with a saved copy (`abu-sheets` cache). New versions wait: `src/lib/pwa.web.ts` shows "New version ready · Update" and reloads only on tap.
