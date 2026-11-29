@@ -27,6 +27,7 @@ import {
   type Reply,
   type Song,
 } from '@/api/client';
+import { AccountLoading } from '@/components/account-loading';
 import { BottomSheet, SheetRow } from '@/components/bottom-sheet';
 import { BrandMark, MainFill, Motif } from '@/components/brand';
 import { CheckedIn, CheckIn } from '@/components/check-in';
@@ -53,7 +54,7 @@ import { ReplyButtons } from '@/components/reply-buttons';
 import { Appear } from '@/components/motion';
 import { Shelf, SongTile, type TileSong } from '@/components/shelf';
 import { LeaderTodo } from '@/components/todo';
-import { Avatar, Body, Button, Card, ErrorText, Kicker, Loading, Page, PartTag } from '@/components/ui';
+import { Avatar, Body, Button, Card, ErrorText, Kicker, Page, PartTag } from '@/components/ui';
 import { DEMO_SONGS } from '@/data/demo-songs';
 import { useCoverColour } from '@/lib/cover-colour';
 import { openLibrary } from '@/lib/open-library';
@@ -139,7 +140,7 @@ export default function Home() {
   const [switching, setSwitching] = useState(false);
 
   if (s.status !== 'signedIn') return <LookingAround />;
-  if (s.loadingMe || !s.group || !s.profile) return <Loading />;
+  if (s.loadingMe || !s.group || !s.profile) return <AccountLoading />;
 
   const g = s.group;
   // Songs for the next service and rehearsal, soonest first, each song once.

@@ -24,7 +24,9 @@ export default function ForgotPassword() {
     const address = email.trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) return setError('Enter the email you signed up with.');
     setBusy(true);
-    const result = await authClient.requestPasswordReset({ email: address, redirectTo: '/reset-password' });
+    const result = await authClient
+      .requestPasswordReset({ email: address, redirectTo: '/reset-password' })
+      .catch(() => ({ error: { status: 0, message: 'fetch' } }));
     setBusy(false);
     if (result.error) return setError(sendError(result.error.status, result.error.message));
     setSentTo(address);

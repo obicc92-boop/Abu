@@ -31,7 +31,8 @@ export default function EventScreen() {
   const s = useSession();
   const details = useQuery({ queryKey: ['event', id], queryFn: () => api.event(id), enabled: s.status === 'signedIn' && !!id });
 
-  if (s.status === 'signedOut') return <Redirect href="/welcome" />;
+  // Opened from a link while signed out: sign in, then back here.
+  if (s.status === 'signedOut') return <Redirect href={{ pathname: '/auth', params: { mode: 'sign-in', back: `/event/${id}` } }} />;
   if (!details.data) {
     return (
       <Page>
@@ -161,10 +162,12 @@ function ReplyCard({ details }: { details: EventDetails }) {
   const queryClient = useQueryClient();
   const send = useMutation({
     mutationFn: ({ status, reason }: { status: Reply; reason?: string | null }) => api.reply(details.event.id, status, reason),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['event', details.event.id] });
-      void queryClient.invalidateQueries({ queryKey: ['replies', details.event.id] });
-    },
+    // Done once the page has the new answer, so the buttons and the reason box don't jump back meanwhile.
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['event', details.event.id] }),
+        queryClient.invalidateQueries({ queryKey: ['replies', details.event.id] }),
+      ]),
   });
   const mine = send.isPending ? send.variables.status : details.my_reply;
   const { going, cant } = details.replies;

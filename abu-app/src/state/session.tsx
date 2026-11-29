@@ -55,6 +55,9 @@ interface SessionState {
   refresh: () => Promise<void>;
   signOut: () => Promise<void>;
   loadingMe: boolean;
+  /** Why your profile and groups didn't load (nothing saved on the phone either), to say so with Try again. */
+  meError: string | null;
+  retryMe: () => void;
 }
 
 const Ctx = createContext<SessionState | null>(null);
@@ -105,18 +108,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await queryClient.invalidateQueries({ queryKey: ['me'] });
       },
       signOut: async () => {
-        // This phone stops being told of the account's messages, and forgets any waiting to be sent.
+        // This phone stops being told of the account's messages (while still signed in to say so).
         await turnOffNotifications().catch(() => {});
+        // Signed out on the server first: offline, nothing is forgotten and the person is told why.
+        const out = await authClient.signOut().catch(() => ({ error: { status: 0 } }));
+        if (out?.error) throw new Error('No connection. Sign out when you’re back online.');
+        // Then any messages waiting to be sent are forgotten, and what's saved for offline.
         await clearOutbox().catch(() => {});
-        await authClient.signOut();
         writeSetting(LAST_KEY, null);
         await clearOfflineData();
         setChosen(null);
         writeSetting(GROUP_KEY, null);
       },
       loadingMe: me.isPending && status === 'signedIn',
+      meError: status === 'signedIn' && !me.data && me.error ? me.error.message || 'Your groups didn’t load.' : null,
+      retryMe: () => void me.refetch(),
     };
-  }, [chosen, lookingAround, me.data, me.isPending, queryClient, user, status]);
+  }, [chosen, lookingAround, me, queryClient, user, status]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

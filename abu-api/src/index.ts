@@ -6,6 +6,7 @@
  * Every signed-in route goes through src/domain, which checks who may do what.
  */
 import { Hono } from 'hono';
+import type { Context } from 'hono';
 import { createMiddleware } from 'hono/factory';
 
 import { getAuth } from './auth';
@@ -18,6 +19,7 @@ import {
   groupPreview,
   joinGroup,
   leaveGroup,
+  newGroupCode,
   listMembers,
   myGroups,
   removeMember,
@@ -66,6 +68,7 @@ import {
   listChats,
   listMessages,
   markRead,
+  CHAT_MEDIA_TYPES,
   mediaPrefix,
   openChat,
   react,
@@ -101,7 +104,7 @@ import {
 } from './domain/songs';
 import { homeFeed } from './domain/home';
 import { newId, requireMember } from './domain/access';
-import { countCover, mayMakeCover } from './domain/covers';
+import { refundCover, reserveCover } from './domain/covers';
 import { coverMaker, MAX_IDEA, oneLine, pictureType, promptFor } from './covers';
 import { autoCoverSong, coverWhatHomeShowed } from './auto-covers';
 import { scanAllowance, useScan } from './domain/scan';
@@ -125,6 +128,35 @@ app.get('/health', async (c) => {
   const row = await c.env.DB.prepare(`select count(*) as tables from sqlite_master where type = 'table'`).first<{ tables: number }>();
   return c.json({ ok: true, tables: row?.tables ?? 0 });
 });
+
+/**
+ * Too many tries in a minute (guessing a password, or group codes to join): Cloudflare's rate limiting (wrangler.jsonc:
+ * ratelimits). Sign-in tries are counted by the email tried, not the address, as a whole choir signing in on one
+ * hall's Wi-Fi, or many people behind a phone network's one address, shares it; joining, by the person. Skipped where
+ * Cloudflare gives no address (the tests, wrangler dev).
+ */
+const limited = (pick: (env: Env) => RateLimit | undefined, keyOf: (c: Context<App>) => Promise<string | null>) =>
+  createMiddleware<App>(async (c, next) => {
+    const limiter = pick(c.env);
+    const ip = c.req.header('cf-connecting-ip');
+    if (limiter && ip) {
+      const key = (await keyOf(c)) ?? `ip:${ip}`;
+      const { success } = await limiter.limit({ key });
+      if (!success) throw new AppError(429, 'Too many tries. Wait a minute, then try again.');
+    }
+    await next();
+  });
+/** The email a sign-in or password reset is for (read from a copy of the request, which Better Auth reads after). */
+const emailTried = async (c: Context<App>) => {
+  const b = (await c.req.raw.clone().json().catch(() => null)) as { email?: unknown } | null;
+  return typeof b?.email === 'string' && b.email.trim() ? `email:${b.email.trim().toLowerCase()}` : null;
+};
+const byPerson = async (c: Context<App>) => (c.get('userId') ? `user:${c.get('userId')}` : null);
+const authLimit = limited((env) => env.AUTH_LIMIT, emailTried);
+const signUpLimit = limited((env) => env.SIGN_UP_LIMIT, async () => null);
+const joinLimit = limited((env) => env.JOIN_LIMIT, byPerson);
+for (const path of ['/auth/sign-in/*', '/auth/request-password-reset', '/auth/forget-password', '/auth/change-password']) app.use(path, authLimit);
+app.use('/auth/sign-up/*', signUpLimit);
 
 // Sign up, sign in, sign out, session: handled by Better Auth.
 app.on(['GET', 'POST'], '/auth/*', (c) => getAuth(c.env).handler(c.req.raw));
@@ -216,7 +248,11 @@ async function body(c: { req: { json: () => Promise<unknown> } }): Promise<Recor
 const text = (b: Record<string, unknown>, key: string): string | undefined => (typeof b[key] === 'string' ? (b[key] as string) : undefined);
 const flag = (b: Record<string, unknown>, key: string): boolean | undefined => (typeof b[key] === 'boolean' ? (b[key] as boolean) : undefined);
 /** A voice part, or null for "not set" / "I don't sing". */
-const part = (b: Record<string, unknown>): string | null => text(b, 'part')?.trim() || null;
+function part(b: Record<string, unknown>): string | null {
+  const p = text(b, 'part')?.trim() || null;
+  if (p && p.length > 12) throw badRequest('A part’s name is 12 letters at most.');
+  return p;
+}
 
 /* ---------- Songs (signed in) ---------- */
 
@@ -258,7 +294,7 @@ app.delete('/songs/:id', signedIn, async (c) => {
 /** Earlier versions of a song, for whoever can edit it, and bringing one back (src/domain/songs.ts). */
 app.get('/songs/:id/versions', signedIn, async (c) => c.json(await songVersions(c.env.DB, c.get('userId'), c.req.param('id'))));
 app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) =>
-  c.json(await bringBackVersion(c.env.DB, c.get('userId'), c.req.param('id'), c.req.param('version'))),
+  c.json(await bringBackVersion(c.env.DB, c.get('userId'), c.req.param('id'), c.req.param('version'), c.get('admin'))),
 );
 
 /** What you can do with a song, and your own practice of it. */
@@ -347,20 +383,21 @@ app.post('/songs/:id/cover/make', signedIn, async (c) => {
   const idea = oneLine(text(await body(c), 'idea') ?? '');
   if (idea.length > MAX_IDEA) throw badRequest(`Keep what the cover should show under ${MAX_IDEA} characters.`);
   const song = await prepareCover(c.env.DB, me, songId);
-  await mayMakeCover(c.env.DB, me);
+  await reserveCover(c.env.DB, me);
   let picture: Uint8Array;
   try {
     picture = await coverMaker.make(c.env, await promptFor(c.env, song, idea));
   } catch (e) {
     console.error('covers: the image model failed', e);
+    await refundCover(c.env.DB, me);
     throw new AppError(503, 'The cover couldn’t be made just now. Try again in a minute.');
   }
   const kind = pictureType(picture);
   if (!kind) {
     console.error('covers: the image model gave something that isn’t a picture', picture.byteLength);
+    await refundCover(c.env.DB, me);
     throw new AppError(503, 'The cover couldn’t be made just now. Try again in a minute.');
   }
-  await countCover(c.env.DB, me);
   await storeCover(c.env, songId, picture, kind.type, kind.ext, 'ai');
   return c.json(await getSong(c.env.DB, songId, me));
 });
@@ -541,6 +578,9 @@ app.use('/groups/*', signedIn);
 app.use('/events/*', signedIn);
 app.use('/notices/*', signedIn);
 app.use('/admin/*', signedIn);
+// Group codes can't be guessed by trying one after another.
+app.use('/groups/join', joinLimit);
+app.use('/groups/preview/*', joinLimit);
 
 app.get('/me', async (c) => {
   const me = c.get('userId');
@@ -625,6 +665,9 @@ app.post('/groups/join', async (c) => {
 });
 
 app.get('/groups/:id', async (c) => c.json(await getGroup(c.env.DB, c.get('userId'), c.req.param('id'))));
+
+/** A new invite code (leaders): the old one stops working, for a code shared too widely. */
+app.post('/groups/:id/invite-code', async (c) => c.json(await newGroupCode(c.env.DB, c.get('userId'), c.req.param('id'))));
 
 app.patch('/groups/:id', async (c) => {
   const b = await body(c);
@@ -885,11 +928,20 @@ app.post('/chats/:id/messages', async (c) => {
   const me = c.get('userId');
   const b = await body(c);
   const num = (k: string) => (typeof b[k] === 'number' ? (b[k] as number) : undefined);
+  // A recording or photo: one this person sent up (to this chat: sendMessage checks its key), of the type it was sent as.
+  const mediaKey = text(b, 'media_key');
+  let mediaType = text(b, 'media_type');
+  if (mediaKey && text(b, 'kind') !== 'text') {
+    const file = await c.env.CHAT_MEDIA.head(mediaKey);
+    const by = file?.customMetadata?.by;
+    if (!file || (by && by !== me)) throw badRequest('The recording or picture didn’t arrive. Try again.');
+    mediaType = file.httpMetadata?.contentType ?? mediaType;
+  }
   const { message, people, groupId, again } = await sendMessage(c.env.DB, me, c.req.param('id'), {
     kind: text(b, 'kind') as NewMessage['kind'],
     body: typeof b.body === 'string' ? b.body : undefined,
-    media_key: text(b, 'media_key'),
-    media_type: text(b, 'media_type'),
+    media_key: mediaKey,
+    media_type: mediaType,
     duration_ms: num('duration_ms'),
     width: num('width'),
     height: num('height'),
@@ -904,17 +956,7 @@ app.post('/chats/:id/messages', async (c) => {
   tell(c, groupId, people, { type: 'message', chat_id: message.chat_id, message_id: message.id }, people.filter((p) => p !== me));
   return c.json(message, 201);
 });
-/** A voice message, a recording of someone singing, or a photo, before the message that sends it. */
-const CHAT_MEDIA_TYPES: Record<string, string> = {
-  'audio/webm': 'webm',
-  'audio/ogg': 'ogg',
-  'audio/mp4': 'm4a',
-  'audio/aac': 'aac',
-  'audio/mpeg': 'mp3',
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
+/** A voice message, a recording of someone singing, or a photo, before the message that sends it (CHAT_MEDIA_TYPES). */
 const MAX_CHAT_MEDIA_BYTES = 12 * 1024 * 1024;
 app.post('/chats/:id/media', async (c) => {
   const chatId = c.req.param('id');
@@ -927,7 +969,8 @@ app.post('/chats/:id/media', async (c) => {
   if (!file.byteLength) throw badRequest('That file is empty.');
   if (file.byteLength > MAX_CHAT_MEDIA_BYTES) throw badRequest('That’s over 12 MB. Try a shorter recording or a smaller photo.');
   const key = `${mediaPrefix(chatId)}${newId()}.${ext}`;
-  await c.env.CHAT_MEDIA.put(key, file, { httpMetadata: { contentType: (c.req.header('content-type') ?? type).trim() } });
+  // Who sent it up, so only they can send it in a message.
+  await c.env.CHAT_MEDIA.put(key, file, { httpMetadata: { contentType: (c.req.header('content-type') ?? type).trim() }, customMetadata: { by: c.get('userId') } });
   return c.json({ key, type }, 201);
 });
 /** A chat's file, only to its members; in parts when asked (a phone's audio player asks for a range). */
@@ -997,7 +1040,14 @@ app.post('/push/subscribe', async (c) => {
   // A browser's Web Push subscription, or a phone's own app's Expo push token.
   const expo = text(b, 'expo_token');
   const endpoint = expo ?? text(b, 'endpoint');
-  if (!endpoint || (expo ? !isExpoToken(expo) : !knownPushService(endpoint))) throw badRequest('That isn’t a notification subscription SolfaScores can use.');
+  if (!endpoint || endpoint.length > 1000 || (expo ? !isExpoToken(expo) : !knownPushService(endpoint))) throw badRequest('That isn’t a notification subscription SolfaScores can use.');
+  // At most 10 phones and browsers a person: the oldest goes.
+  await c.env.DB.prepare(
+    `delete from push_subscriptions where user_id = ?1 and endpoint <> ?2 and endpoint not in
+       (select endpoint from push_subscriptions where user_id = ?1 and endpoint <> ?2 order by created_at desc limit 9)`,
+  )
+    .bind(c.get('userId'), endpoint)
+    .run();
   await c.env.DB.prepare('insert into push_subscriptions (endpoint, user_id, kind) values (?, ?, ?) on conflict (endpoint) do update set user_id = excluded.user_id, kind = excluded.kind')
     .bind(endpoint, c.get('userId'), expo ? 'expo' : 'web')
     .run();

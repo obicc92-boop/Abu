@@ -552,6 +552,8 @@ export const api = {
   join: (code: string, part: string | null) => request<Membership>('/groups/join', json('POST', { code, part })),
   updateGroup: (groupId: string, patch: Partial<Pick<Group, 'name' | 'church' | 'town' | 'requires_approval' | 'self_check_in' | 'part_leaders_edit_orders' | 'leader_title' | 'sections'>>) =>
     request<Group>(`/groups/${groupId}`, json('PATCH', patch)),
+  /** A new invite code (leaders): the old one stops working. */
+  newInviteCode: (groupId: string) => request<Group>(`/groups/${groupId}/invite-code`, { method: 'POST' }),
   members: (groupId: string) => request<Member[]>(`/groups/${groupId}/members`),
   approve: (groupId: string, userId: string) => request<{ ok: true }>(`/groups/${groupId}/members/${userId}/approve`, { method: 'POST' }),
   updateMember: (groupId: string, userId: string, patch: { role?: Role; part?: string | null }) =>

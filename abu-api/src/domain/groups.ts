@@ -117,20 +117,29 @@ export async function getProfile(db: D1Database, me: string, userId: string): Pr
 
 /* ---------- Groups ---------- */
 
-/** A join code from the group's name, like the prototype's STM482 for St. Mary's. */
-export async function newInviteCode(db: D1Database, name: string): Promise<string> {
-  const prefix = (name.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3) + 'XXX').slice(0, 3);
+/**
+ * A join code: six letters and digits picked at random from those that can't be mixed up (no O or 0, I or 1), about a
+ * billion in all. Codes used to start with the group's name and end with three digits (STM482), which anyone could
+ * find by trying the thousand; groups keep theirs until a leader asks for a new one.
+ */
+export async function newInviteCode(db: D1Database, _name?: string): Promise<string> {
   const safe = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const random = new Uint32Array(6);
-  for (let tries = 0; tries < 60; tries++) {
+  for (let tries = 0; tries < 20; tries++) {
     crypto.getRandomValues(random);
-    const code =
-      tries < 25
-        ? prefix + String(random[0] % 1000).padStart(3, '0')
-        : Array.from(random, (n) => safe[n % safe.length]).join('');
+    const code = Array.from(random, (n) => safe[n % safe.length]).join('');
     if (!(await db.prepare('select 1 from groups where invite_code = ?').bind(code).first())) return code;
   }
   throw new Error('Could not make a group code. Try again.');
+}
+
+/** A new invite code for a group (leaders): the old one stops working. */
+export async function newGroupCode(db: D1Database, me: string, groupId: string): Promise<Group> {
+  await requireLeader(db, groupId, me, 'Only a leader can change the group’s code.');
+  const g = await db.prepare('select type from groups where id = ?').bind(groupId).first<{ type: GroupType }>();
+  if (!g || g.type === 'personal') throw badRequest('Your own space has no code.');
+  await db.prepare('update groups set invite_code = ? where id = ?').bind(await newInviteCode(db), groupId).run();
+  return getGroup(db, me, groupId);
 }
 
 export async function createGroup(
@@ -322,10 +331,13 @@ export async function setRole(db: D1Database, me: string, groupId: string, userI
   }
 }
 
-/** You change your own part; leaders change anyone's. */
+/** You change your own part; leaders change anyone's. A part leader's own part is changed by a leader. */
 export async function setPart(db: D1Database, me: string, groupId: string, userId: string, part: string | null): Promise<void> {
   if (userId === me) {
-    if (!(await membershipOf(db, groupId, me))) throw forbidden('You’re not in this group.');
+    const m = await membershipOf(db, groupId, me);
+    if (!m) throw forbidden('You’re not in this group.');
+    // Else a part leader could move to another part and mark its attendance, or read its members' reasons.
+    if (m.role === 'part_leader' && m.part !== part) throw forbidden('You lead your part, so ask a leader to change it.');
   } else {
     await requireLeader(db, groupId, me, 'Only a leader can change someone else’s part.');
     await targetMembership(db, groupId, userId);

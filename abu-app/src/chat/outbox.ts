@@ -61,6 +61,9 @@ export async function queueMessage(chatId: string, input: NewChatMessage, file?:
 /** Forgets every waiting message (signing out: they mustn't be sent as someone else). */
 export async function clearOutbox(): Promise<void> {
   await load();
+  // One being sent now finishes first; nothing after it goes.
+  cleared += 1;
+  await flushing?.catch(() => {});
   for (const p of list) if (p.has_file) await outboxStore.removeFile(p.client_id).catch(() => {});
   list = [];
   await save();
@@ -84,36 +87,54 @@ export async function retryMessage(clientId: string): Promise<void> {
 }
 
 let flushing: Promise<void> | null = null;
+/** Asked to send again while sending (a message written meanwhile): another round once this one's done. */
+let again = false;
+/** Counts sign-outs: a round started before one stops. */
+let cleared = 0;
 
 /** Sends what's waiting, in order; stops at a lost connection, and keeps a refused message with why. */
 export function flush(): Promise<void> {
-  return (flushing ??= (async () => {
+  if (flushing) {
+    again = true;
+    return flushing;
+  }
+  return (flushing = (async () => {
+    const round = cleared;
+    const waiting = (id: string) => cleared === round && list.some((x) => x.client_id === id);
     try {
       await load();
-      for (const p of [...list]) {
-        if (p.error || !list.some((x) => x.client_id === p.client_id)) continue;
-        try {
-          let key = p.media_key;
-          if (p.has_file && !key) {
-            const blob = await outboxStore.getFile(p.client_id);
-            if (!blob) throw new ApiError(400, 'The recording or photo was lost before it was sent.');
-            key = (await api.uploadChatMedia(p.chat_id, blob, p.input.media_type ?? blob.type)).key;
-            list = list.map((x) => (x.client_id === p.client_id ? { ...x, media_key: key } : x));
+      do {
+        again = false;
+        for (const p of [...list]) {
+          if (p.error || !waiting(p.client_id)) continue;
+          try {
+            let key = p.media_key;
+            if (p.has_file && !key) {
+              const blob = await outboxStore.getFile(p.client_id);
+              if (!blob) throw new ApiError(400, 'The recording or photo was lost before it was sent.');
+              key = (await api.uploadChatMedia(p.chat_id, blob, p.input.media_type ?? blob.type)).key;
+              if (!waiting(p.client_id)) continue;
+              list = list.map((x) => (x.client_id === p.client_id ? { ...x, media_key: key } : x));
+              await save();
+            }
+            // "Don't send" tapped while its file went up.
+            if (!waiting(p.client_id)) continue;
+            const message = await api.sendMessage(p.chat_id, { ...p.input, ...(key ? { media_key: key } : {}), client_id: p.client_id });
+            // The message shows in the chat before the waiting one goes, so nothing blinks.
+            sentHandlers.forEach((f) => f(message, p.client_id));
+            list = list.filter((x) => x.client_id !== p.client_id);
+            if (p.has_file) await outboxStore.removeFile(p.client_id).catch(() => {});
+            await save();
+          } catch (e) {
+            const status = e instanceof ApiError ? e.status : 0;
+            // No connection (or the server down for a moment): everything waits, in order.
+            if (status === 0 || status >= 500) return;
+            if (!waiting(p.client_id)) continue;
+            list = list.map((x) => (x.client_id === p.client_id ? { ...x, error: e instanceof Error ? e.message : 'It wasn’t sent.' } : x));
             await save();
           }
-          const message = await api.sendMessage(p.chat_id, { ...p.input, ...(key ? { media_key: key } : {}), client_id: p.client_id });
-          list = list.filter((x) => x.client_id !== p.client_id);
-          if (p.has_file) await outboxStore.removeFile(p.client_id).catch(() => {});
-          await save();
-          sentHandlers.forEach((f) => f(message, p.client_id));
-        } catch (e) {
-          const status = e instanceof ApiError ? e.status : 0;
-          // No connection (or the server down for a moment): everything waits, in order.
-          if (status === 0 || status >= 500) break;
-          list = list.map((x) => (x.client_id === p.client_id ? { ...x, error: e instanceof Error ? e.message : 'It wasn’t sent.' } : x));
-          await save();
         }
-      }
+      } while (again && cleared === round);
     } finally {
       flushing = null;
     }

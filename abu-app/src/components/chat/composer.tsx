@@ -19,12 +19,12 @@ import { useRecorder } from '@/chat/use-recorder';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { mentionsIn, type Person } from '@/chat/mentions';
+
 import { clock } from './clock';
 
-export type Person = { id: string; name: string };
+export type { Person } from '@/chat/mentions';
 
-/** Who the text mentions: each person whose "@Name" is in it. */
-export const mentionsIn = (text: string, people: Person[]) => people.filter((p) => text.includes(`@${p.name}`)).map((p) => p.id);
 
 /** What a reply shows of the message it answers. */
 export const replyOf = (m: ChatMessage): ChatMessage['reply'] => ({ id: m.id, sender_name: m.sender_name, kind: m.kind, body: m.body, deleted: m.deleted });

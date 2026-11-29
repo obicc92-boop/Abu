@@ -130,6 +130,7 @@ function Versions({ song, versions }: { song: Song; versions: SongVersion[] }) {
         queryClient.invalidateQueries({ queryKey: ['songVersions', song.id] }),
         queryClient.invalidateQueries({ queryKey: ['songs'] }),
         queryClient.invalidateQueries({ queryKey: ['repertoire'] }),
+        queryClient.invalidateQueries({ queryKey: ['home'] }),
       ]);
       if (router.canGoBack()) router.back();
       else router.replace({ pathname: '/song/[id]', params: { id: song.id } });

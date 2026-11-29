@@ -35,24 +35,33 @@ export function VoicePlayer({ mediaKey, localUri, durationMs, ink, track, label 
   const [at, setAt] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The recording fetched into memory, let go when the message leaves the screen.
+  const fetched = useRef<string | null>(null);
+  const loadingNow = useRef(false);
   useEffect(
     () => () => {
       audio.current?.pause();
       if (playing === audio.current) playing = null;
+      if (fetched.current) URL.revokeObjectURL(fetched.current);
     },
     [],
   );
   const toggle = async () => {
+    // A second tap while it loads would play it twice over.
+    if (loadingNow.current) return;
     if (!audio.current) {
+      loadingNow.current = true;
       setLoading(true);
       setError(null);
       let url: string;
       try {
         url = localUri ?? (await localAudio(mediaKey ?? ''));
+        if (!localUri) fetched.current = url;
       } catch (e) {
         setError(e instanceof Error ? e.message : 'It didn’t load.');
         return;
       } finally {
+        loadingNow.current = false;
         setLoading(false);
       }
       const a = new Audio(url);

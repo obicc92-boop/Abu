@@ -41,6 +41,15 @@
   "durable_objects": { "bindings": [{ "name": "LIVE", "class_name": "ChatRoom" }] },
   "migrations": [{ "tag": "chat-rooms", "new_sqlite_classes": ["ChatRoom"] }],
   "ai": { "binding": "AI" },
+  // Too many tries from one place (guessing passwords, or group codes to join): Cloudflare's rate limiting, a minute
+  // at a time (src/index.ts, `limited`). Each namespace_id is this account's own number for the counter.
+  "ratelimits": [
+    // Sign-in tries an account (by the email tried), and sign-ups from one address (a hall's Wi-Fi is one address).
+    { "name": "AUTH_LIMIT", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "SIGN_UP_LIMIT", "namespace_id": "4103", "simple": { "limit": 60, "period": 60 } },
+    // Group codes tried and joins, a person.
+    { "name": "JOIN_LIMIT", "namespace_id": "4102", "simple": { "limit": 20, "period": 60 } },
+  ],
   // Making AI covers smaller before they're kept (src/covers.ts): Cloudflare's Images binding.
   "images": { "binding": "IMAGES" },
   // Email (src/email.ts), through Cloudflare's Email Service: the link to choose a new password, from no-reply@ only.

@@ -43,6 +43,8 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
     onSuccess: refresh,
   });
   const knows = useMutation({ mutationFn: (v: boolean) => api.setKnowsPart(songId, v), onSuccess: refresh });
+  // Shown as tapped at once; back as it was, with why, if it didn't save.
+  const knowsPart = knows.isPending ? knows.variables : !!mine.data?.knows_part;
 
   const share = () => {
     const title = song?.title ?? 'this song';
@@ -103,7 +105,7 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
           </View>
           <Text style={styles.knowsLabel}>I know my part</Text>
           <Switch
-            value={!!mine.data?.knows_part}
+            value={knowsPart}
             onValueChange={(v) => knows.mutate(v)}
             accessibilityLabel="I know my part"
             trackColor={{ false: colors.switchOff, true: colors.ok }}
@@ -112,6 +114,7 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
           />
         </View>
       ) : null}
+      {knows.error ? <ErrorText message={knows.error.message} /> : null}
       {!signedIn ? <Body muted>Create an account to save songs and keep track of your practice.</Body> : null}
       {song && mine.data?.can_edit ? <CoverSheet open={covering} onClose={() => setCovering(false)} song={song} /> : null}
       {song && (song.group_name || song.shared_by_name || song.audience !== 'everyone' || song.review !== 'approved') ? (

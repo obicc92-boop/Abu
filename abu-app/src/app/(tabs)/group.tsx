@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
 
+import { AccountLoading } from '@/components/account-loading';
 import { api, type Member, type MyGroup, type Role } from '@/api/client';
 import { InviteCard } from '@/components/invite';
 import { NoticesSection } from '@/components/notices';
@@ -25,7 +26,7 @@ export default function GroupTab() {
   const colors = useColors();
   const s = useSession();
   if (s.status !== 'signedIn') return <NoGroup signedIn={false} />;
-  if (s.loadingMe || !s.group) return <Loading />;
+  if (s.loadingMe || !s.group) return <AccountLoading />;
   if (s.group.type === 'personal') return <NoGroup signedIn others={s.groups.filter((g) => g.type !== 'personal')} />;
   if (s.group.status === 'pending') {
     return (
@@ -67,6 +68,7 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
     mutationFn: (patch: { requires_approval?: boolean; self_check_in?: boolean; part_leaders_edit_orders?: boolean }) => api.updateGroup(group.id, patch),
     onSuccess: refresh,
   });
+  const [leaving, setLeaving] = useState(false);
   const leave = useMutation({
     mutationFn: () => api.removeMember(group.id, me),
     onSuccess: async () => {
@@ -168,7 +170,17 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
       ) : null}
 
       {leave.error ? <ErrorText message={leave.error.message} /> : null}
-      <Button kind="danger" label={`Leave ${group.name}`} onPress={() => leave.mutate()} busy={leave.isPending} />
+      {leaving ? (
+        <Card>
+          <Body>Leave {group.name}? You lose your part and role in it{group.requires_approval ? ', and a leader has to let you in again' : ''}.</Body>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            <Button small kind="danger" label="Yes, leave" onPress={() => leave.mutate()} busy={leave.isPending} />
+            <Button small kind="ghost" label="Stay" onPress={() => setLeaving(false)} />
+          </View>
+        </Card>
+      ) : (
+        <Button kind="danger" label={`Leave ${group.name}`} onPress={() => setLeaving(true)} />
+      )}
     </Page>
   );
 }
@@ -245,6 +257,7 @@ function MemberRow({
   const colors = useColors();
   const styles = useStyles();
   const [open, setOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const isMe = member.user_id === me;
   const leader = group.role === 'leader';
   const canOpen = isMe || leader;
@@ -299,7 +312,17 @@ function MemberRow({
                   />
                 ))}
               </View>
-              <Button small kind="danger" label={`Remove ${member.display_name.split(' ')[0]} from the group`} onPress={() => remove.mutate()} busy={remove.isPending} />
+              {removing ? (
+                <>
+                  <Text style={styles.hint}>Remove {member.display_name} from the group? They can join again with the code{group.requires_approval ? ' once you let them in' : ''}.</Text>
+                  <View style={styles.roleRow}>
+                    <Button small kind="danger" label="Yes, remove" onPress={() => remove.mutate()} busy={remove.isPending} />
+                    <Button small kind="ghost" label="Keep them" onPress={() => setRemoving(false)} />
+                  </View>
+                </>
+              ) : (
+                <Button small kind="danger" label={`Remove ${member.display_name.split(' ')[0]} from the group`} onPress={() => setRemoving(true)} />
+              )}
             </>
           ) : null}
           {update.error ? <ErrorText message={update.error.message} /> : null}

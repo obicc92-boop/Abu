@@ -11,6 +11,8 @@ export function useRecorder(): RecorderControls {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, numberOfChannels: 1, bitRate: 64_000, isMeteringEnabled: true });
   const state = useAudioRecorderState(recorder, 150);
   const limit = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // A second tap while the microphone is still starting would start it twice.
+  const starting = useRef(false);
   useEffect(
     () => () => {
       if (limit.current) clearTimeout(limit.current);
@@ -30,12 +32,18 @@ export function useRecorder(): RecorderControls {
     elapsed: state.durationMillis,
     level,
     async start(onLimit) {
-      const permission = await requestRecordingPermissionsAsync();
-      if (!permission.granted) throw new Error('SolfaScores needs the microphone to record. Allow it in your phone’s settings.');
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      await recorder.prepareToRecordAsync();
-      recorder.record();
-      limit.current = setTimeout(() => onLimit?.(), MAX_RECORDING_MS);
+      if (starting.current || recorder.isRecording) return;
+      starting.current = true;
+      try {
+        const permission = await requestRecordingPermissionsAsync();
+        if (!permission.granted) throw new Error('SolfaScores needs the microphone to record. Allow it in your phone’s settings.');
+        await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+        await recorder.prepareToRecordAsync();
+        recorder.record();
+        limit.current = setTimeout(() => onLimit?.(), MAX_RECORDING_MS);
+      } finally {
+        starting.current = false;
+      }
     },
     async stop() {
       const durationMs = Math.min(MAX_RECORDING_MS, Math.round(recorder.currentTime * 1000) || state.durationMillis);

@@ -3,7 +3,7 @@
  * and part leaders only ever see totals per part.
  */
 import { groupOfEvent, LEADERS, nowIso, requireRole } from './access';
-import { getSong } from './songs';
+import { getSong, seenBy } from './songs';
 
 export interface Practice {
   song_id: string;
@@ -19,7 +19,7 @@ export interface Practice {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** A day on the phone's calendar ("2026-11-11"), or today in UTC if it didn't say. */
+/** A day on the phone's calendar ("2026-11-11"), or today in UTC if it didn't say. Plays made offline come days later. */
 const dayOr = (day: string | undefined) => (day && DAY.test(day) && !Number.isNaN(Date.parse(`${day}T00:00:00Z`)) ? day : nowIso().slice(0, 10));
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 
@@ -40,9 +40,17 @@ export async function recordPlay(db: D1Database, me: string, songId: string, day
     db
       .prepare('insert into practice_days (user_id, day, plays) values (?, ?, 1) on conflict (user_id, day) do update set plays = plays + 1')
       .bind(me, played),
+    // Everyone's plays a day count each person once (a song played over and over by one person isn't trending).
     db
-      .prepare('insert into song_days (song_id, day, plays) values (?, ?, 1) on conflict (song_id, day) do update set plays = plays + 1')
-      .bind(songId, played),
+      .prepare(
+        `insert into song_days (song_id, day, plays) select ?1, ?2, 1
+         where not exists (select 1 from song_day_players where song_id = ?1 and day = ?2 and user_id = ?3)
+         on conflict (song_id, day) do update set plays = plays + 1`,
+      )
+      .bind(songId, played, me),
+    db.prepare('insert into song_day_players (song_id, day, user_id) values (?, ?, ?) on conflict do nothing').bind(songId, played, me),
+    // Who played it is needed only while the day counts for trending (14 days): older days go.
+    db.prepare('delete from song_day_players where song_id = ? and day < ?').bind(songId, addDays(nowIso().slice(0, 10), -15)),
   ]);
   return (await myPractice(db, me)).find((p) => p.song_id === songId)!;
 }
@@ -66,9 +74,9 @@ export async function myPractice(db: D1Database, me: string): Promise<Practice[]
       `select p.song_id, p.plays, p.knows_part, p.last_played_at,
               s.title, s.composer, s.doh, s.time_signature, length(trim(s.solfa)) > 0 as playable
        from practice p join songs s on s.id = p.song_id
-       where p.user_id = ? order by p.last_played_at is null, p.last_played_at desc`,
+       where p.user_id = ? and ${seenBy(me).sql} order by p.last_played_at is null, p.last_played_at desc`,
     )
-    .bind(me)
+    .bind(me, ...seenBy(me).values)
     .all<Omit<Practice, 'knows_part' | 'playable'> & { knows_part: number; playable: number }>();
   return results.map((r) => ({ ...r, knows_part: r.knows_part === 1, playable: r.playable === 1 }));
 }

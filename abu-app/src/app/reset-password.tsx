@@ -29,7 +29,9 @@ export default function ResetPassword() {
     if (password.length < 8) return setError('Use a password of at least 8 characters.');
     if (again !== password) return setError('The two passwords don’t match.');
     setBusy(true);
-    const result = await authClient.resetPassword({ newPassword: password, token: params.token! });
+    const result = await authClient
+      .resetPassword({ newPassword: password, token: params.token! })
+      .catch(() => ({ error: { status: 0, message: 'fetch', code: undefined as string | undefined } }));
     if (result.error) {
       setBusy(false);
       if (result.error.code === 'INVALID_TOKEN') return setExpired(true);

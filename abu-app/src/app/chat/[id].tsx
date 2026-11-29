@@ -21,7 +21,7 @@ import { SingSheet } from '@/components/chat/sing-sheet';
 import { BackIcon, CloseIcon } from '@/components/icons';
 import { Avatar, Button, ErrorText, Loading } from '@/components/ui';
 import { groupOfChat } from '@/chat/ids';
-import { liveConnected, useLiveConnection, useLiveEvents } from '@/chat/live';
+import { appInView, liveConnected, useLiveConnection, useLiveEvents } from '@/chat/live';
 import { keepMedia, useMediaHeaders } from '@/chat/media';
 import { dropMessage, flush, retryMessage, startOutbox, usePending, useSent, type PendingMessage } from '@/chat/outbox';
 import { dayKey, fmtDate } from '@/lib/dates';
@@ -50,6 +50,13 @@ function useConversation(chatId: string) {
   const [error, setError] = useState<string | null>(null);
   const [allOlder, setAllOlder] = useState(false);
   const older = useRef(false);
+  // The newest message fetched from the chat's list: newer ones are asked for after it. Not the newest shown, which
+  // may be your own just sent, after others' still to fetch.
+  const fetchedTo = useRef<string | null>(kept?.[0]?.created_at ?? null);
+  const fetched = useCallback((got: ChatMessage[]) => {
+    const top = got[0]?.created_at;
+    if (top && (!fetchedTo.current || top > fetchedTo.current)) fetchedTo.current = top;
+  }, []);
   const latest = useRef<ChatMessage[]>([]);
   useEffect(() => {
     latest.current = messages;
@@ -67,9 +74,16 @@ function useConversation(chatId: string) {
     });
   }, []);
   const read = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Not marked read while the app is out of sight (the messages are notified instead); done once it's back.
+  const owed = useRef(false);
   const markRead = useCallback(() => {
     if (read.current) clearTimeout(read.current);
     read.current = setTimeout(() => {
+      if (!appInView()) {
+        owed.current = true;
+        return;
+      }
+      owed.current = false;
       void api
         .markRead(chatId)
         .then(() => Promise.all([queryClient.invalidateQueries({ queryKey: ['chats'] }), queryClient.invalidateQueries({ queryKey: ['chats-unread'] })]))
@@ -77,18 +91,24 @@ function useConversation(chatId: string) {
     }, 600);
   }, [chatId, queryClient]);
   const newer = useCallback(async () => {
-    const top = latest.current[0];
     try {
-      const got = await api.messages(chatId, top ? { after: top.created_at } : {});
-      if (got.length) {
-        merge(got);
-        markRead();
+      // Fifty at a time from the last fetched, until there are no more (a phone away for a while).
+      for (let rounds = 0; rounds < 20; rounds++) {
+        const after = fetchedTo.current ?? latest.current[0]?.created_at;
+        const got = await api.messages(chatId, after ? { after } : {});
+        fetched(got);
+        if (got.length) {
+          merge(got);
+          markRead();
+        }
+        if (got.length < 50 || !after) break;
       }
+      setLoaded(true);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The messages didn’t load.');
     }
-  }, [chatId, merge, markRead]);
+  }, [chatId, merge, markRead, fetched]);
   const loadOlder = useCallback(async () => {
     const last = latest.current.at(-1);
     if (!last || older.current || allOlder) return;
@@ -120,6 +140,7 @@ function useConversation(chatId: string) {
       .messages(chatId)
       .then((got) => {
         if (!live) return;
+        fetched(got);
         setMessages(got);
         setAllOlder(got.length < 50);
         setLoaded(true);
@@ -131,10 +152,11 @@ function useConversation(chatId: string) {
     return () => {
       live = false;
     };
-  }, [chatId, markRead]);
+  }, [chatId, markRead, fetched]);
   useLiveEvents((e) => {
     if (e.type === 'reconnected') {
       void flush();
+      if (owed.current) markRead();
       return void newer();
     }
     if (e.chat_id !== chatId) return;
@@ -144,7 +166,7 @@ function useConversation(chatId: string) {
   });
   // Without the live connection (a bad network), a look every 12 seconds.
   useEffect(() => {
-    const t = setInterval(() => !liveConnected() && void newer(), 12_000);
+    const t = setInterval(() => !liveConnected() && appInView() && void newer(), 12_000);
     return () => clearInterval(t);
   }, [newer]);
   return { messages, loaded, error, allOlder, loadOlder, merge, refresh, newer };
@@ -190,7 +212,12 @@ export default function ChatScreen() {
   const d = details.data;
   const partOf = useMemo(() => new Map((d?.people ?? []).map((p) => [p.id, p.part])), [d]);
   const items = useMemo(() => {
-    const out: Item[] = [...pending].reverse().map((p): Item => ({ kind: 'pending', pending: p }));
+    // One that has arrived (live, before the outbox let it go) shows once, as sent.
+    const arrived = new Set(convo.messages.map((m) => m.client_id).filter(Boolean));
+    const out: Item[] = pending
+      .filter((p) => !arrived.has(p.client_id))
+      .reverse()
+      .map((p): Item => ({ kind: 'pending', pending: p }));
     const list = convo.messages;
     list.forEach((m, i) => {
       out.push({ kind: 'message', message: m });
@@ -348,6 +375,7 @@ export default function ChatScreen() {
                   kind="ghost"
                   label="Reply"
                   onPress={() => {
+                    setEditing(null);
                     setReplyTo(acting);
                     setActing(null);
                   }}

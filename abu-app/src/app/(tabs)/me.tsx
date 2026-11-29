@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
 
+import { AccountLoading } from '@/components/account-loading';
 import { api, type MyGroup } from '@/api/client';
 import { INSTRUMENTS, sizeText, type Instrument } from '@/audio/instruments';
 import { chooseSound, useChosenSound, useSoundState } from '@/audio/sound-setting';
@@ -71,10 +72,12 @@ export default function Me() {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => setOpen(open === key ? null : key);
   const [performLight, setPerformLight] = useState(() => readSetting(PERFORM_THEME) === 'light');
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
   const sound = useChosenSound();
   const signedIn = s.status === 'signedIn';
 
-  if (signedIn && (s.loadingMe || !s.profile)) return <Loading />;
+  if (signedIn && (s.loadingMe || !s.profile)) return <AccountLoading />;
 
   const offlineValue = summary ? `Updated ${sinceText(summary.at)}` : signedIn ? 'Nothing saved yet' : '';
   const settings = (
@@ -167,15 +170,25 @@ export default function Me() {
           <Password onDone={() => setOpen(null)} />
         </Row>
         <Row icon={<SignOutIcon color={colors.danger} />} label="Sign out" danger open={open === 'signout'} onPress={() => toggle('signout')}>
-          <Text style={styles.help}>Sign out of SolfaScores on this phone? What’s saved for offline stays until you clear it.</Text>
+          <Text style={styles.help}>Sign out of SolfaScores on this phone? The songs and services saved for offline, and any messages still waiting to be sent, are removed from it.</Text>
+          {signOutError ? <ErrorText message={signOutError} /> : null}
           <View style={styles.wrap}>
             <Button
               small
               kind="danger"
               label="Sign out"
+              busy={signingOut}
               onPress={async () => {
-                await s.signOut();
-                router.replace('/welcome');
+                setSigningOut(true);
+                setSignOutError(null);
+                try {
+                  await s.signOut();
+                  router.replace('/welcome');
+                } catch (e) {
+                  setSignOutError(e instanceof Error ? e.message : 'You weren’t signed out. Try again.');
+                } finally {
+                  setSigningOut(false);
+                }
               }}
             />
             <Button small kind="ghost" label="Cancel" onPress={() => setOpen(null)} />

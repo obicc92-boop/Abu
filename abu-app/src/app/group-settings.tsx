@@ -44,6 +44,14 @@ function Editor({ group }: { group: MyGroup }) {
   const [title, setTitle] = useState(group.leader_title);
   const [sections, setSections] = useState<string[]>(group.sections);
   const [adding, setAdding] = useState('');
+  const [newCode, setNewCode] = useState(false);
+  const code = useMutation({
+    mutationFn: () => api.newInviteCode(group.id),
+    onSuccess: async () => {
+      setNewCode(false);
+      await s.refresh();
+    },
+  });
 
   const personal = group.type === 'personal';
   const save = useMutation({
@@ -103,6 +111,24 @@ function Editor({ group }: { group: MyGroup }) {
           </Card>
         </>
       )}
+
+      {!personal && group.invite_code ? (
+        <Card>
+          <Kicker>Invite code</Kicker>
+          <Text style={styles.small}>
+            {group.invite_code}: anyone with it can join{group.requires_approval ? ' once you let them in' : ''}. If it has gone further than your group, make a new one; the old code stops working, and those already in stay in.
+          </Text>
+          {newCode ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Button small kind="danger" label="Yes, make a new code" onPress={() => code.mutate()} busy={code.isPending} />
+              <Button small kind="ghost" label="Keep this one" onPress={() => setNewCode(false)} />
+            </View>
+          ) : (
+            <Button small kind="ghost" label="Make a new code" onPress={() => setNewCode(true)} style={{ alignSelf: 'flex-start' }} />
+          )}
+          {code.error ? <ErrorText message={code.error.message} /> : null}
+        </Card>
+      ) : null}
 
       <Card>
         <Kicker>Song order sections</Kicker>

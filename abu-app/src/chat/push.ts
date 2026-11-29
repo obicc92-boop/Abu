@@ -68,9 +68,17 @@ export async function refreshSubscription(): Promise<void> {
 }
 
 /** A notification tapped (or the one that opened the app): its chat. Returns the listener's removal. */
+/** The notification tapped last that was opened. */
+const TAPPED_KEY = 'abu.notification-tapped';
+
 export function openNotificationTaps(): () => void {
   const go = (r: Notifications.NotificationResponse | null) => {
-    const url = (r?.notification.request.content.data as { url?: string } | undefined)?.url;
+    if (!r) return;
+    // The last tap is still there each time the app starts: each one opens its chat once.
+    const id = `${r.notification.request.identifier}:${r.notification.date}`;
+    if (readSetting(TAPPED_KEY) === id) return;
+    writeSetting(TAPPED_KEY, id);
+    const url = (r.notification.request.content.data as { url?: string } | undefined)?.url;
     if (typeof url === 'string' && url.startsWith('/')) router.push(url as never);
   };
   void Notifications.getLastNotificationResponseAsync().then(go);

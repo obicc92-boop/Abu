@@ -72,7 +72,7 @@ describe('Signing up', () => {
 describe('Groups', () => {
   it('starting a group makes you its leader, with sections for the group type', async () => {
     const { db, id, group } = await world();
-    expect(group.invite_code).toMatch(/^STM\d{3}$/);
+    expect(group.invite_code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     expect(group.leader_title).toBe('Choirmaster');
     expect(group.sections[0]).toBe('Entrance');
     expect((await myGroups(db, id.emeka)).find((g) => g.id === group.id)?.role).toBe('leader');

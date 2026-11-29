@@ -16,7 +16,7 @@ const LINE_WIDTH = 1700;
 export const MAX_PAGES = 8;
 
 interface PdfJs {
-  getDocument(src: { data: ArrayBuffer; wasmUrl: string; standardFontDataUrl: string }): { promise: Promise<PdfDoc> };
+  getDocument(src: { data: ArrayBuffer; wasmUrl: string; standardFontDataUrl: string; isEvalSupported?: boolean }): { promise: Promise<PdfDoc> };
   OPS: PdfOps;
 }
 interface PdfDoc {
@@ -65,7 +65,8 @@ export async function loadPages(files: { file: Blob; type: string }[]): Promise<
   for (const { file, type } of files) {
     if (type === 'application/pdf') {
       const lib = await pdfjs();
-      const doc = await lib.getDocument({ data: await file.arrayBuffer(), wasmUrl: '/pdfjs/wasm/', standardFontDataUrl: '/pdfjs/standard_fonts/' }).promise;
+      // Never compiling a PDF's fonts into code (a PDF can be anyone's file): pdf.js's own advice against crafted PDFs.
+      const doc = await lib.getDocument({ data: await file.arrayBuffer(), wasmUrl: '/pdfjs/wasm/', standardFontDataUrl: '/pdfjs/standard_fonts/', isEvalSupported: false }).promise;
       for (let n = 1; n <= doc.numPages; n++) {
         if (pages.length >= MAX_PAGES) {
           more = true;

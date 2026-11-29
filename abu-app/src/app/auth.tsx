@@ -25,7 +25,8 @@ const FORGOT_PASSWORD = false;
 
 export default function Auth() {
   const styles = useStyles();
-  const params = useLocalSearchParams<{ next?: Next; mode?: 'sign-in'; code?: string }>();
+  // `back`: the page to go back to once signed in (a song or a service opened from a link while signed out).
+  const params = useLocalSearchParams<{ next?: Next; mode?: 'sign-in'; code?: string; back?: string }>();
   const [mode, setMode] = useState<'sign-up' | 'sign-in'>(params.mode === 'sign-in' ? 'sign-in' : 'sign-up');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -41,8 +42,10 @@ export default function Auth() {
   useEffect(() => {
     if (!finished || status !== 'signedIn') return;
     if (params.next) router.replace({ pathname: `/${params.next}`, params: params.code ? { code: params.code } : {} });
+    // Only a page of the app itself (never another site's address).
+    else if (params.back && /^\/(song|event)\/[\w-]+$/.test(params.back)) router.replace(params.back as `/song/${string}`);
     else router.replace('/');
-  }, [finished, status, params.next, params.code]);
+  }, [finished, status, params.next, params.code, params.back]);
 
   const signingUp = mode === 'sign-up';
 
@@ -52,9 +55,11 @@ export default function Auth() {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your email address.');
     if (password.length < 8) return setError('Use a password of at least 8 characters.');
     setBusy(true);
-    const result = signingUp
-      ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
-      : await authClient.signIn.email({ email: email.trim(), password });
+    // A dropped connection throws rather than answering: say so, and let them try again.
+    const result = await (signingUp
+      ? authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
+      : authClient.signIn.email({ email: email.trim(), password })
+    ).catch(() => ({ error: { message: 'fetch', status: 0 } }));
     setBusy(false);
     if (result.error) {
       setError(friendlyAuthError(result.error.message, result.error.status, signingUp));
@@ -68,7 +73,7 @@ export default function Auth() {
 
   return (
     <Page>
-      <TopBar back title={signingUp ? 'Create your account' : 'Sign in'} subtitle={intro(params.next)} />
+      <TopBar back title={signingUp ? 'Create your account' : 'Sign in'} subtitle={intro(params.next, signingUp)} />
       <Card>
         {signingUp ? <Field label="Your name" value={name} onChangeText={setName} autoComplete="name" textContentType="name" placeholder="e.g. Adaeze Obi" /> : null}
         <Field
@@ -114,11 +119,11 @@ export default function Auth() {
   );
 }
 
-function intro(next?: Next): string {
+function intro(next: Next | undefined, signingUp: boolean): string {
   if (next === 'join') return 'Then join your group with its code.';
   if (next === 'create-group') return 'Then set up your group and invite members.';
   if (next === 'just-me') return 'Then pick the part you usually sing.';
-  return 'Welcome back.';
+  return signingUp ? 'Learn your part, and keep your choir’s songs in one place.' : 'Welcome back.';
 }
 
 function friendlyAuthError(message: string | undefined, status: number, signingUp: boolean): string {
@@ -126,6 +131,7 @@ function friendlyAuthError(message: string | undefined, status: number, signingU
   if (signingUp && (m.includes('exist') || status === 422)) return 'There’s already an account with that email. Sign in instead.';
   if (!signingUp && (status === 401 || m.includes('invalid'))) return 'That email and password don’t match. Check them and try again.';
   if (status === 0 || m.includes('fetch')) return 'No connection. Check your data or Wi-Fi and try again.';
+  if (status === 429) return 'Too many tries. Wait a minute, then try again.';
   return message || 'Something went wrong. Try again.';
 }
 

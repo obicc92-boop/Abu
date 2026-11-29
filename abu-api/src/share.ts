@@ -67,6 +67,9 @@ export async function sitePage(request: Request, env: Env): Promise<Response> {
   headers.delete('if-modified-since');
   const page = await env.ASSETS.fetch(new Request(url, { method: request.method, headers }));
   if (!page.ok || !(page.headers.get('content-type') ?? '').includes('text/html')) return page;
-  const preview = await previewFor(env.DB, url).catch(() => null);
+  // An invite's preview names its group: too many from one address in a minute (trying codes) get SolfaScores' own.
+  const ip = request.headers.get('cf-connecting-ip');
+  const tooMany = url.pathname.startsWith('/join') && ip && env.JOIN_LIMIT ? !(await env.JOIN_LIMIT.limit({ key: `preview:${ip}` })).success : false;
+  const preview = tooMany ? null : await previewFor(env.DB, url).catch(() => null);
   return preview ? withPreview(page, preview, url) : page;
 }

@@ -50,7 +50,8 @@ export function knownPushService(endpoint: string): boolean {
     const u = new URL(endpoint);
     return (
       u.protocol === 'https:' &&
-      /(^|\.)(googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com|push\.microsoft\.com)$/.test(u.hostname)
+      // The browsers' own push services only (Chrome and Edge on Android, Safari, Firefox, Edge on Windows).
+      /^(fcm\.googleapis\.com|android\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w-]+\.push\.apple\.com|[\w-]+\.notify\.windows\.com)$/.test(u.hostname)
     );
   } catch {
     return false;

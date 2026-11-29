@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { AccountLoading } from '@/components/account-loading';
 import { api, type GroupEvent } from '@/api/client';
 import { EventCard } from '@/components/event-card';
 import { CalendarIcon } from '@/components/icons';
@@ -37,7 +38,7 @@ export default function Schedule() {
       </Page>
     );
   }
-  if (!g || s.loadingMe) return <Loading />;
+  if (!g || s.loadingMe) return <AccountLoading />;
   if (g.status !== 'active') {
     return (
       <Page>

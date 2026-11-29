@@ -85,16 +85,18 @@ export class ChatRoom extends DurableObject<Env> {
         .bind(...due)
         .all<{ endpoint: string; kind: 'web' | 'expo'; user_id: string }>();
       const gone: string[] = [];
-      // Browsers: a push with nothing in it (the service worker asks what's new).
-      for (const { endpoint } of results.filter((r) => r.kind === 'web')) if ((await sendPush(this.env, endpoint)) === 'gone') gone.push(endpoint);
-      // Phones' own app: what's new, in the notification.
-      const phones = results.filter((r) => r.kind === 'expo');
       const pushes: ExpoPush[] = [];
-      for (const person of [...new Set(phones.map((r) => r.user_id))]) {
+      for (const person of [...new Set(results.map((r) => r.user_id))]) {
+        // Read meanwhile (on another phone): nothing to say. A browser must show something for every push it gets.
         const news = await latestUnread(this.env.DB, person);
         if (!news.count) continue;
         const url = news.chat_id ? `/chat/${encodeURIComponent(news.chat_id)}` : '/chats';
-        for (const r of phones.filter((x) => x.user_id === person)) pushes.push({ to: r.endpoint, title: news.title, body: news.body, data: { url } });
+        for (const r of results.filter((x) => x.user_id === person)) {
+          // Browsers: a push with nothing in it (the service worker asks what's new). Phones' own app: what's new, in it.
+          if (r.kind === 'web') {
+            if ((await sendPush(this.env, r.endpoint)) === 'gone') gone.push(r.endpoint);
+          } else pushes.push({ to: r.endpoint, title: news.title, body: news.body, data: { url } });
+        }
       }
       if (pushes.length) gone.push(...(await sendExpoPushes(pushes)));
       if (gone.length) await this.env.DB.batch(gone.map((endpoint) => this.env.DB.prepare('delete from push_subscriptions where endpoint = ?').bind(endpoint)));
@@ -105,6 +107,8 @@ export class ChatRoom extends DurableObject<Env> {
     await this.ctx.storage.put('pushed', last);
     const remaining = [...rest, ...later];
     await this.ctx.storage.put('push', remaining);
-    if (remaining.length) await this.ctx.storage.setAlarm(now + (rest.length ? 50 : PUSH_GAP_MS));
+    // The next batch straight away; else when the first of those waiting may be notified again.
+    if (rest.length) await this.ctx.storage.setAlarm(now + 50);
+    else if (later.length) await this.ctx.storage.setAlarm(Math.min(...later.map((p) => (last[p] ?? now) + PUSH_GAP_MS)));
   }
 }

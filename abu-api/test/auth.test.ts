@@ -55,7 +55,7 @@ describe('Onboarding', () => {
     });
     expect(created.status).toBe(201);
     const group = await created.json<{ id: string; invite_code: string; sections: string[] }>();
-    expect(group.invite_code).toMatch(/^STM\d{3}$/);
+    expect(group.invite_code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
     expect(group.sections[0]).toBe('Entrance');
 
     // Adaeze previews the group, then joins as an alto.

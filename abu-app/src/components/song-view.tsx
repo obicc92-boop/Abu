@@ -17,6 +17,7 @@ import { fonts } from '@/theme/tokens';
 import { CoverArt, type CoverSong } from './cover-art';
 import { useFollowLine } from './follow-line';
 import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
+import { Button } from './ui';
 import { Score, type BarActions } from './score';
 import { SongActions } from './song-actions';
 
@@ -29,6 +30,7 @@ import { SongActions } from './song-actions';
  */
 export function SongView({ id, banner }: { id: string; banner?: ReactNode }) {
   const styles = useStyles();
+  const signedOut = useSession().status === 'signedOut';
   const demo = DEMO_SONGS.find((s) => s.id === id);
   // Every song comes from the library; the demo songs are also built in, so they
   // open instantly and still play with no connection.
@@ -49,6 +51,12 @@ export function SongView({ id, banner }: { id: string; banner?: ReactNode }) {
     return (
       <SafeAreaView style={styles.page}>
         <TopBar title={shared.isPending ? 'Loading…' : 'Song not found'} subtitle={shared.isPending ? '' : 'It may have been removed, or it isn’t shared with you.'} />
+        {/* A group's song opened from a link while signed out: it may be theirs once they sign in. */}
+        {!shared.isPending && signedOut ? (
+          <View style={styles.body}>
+            <Button label="Sign in to see it" onPress={() => router.push({ pathname: '/auth', params: { mode: 'sign-in', back: `/song/${id}` } })} />
+          </View>
+        ) : null}
       </SafeAreaView>
     );
   }

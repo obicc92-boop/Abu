@@ -94,8 +94,8 @@ describe('Who sees what on Home', () => {
     expect(member.tags.find((t) => t.tag === hidden)?.songs).toBe(1);
     expect(member.collections.find((c) => c.tag === shared)?.covers.map((s) => s.id)).toEqual([ours, open]);
     expect(member.composers.find((c) => c.name === composer)).toMatchObject({ songs: 2, cover: { id: ours } });
-    // Everyone's plays together, but only of songs she can see.
-    expect(member.trending.find((s) => s.id === ours)?.plays).toBe(4);
+    // Everyone's plays together (each person once a day: Emeka's three count one), but only of songs she can see.
+    expect(member.trending.find((s) => s.id === ours)?.plays).toBe(2);
 
     // Emeka sees all three.
     const sharer = await home(emeka.cookie, shared);
@@ -124,15 +124,16 @@ describe('Home’s shelves', () => {
     const s5 = await share(emeka.cookie, { title: 'Five', tags: [tag] });
     const other = await share(emeka.cookie, { title: 'Another tag', tags: [unique('Other')] });
 
-    // Three played long ago (all time only), then One once and Two three times now.
+    // Three played long ago (all time only), then One once and Two by two people now (her three plays count once).
     await play(s3, adaeze.cookie, '2025-01-05');
     await play(s3, adaeze.cookie, '2025-01-06');
     await play(s1, adaeze.cookie);
     for (let n = 0; n < 3; n++) await play(s2, adaeze.cookie);
+    await play(s2, (await signUp('Ngozi Okafor')).cookie);
 
     const hers = await home(adaeze.cookie, tag);
     expect(ids(hers.trending)).toEqual([s2, s1, s3, s5]);
-    expect(hers.trending.map((s) => s.plays)).toEqual([3, 1, 0, 0]);
+    expect(hers.trending.map((s) => s.plays)).toEqual([2, 1, 0, 0]);
     expect(ids(hers.newest)).toEqual([s5, s4, s3, s2, s1]);
     expect(hers.newest.find((s) => s.id === s4)?.plays).toBe(0);
     expect(ids(hers.recent)).toEqual([s2, s1, s3]);
@@ -152,10 +153,11 @@ describe('Home’s shelves', () => {
 
     // Plays by everyone count together; a play dated well ahead doesn't count for trending.
     for (let n = 0; n < 3; n++) await play(s1, emeka.cookie);
+    await play(s1, (await signUp('Chiamaka Eze')).cookie);
     await play(s5, emeka.cookie, '2099-01-01');
     const now = await home(undefined, tag);
     expect(ids(now.trending)).toEqual([s1, s2, s3, s5]);
-    expect(now.trending.map((s) => s.plays)).toEqual([4, 3, 0, 0]);
+    expect(now.trending.map((s) => s.plays)).toEqual([3, 2, 0, 0]);
     expect(ids((await home(emeka.cookie, tag)).discover)).toEqual([s2, s3]);
 
     // Without a tag, the other song is there too.
@@ -200,7 +202,7 @@ describe('Home’s shelves', () => {
 });
 
 describe('Plays for trending', () => {
-  it('counts each song’s plays a day, everyone’s together, on the day each was played', async () => {
+  it('counts each song’s plays a day, everyone’s together and each person once, on the day each was played', async () => {
     const [emeka, adaeze] = [await signUp('Emeka Nwosu'), await signUp('Adaeze Obi')];
     const song = await share(emeka.cookie, { title: 'Counted' });
     await play(song, adaeze.cookie, '2026-11-20');
@@ -208,8 +210,9 @@ describe('Plays for trending', () => {
     await play(song, emeka.cookie, '2026-11-20');
     await play(song, adaeze.cookie, '2026-11-21');
     const { results } = await env.DB.prepare('select day, plays from song_days where song_id = ? order by day').bind(song).all();
+    // Adaeze twice on the 20th counts once: a song one person plays over and over isn't trending.
     expect(results).toEqual([
-      { day: '2026-11-20', plays: 3 },
+      { day: '2026-11-20', plays: 2 },
       { day: '2026-11-21', plays: 1 },
     ]);
     // A play with no day counts on today (UTC), as for your own week.

@@ -41,8 +41,12 @@ export function VoicePlayer({ mediaKey, localUri, durationMs, ink, track, label 
     },
     [],
   );
+  const loadingNow = useRef(false);
   const toggle = async () => {
+    // A second tap while it downloads would make two players.
+    if (loadingNow.current) return;
     if (!player.current) {
+      loadingNow.current = true;
       setLoading(true);
       setError(null);
       try {
@@ -62,6 +66,7 @@ export function VoicePlayer({ mediaKey, localUri, durationMs, ink, track, label 
         setError(e instanceof Error ? e.message : 'It didn’t load.');
         return;
       } finally {
+        loadingNow.current = false;
         setLoading(false);
       }
     }

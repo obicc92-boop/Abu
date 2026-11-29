@@ -417,6 +417,8 @@ function Editor({
 
   const fromGroup = choirs.find((g) => g.id === from);
   const canAddToRep = !editing && fromGroup?.role === 'leader';
+  // The new song made by a save that then failed (its sheet didn't upload), so Save again changes it.
+  const made = useRef<string | null>(null);
 
   const save = useMutation({
     // `anyway`: saved with the sol-fa's problems, as the person chose (owner's request, 21 November 2026).
@@ -431,7 +433,9 @@ function Editor({
         ...(anyway ? { ignore_problems: true } : {}),
         ...(choosesAudience ? { audience } : {}),
       };
-      const saved = editing ? await api.editSong(song!.id, input) : await api.shareSong({ ...input, shared_from_group: from });
+      // A new song already made by a save whose sheet then didn't upload is changed, not made twice.
+      const saved = editing ? await api.editSong(song!.id, input) : made.current ? await api.editSong(made.current, input) : await api.shareSong({ ...input, shared_from_group: from });
+      if (!editing) made.current = saved.id;
       if (removeSheet && !picked) await api.removeSheet(saved.id);
       if (picked) await api.attachSheet(saved.id, picked);
       if (!editing) {
@@ -451,6 +455,8 @@ function Editor({
       await queryClient.invalidateQueries({ queryKey: ['repertoire'] });
       await queryClient.invalidateQueries({ queryKey: ['song', saved.id] });
       await queryClient.invalidateQueries({ queryKey: ['songForMe', saved.id] });
+      // Home's rows play the music they were given: the new notes, not the old.
+      void queryClient.invalidateQueries({ queryKey: ['home'] });
       const home = { pathname: '/song/[id]', params: { id: saved.id } } as const;
       // An edit goes back to the song's page it came from (fetched afresh), so Back from there leaves the song;
       // from Write it, step 1 is under this page: both make way for the song.
@@ -464,8 +470,11 @@ function Editor({
   const remove = useMutation({
     mutationFn: () => api.deleteSong(song!.id),
     onSuccess: async () => {
+      // Gone from what's kept too, and from the history: Back mustn't open it again.
+      queryClient.removeQueries({ queryKey: ['song', song!.id] });
+      void queryClient.invalidateQueries({ queryKey: ['home'] });
       await queryClient.invalidateQueries({ queryKey: ['songs'] });
-      router.replace('/songs');
+      router.dismissTo('/songs');
     },
   });
 
@@ -483,7 +492,7 @@ function Editor({
 
   const problems = !empty && parsed.errors.length > 0;
   const blocked = !title.trim() || problems;
-  const why = !title.trim() ? 'Give the song a title to save it: tap Change at the top.' : null;
+  const why = !title.trim() ? `Give the song a title to save it${details ? ', at the top' : ': tap Change at the top'}.` : null;
   // The scanned sheet, attached as it came: said so, and it can be opened to see it.
   const scannedSheet = !!picked && picked === draft?.sheet;
   const viewSheet = () => {

@@ -7,6 +7,8 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 import { onlineManager, QueryClient, type Query } from '@tanstack/react-query';
 import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client';
 
+import { forgetChatMedia } from '@/chat/forget-media';
+
 import { offlineStorage } from './offline-store';
 
 /**
@@ -53,5 +55,6 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
 export async function clearOfflineData(): Promise<void> {
   queryClient.clear();
   await persister.removeClient();
-  if (typeof caches !== 'undefined') await caches.delete('abu-chat-media').catch(() => false);
+  // Chats' recordings and photos kept on the phone (the service worker's cache, or the app's).
+  await forgetChatMedia().catch(() => {});
 }

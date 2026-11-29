@@ -8,7 +8,7 @@
  * part's members and the group's leaders; 'd:<group>:<a>:<b>' two of its members (ids in order). A chat's row is made
  * the first time it's opened. Leaders delete any message in the group and part chats; anyone their own.
  */
-import { badRequest, forbidden, notFound } from '../errors';
+import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { membershipOf, newId, nowIso, type Membership } from './access';
 import { getSong } from './songs';
 
@@ -37,7 +37,8 @@ export function parseChatId(id: string): ParsedChat | null {
   const [kind, groupId, ...rest] = id.split(':');
   if (!groupId) return null;
   if (kind === 'g' && rest.length === 0) return { id, kind: 'group', groupId, part: null, users: null };
-  if (kind === 'p' && rest.length === 1 && rest[0]) return { id, kind: 'part', groupId, part: rest[0], users: null };
+  // A part's name may itself hold a ':' ("Soprano: 1st"); group ids never do.
+  if (kind === 'p' && rest.length >= 1 && rest.join(':')) return { id, kind: 'part', groupId, part: rest.join(':'), users: null };
   if (kind === 'd' && rest.length === 2 && rest[0] && rest[1] && rest[0] < rest[1]) return { id, kind: 'direct', groupId, part: null, users: [rest[0], rest[1]] };
   return null;
 }
@@ -121,13 +122,13 @@ export async function listChats(db: D1Database, me: string, groupId: string): Pr
     .prepare(
       `select c.id, c.kind, c.part, c.leaders_only, c.user_a, c.user_b, c.last_message_at,
          (select count(*) from messages x where x.chat_id = c.id and x.deleted_at is null and coalesce(x.sender_id, '') <> ?1
-            and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ?3)) as unread,
+            and x.created_at > max(coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ''), ?3)) as unread,
          (select count(*) from messages x join message_mentions mm on mm.message_id = x.id and mm.user_id = ?1
           where x.chat_id = c.id and x.deleted_at is null
-            and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ?3)) as mentioned
+            and x.created_at > max(coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ''), ?3)) as mentioned
        from chats c
        where c.group_id = ?2 and (c.id in (${ids.map((_, i) => `?${i + 4}`).join(', ')})
-         or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1) and c.last_message_at is not null))`,
+         or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1) and c.last_message_at is not null and ${OTHER_ACTIVE}))`,
     )
     .bind(me, groupId, m.joined_at, ...ids)
     .all<{ id: string; kind: ChatKind; part: string | null; leaders_only: number; user_a: string | null; user_b: string | null; last_message_at: string | null; unread: number; mentioned: number }>();
@@ -141,19 +142,19 @@ export async function listChats(db: D1Database, me: string, groupId: string): Pr
           .prepare(
             `select m.chat_id, m.kind, m.body, m.created_at, m.deleted_at, m.sender_id, p.display_name as sender_name from messages m
              left join profiles p on p.id = m.sender_id
-             where m.chat_id in (${results.map(() => '?').join(', ')})
+             where m.chat_id in (select value from json_each(?))
                and m.created_at = (select max(created_at) from messages y where y.chat_id = m.chat_id)`,
           )
-          .bind(...results.map((r) => r.id))
+          .bind(JSON.stringify(results.map((r) => r.id)))
           .all<{ chat_id: string; kind: MessageKind; body: string; created_at: string; deleted_at: string | null; sender_id: string | null; sender_name: string | null }>()
       : Promise.resolve({ results: [] }),
     otherIds.length
       ? db
           .prepare(
             `select p.id, p.display_name, p.avatar_key, m.part from profiles p left join memberships m on m.user_id = p.id and m.group_id = ?
-             where p.id in (${otherIds.map(() => '?').join(', ')})`,
+             where p.id in (select value from json_each(?))`,
           )
-          .bind(groupId, ...otherIds)
+          .bind(groupId, JSON.stringify(otherIds))
           .all<{ id: string; display_name: string; avatar_key: string | null; part: string | null }>()
       : Promise.resolve({ results: [] }),
   ]);
@@ -180,6 +181,19 @@ export async function listChats(db: D1Database, me: string, groupId: string): Pr
     .sort((a, b) => order(a) - order(b) || (b.last?.created_at ?? '').localeCompare(a.last?.created_at ?? '') || a.name.localeCompare(b.name));
 }
 
+/** A direct chat's other person is still in its group (as SQL on `c`, with ?1 you). */
+const OTHER_ACTIVE = `exists (select 1 from memberships o where o.group_id = c.group_id and o.status = 'active'
+  and o.user_id = case when c.user_a = ?1 then c.user_b else c.user_a end)`;
+/**
+ * The chats whose messages count for you (as SQL on `c`, with `m` your membership and ?1 you): the group chat; your
+ * part's (a leader, every part someone's in); your direct chats with someone still in the group.
+ */
+const COUNTED = `(c.kind = 'group'
+  or (c.kind = 'part' and (c.part = m.part or (m.role = 'leader' and exists (select 1 from memberships pm where pm.group_id = c.group_id and pm.part = c.part and pm.status = 'active'))))
+  or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1) and ${OTHER_ACTIVE}))`;
+/** Unread: after you last read the chat, and never before you joined (?1 you, `m` your membership). */
+const UNREAD = `x.created_at > max(coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), ''), m.joined_at)`;
+
 /** Unread messages in all your groups' chats (the Chats tab's badge), and the newest one's chat. */
 export async function unreadTotal(db: D1Database, me: string): Promise<number> {
   const row = await db
@@ -187,8 +201,7 @@ export async function unreadTotal(db: D1Database, me: string): Promise<number> {
       `select count(*) as n from messages x join chats c on c.id = x.chat_id
        join memberships m on m.group_id = c.group_id and m.user_id = ?1 and m.status = 'active'
        where x.deleted_at is null and coalesce(x.sender_id, '') <> ?1
-         and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), m.joined_at)
-         and (c.kind = 'group' or (c.kind = 'part' and (c.part = m.part or m.role = 'leader')) or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1)))`,
+         and ${UNREAD} and ${COUNTED}`,
     )
     .bind(me)
     .first<{ n: number }>();
@@ -306,11 +319,13 @@ async function withReactions(db: D1Database, me: string, rows: MessageRow[]): Pr
 export async function listMessages(db: D1Database, me: string, chatId: string, at: { before?: string; after?: string } = {}): Promise<Message[]> {
   await openChat(db, me, chatId);
   const where = at.before ? 'and m.created_at < ?' : at.after ? 'and m.created_at > ?' : '';
+  // After a time: the next 50 from it (the app asks again while it gets 50), not the newest 50, which would skip some.
+  const order = at.after ? 'asc' : 'desc';
   const { results } = await db
-    .prepare(`${SELECT_MESSAGES} where m.chat_id = ? ${where} order by m.created_at desc, m.id desc limit ${PAGE}`)
+    .prepare(`${SELECT_MESSAGES} where m.chat_id = ? ${where} order by m.created_at ${order}, m.id ${order} limit ${PAGE}`)
     .bind(chatId, ...(at.before ? [at.before] : at.after ? [at.after] : []))
     .all<MessageRow>();
-  return withReactions(db, me, results);
+  return withReactions(db, me, at.after ? results.reverse() : results);
 }
 
 export async function getMessage(db: D1Database, me: string, messageId: string): Promise<Message> {
@@ -343,6 +358,21 @@ function mentionsIn(people: string[], me: string, mentions: unknown): string[] {
   return [...new Set(mentions.filter((m): m is string => typeof m === 'string' && m !== me && people.includes(m)))].slice(0, 50);
 }
 
+/** A chat's files: a recording or a photo, by type, with its file's ending. */
+export const CHAT_MEDIA_TYPES: Record<string, string> = {
+  'audio/webm': 'webm',
+  'audio/ogg': 'ogg',
+  'audio/mp4': 'm4a',
+  'audio/aac': 'aac',
+  'audio/mpeg': 'mp3',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
+
+/** A photo's width or height, as the app measured it: a whole number of pixels, or none. */
+const size = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(1, Math.min(10_000, Math.round(n))) : null);
+
 /** Where a chat's files go in the abu-chat bucket: under the chat, so a file is only ever served to its chat. */
 export const mediaPrefix = (chatId: string) => `chats/${chatId}/`;
 
@@ -365,8 +395,13 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
   if (kind === 'text' && !body) throw badRequest('Write something first.');
   let media: { key: string; type: string } | null = null;
   if (kind !== 'text') {
-    if (!input.media_key?.startsWith(mediaPrefix(chatId)) || !input.media_type) throw badRequest('The recording or picture didn’t arrive. Try again.');
-    media = { key: input.media_key, type: input.media_type };
+    const file = input.media_key?.startsWith(mediaPrefix(chatId)) ? input.media_key.slice(mediaPrefix(chatId).length) : '';
+    const type = (input.media_type ?? '').split(';')[0].trim().toLowerCase();
+    const audio = kind === 'voice' || kind === 'singing';
+    if (!/^[0-9a-f-]{36}\.(webm|ogg|m4a|aac|mp3|jpg|png|webp)$/.test(file) || !(type in CHAT_MEDIA_TYPES) || audio !== type.startsWith('audio/')) {
+      throw badRequest('The recording or picture didn’t arrive. Try again.');
+    }
+    media = { key: input.media_key!, type };
   }
   if ((kind === 'voice' || kind === 'singing') && !(input.duration_ms && input.duration_ms > 0 && input.duration_ms <= RECORDING_MS + 2000)) {
     throw badRequest('A recording can be up to 5 minutes.');
@@ -385,7 +420,8 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
   const now = nowIso();
   const people = await chatPeople(db, chat);
   const mentioned = mentionsIn(people, me, input.mentions);
-  await db.batch([
+  try {
+    await db.batch([
     db
       .prepare(
         `insert into messages (id, chat_id, sender_id, kind, body, media_key, media_type, duration_ms, width, height, song_id, song_title, part, reply_to, created_at, client_id)
@@ -400,11 +436,11 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
         media?.key ?? null,
         media?.type ?? null,
         kind === 'voice' || kind === 'singing' ? Math.round(input.duration_ms!) : null,
-        kind === 'photo' ? (input.width ?? null) : null,
-        kind === 'photo' ? (input.height ?? null) : null,
+        kind === 'photo' ? size(input.width) : null,
+        kind === 'photo' ? size(input.height) : null,
         song?.id ?? null,
         song?.title ?? null,
-        kind === 'singing' ? (input.part ?? m.part ?? null) : null,
+        kind === 'singing' ? ((typeof input.part === 'string' ? input.part.trim().slice(0, 12) : '') || m.part || null) : null,
         input.reply_to ?? null,
         now,
         clientId,
@@ -413,6 +449,16 @@ export async function sendMessage(db: D1Database, me: string, chatId: string, in
     db.prepare('update chats set last_message_at = ? where id = ?').bind(now, chatId),
     db.prepare('insert into chat_reads (chat_id, user_id, read_at) values (?, ?, ?) on conflict do update set read_at = excluded.read_at').bind(chatId, me, now),
   ]);
+  } catch (e) {
+    // The same message sent twice at once (an outbox in two tabs): the first is kept, and this one answered with it.
+    const why = String((e as Error).message ?? e);
+    if (clientId && why.includes('client_id')) {
+      const sent = await db.prepare('select id from messages where sender_id = ? and client_id = ?').bind(me, clientId).first<{ id: string }>();
+      if (sent) return { message: await getMessage(db, me, sent.id), people, groupId: chat.groupId, mentioned: [], again: true };
+    }
+    if (why.includes('media_key')) throw conflict('That recording or picture is already in a message.');
+    throw e;
+  }
   return { message: await getMessage(db, me, id), people, groupId: chat.groupId, mentioned, again: false };
 }
 
@@ -499,9 +545,9 @@ export async function chatDetails(db: D1Database, me: string, chatId: string) {
         await db
           .prepare(
             `select p.id, p.display_name as name, p.avatar_key, ms.part, ms.role from profiles p left join memberships ms on ms.user_id = p.id and ms.group_id = ?
-             where p.id in (${people.map(() => '?').join(', ')}) order by p.display_name collate nocase`,
+             where p.id in (select value from json_each(?)) order by p.display_name collate nocase`,
           )
-          .bind(chat.groupId, ...people)
+          .bind(chat.groupId, JSON.stringify(people))
           .all<{ id: string; name: string; avatar_key: string | null; part: string | null; role: string | null }>()
       ).results
     : [];
@@ -533,8 +579,7 @@ export async function latestUnread(db: D1Database, me: string): Promise<{ count:
        join memberships m on m.group_id = c.group_id and m.user_id = ?1 and m.status = 'active'
        left join profiles p on p.id = x.sender_id
        where x.deleted_at is null and coalesce(x.sender_id, '') <> ?1
-         and x.created_at > coalesce((select read_at from chat_reads r where r.chat_id = c.id and r.user_id = ?1), m.joined_at)
-         and (c.kind = 'group' or (c.kind = 'part' and (c.part = m.part or m.role = 'leader')) or (c.kind = 'direct' and (c.user_a = ?1 or c.user_b = ?1)))
+         and ${UNREAD} and ${COUNTED}
        order by x.created_at desc limit 1`,
     )
     .bind(me)

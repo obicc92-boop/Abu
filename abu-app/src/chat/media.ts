@@ -10,18 +10,18 @@ import { useEffect, useState } from 'react';
 import { chatMediaUrl, type ChatMessage } from '@/api/client';
 import { authCookie } from '@/auth/client';
 
-let cookie: string | null = null;
+/** The session's cookie, asked for each time (never kept here: after signing in as someone else it changes). */
 const headers = async (): Promise<Record<string, string>> => {
-  cookie ??= await authCookie();
+  const cookie = await authCookie();
   return cookie ? { Cookie: cookie } : {};
 };
 
 /** The session cookie for an image's request (the files are the chat's only). */
 export function useMediaHeaders(): Record<string, string> | undefined {
-  const [h, setH] = useState<Record<string, string> | undefined>(cookie ? { Cookie: cookie } : undefined);
+  const [h, setH] = useState<Record<string, string> | undefined>(undefined);
   useEffect(() => {
-    if (!h) void headers().then(setH);
-  }, [h]);
+    void headers().then(setH);
+  }, []);
   return h;
 }
 

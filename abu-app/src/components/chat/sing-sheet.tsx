@@ -5,7 +5,7 @@
  * record, listen back, and send with a word if you like ("Is bar 3 right?").
  */
 import { useQuery } from '@tanstack/react-query';
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useEffect, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 
 import { api, type ChatSummary } from '@/api/client';
@@ -47,6 +47,13 @@ export function SingSheet({
   const query = useDeferredValue(q.trim());
   const recorder = useRecorder();
   const [take, setTake] = useState<(Recording & { url: string }) | null>(null);
+  // A take listened back to in a browser is in memory: let go when it's replaced, sent or the sheet closes.
+  useEffect(
+    () => () => {
+      if (take?.url.startsWith('blob:')) URL.revokeObjectURL(take.url);
+    },
+    [take],
+  );
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -24,6 +24,8 @@ export default function Join() {
   const [part, setPart] = useState<string | null>(null);
 
   const preview = useQuery({ queryKey: ['preview', lookup], queryFn: () => api.preview(lookup), enabled: status === 'signedIn' && lookup.length === 6, retry: false });
+  // The same code again (after "Something went wrong"): asked again, as setting it again would do nothing.
+  const find = () => (code === lookup ? void preview.refetch() : setLookup(code));
   const join = useMutation({
     mutationFn: () => api.join(lookup, part),
     onSuccess: async (m) => {
@@ -51,12 +53,12 @@ export default function Join() {
             onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
             autoCapitalize="characters"
             autoCorrect={false}
-            placeholder="STM482"
+            placeholder="K7MQ4X"
             style={styles.code}
-            onSubmitEditing={() => setLookup(code)}
+            onSubmitEditing={find}
             error={preview.error ? preview.error.message : null}
           />
-          <Button label="Find my group" onPress={() => setLookup(code)} disabled={code.length !== 6} busy={preview.isFetching} />
+          <Button label="Find my group" onPress={find} disabled={code.length !== 6} busy={preview.isFetching} />
         </Card>
       ) : waiting ? (
         <Card>

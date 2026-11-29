@@ -92,14 +92,18 @@ function Editor({ event }: { event?: GroupEvent }) {
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ['events'] });
       await queryClient.invalidateQueries({ queryKey: ['event', saved.id] });
-      router.replace({ pathname: '/event/[id]', params: { id: saved.id } });
+      // An edit goes back to the service's page under it; a new one opens its page in place of this.
+      if (editing && router.canGoBack()) router.back();
+      else router.replace({ pathname: '/event/[id]', params: { id: saved.id } });
     },
   });
   const remove = useMutation({
     mutationFn: () => api.deleteEvent(event!.id),
     onSuccess: async () => {
+      // Gone from what's kept too, and from the history: Back mustn't open it again.
+      queryClient.removeQueries({ queryKey: ['event', event!.id] });
       await queryClient.invalidateQueries({ queryKey: ['events'] });
-      router.replace('/schedule');
+      router.dismissTo('/schedule');
     },
   });
 
@@ -191,7 +195,7 @@ function Editor({ event }: { event?: GroupEvent }) {
 
       {save.error ? <ErrorText message={save.error.message} /> : null}
       <Button label={editing ? 'Save changes' : personal ? 'Make setlist' : 'Plan it'} onPress={() => save.mutate()} disabled={!valid} busy={save.isPending} />
-      {!valid ? <Body muted style={{ textAlign: 'center' }}>Choose a date and a time.</Body> : null}
+      {!valid ? <Body muted style={{ textAlign: 'center' }}>{!shownTitle.trim() ? 'Give it a title.' : 'Choose a date and a time.'}</Body> : null}
 
       {editing ? (
         confirmDelete ? (

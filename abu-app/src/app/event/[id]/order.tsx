@@ -97,7 +97,11 @@ function OrderEditor({ details, group, reload }: { details: EventDetails; group:
   const [adding, setAdding] = useState<string | null>(null);
 
   // One request at a time, in the order the taps happened.
-  const { run: queue, idle, busy, error } = useSerial(() => void queryClient.invalidateQueries({ queryKey: ['events'] }));
+  // The service's own page and Home's cards show the order too (left with Back, not only Done).
+  const { run: queue, idle, busy, error } = useSerial(() => {
+    void queryClient.invalidateQueries({ queryKey: ['events'] });
+    void queryClient.invalidateQueries({ queryKey: ['event', e.id] });
+  });
   const saveSeq = useRef(0);
   const saveOrder = () => {
     const seq = ++saveSeq.current;

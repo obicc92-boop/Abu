@@ -351,12 +351,12 @@ export async function songVersions(db: D1Database, me: string, songId: string): 
 }
 
 /** Brings an earlier version back, keeping the song as it is now as a version too. */
-export async function bringBackVersion(db: D1Database, me: string, songId: string, versionId: string): Promise<Song> {
+export async function bringBackVersion(db: D1Database, me: string, songId: string, versionId: string, admin = false): Promise<Song> {
   const version = (await songVersions(db, me, songId)).find((v) => v.id === versionId);
   if (!version) throw notFound('That version isn’t kept any more.');
   // It was saved once: bring it back as it was, even if its bars don't all add up.
   const { title, composer, doh, time_signature, tags, solfa } = version;
-  return editSong(db, me, songId, { title, composer, doh, time_signature, tags, solfa, ignore_problems: true });
+  return editSong(db, me, songId, { title, composer, doh, time_signature, tags, solfa, ignore_problems: true }, admin);
 }
 
 /**
