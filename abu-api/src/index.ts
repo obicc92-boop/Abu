@@ -83,7 +83,7 @@ import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notic
 import { leaderTodo } from './domain/todo';
 import { approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
 import { deleteAccount } from './domain/account';
-import { alertPeople, recentAlerts, type Alert } from './alerts';
+import { alertPeople, listAlerts, markAlertsRead, recentAlerts, type Alert } from './alerts';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
   addToRepertoire,
@@ -294,7 +294,7 @@ async function tellApprover(c: { env: Env; executionCtx: { waitUntil(p: Promise<
   const who = (await c.env.DB.prepare('select display_name from profiles where id = ?').bind(c.get('userId')).first<{ display_name: string }>())?.display_name ?? 'Someone';
   const people = (approver?.ids ?? []).filter((p) => p !== c.get('userId'));
   c.executionCtx.waitUntil(
-    alertPeople(c.env, people, { title: `A change to “${song.title}”`, body: `${who} suggested a change. Look at it, then put it in or say no.`, url: `/song/${song.id}` }).catch((e: unknown) =>
+    alertPeople(c.env, people, { title: `A change to “${song.title}”`, body: `${who} suggested a change. Look at it, then put it in or say no.`, url: `/song/${song.id}`, kind: 'song' }).catch((e: unknown) =>
       console.error('alerts:', e),
     ),
   );
@@ -332,7 +332,7 @@ const tellWriter = (c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>
 const nameOf = async (db: D1Database, id: string) => (await db.prepare('select display_name from profiles where id = ?').bind(id).first<{ display_name: string }>())?.display_name ?? 'The group’s leader';
 app.post('/song-edits/:id/approve', signedIn, async (c) => {
   const { song, proposedBy } = await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'));
-  tellWriter(c, proposedBy, { title: `Your change to “${song.title}” is in`, body: `${await nameOf(c.env.DB, c.get('userId'))} put it in.`, url: `/song/${song.id}` });
+  tellWriter(c, proposedBy, { title: `Your change to “${song.title}” is in`, body: `${await nameOf(c.env.DB, c.get('userId'))} put it in.`, url: `/song/${song.id}`, kind: 'song' });
   return c.json(song);
 });
 app.post('/song-edits/:id/decline', signedIn, async (c) => {
@@ -342,6 +342,7 @@ app.post('/song-edits/:id/decline', signedIn, async (c) => {
     title: `Your change to “${song.title}”`,
     body: `${await nameOf(c.env.DB, c.get('userId'))} said no${said ? `: “${said}”` : '.'}`,
     url: `/song/${song.id}`,
+    kind: 'song',
   });
   return c.json({ ok: true });
 });
@@ -947,7 +948,25 @@ app.get('/groups/:id/notices', async (c) => c.json(await listNotices(c.env.DB, c
 /** Leaders and part leaders post, to everyone or to one part (`part`). */
 app.post('/groups/:id/notices', async (c) => {
   const b = await body(c);
-  return c.json(await postNotice(c.env.DB, c.get('userId'), c.req.param('id'), text(b, 'body') ?? '', part(b)), 201);
+  const me = c.get('userId');
+  const groupId = c.req.param('id');
+  const notice = await postNotice(c.env.DB, me, groupId, text(b, 'body') ?? '', part(b));
+  // Its readers told (under the bell, and a notification): the group, or the part it's for.
+  c.executionCtx.waitUntil(
+    (async () => {
+      const g = await c.env.DB.prepare('select name from groups where id = ?').bind(groupId).first<{ name: string }>();
+      const { results } = await c.env.DB
+        .prepare(`select user_id from memberships where group_id = ? and status = 'active' and user_id <> ? and (? is null or part = ?)`)
+        .bind(groupId, me, notice.part, notice.part)
+        .all<{ user_id: string }>();
+      await alertPeople(
+        c.env,
+        results.map((r) => r.user_id),
+        { title: `${notice.author_name ?? 'A leader'} · ${g?.name ?? 'your group'}`, body: notice.body.replace(/\s+/g, ' ').slice(0, 160), url: '/group', kind: 'notice' },
+      );
+    })().catch((e: unknown) => console.error('alerts:', e)),
+  );
+  return c.json(notice, 201);
 });
 
 /** Leaders pin or unpin. */
@@ -986,6 +1005,14 @@ app.get('/chats', async (c) => {
 app.get('/chats/unread', async (c) => c.json({ total: await unreadTotal(c.env.DB, c.get('userId')) }));
 /** For the service worker, as a notification arrives: what's newest and unread. */
 app.get('/chats/latest-unread', async (c) => c.json(await latestUnread(c.env.DB, c.get('userId'))));
+/** The bell at the top of Home: your alerts of the last 30 days, and seeing them. */
+app.use('/alerts', signedIn);
+app.use('/alerts/*', signedIn);
+app.get('/alerts', async (c) => c.json(await listAlerts(c.env.DB, c.get('userId'))));
+app.post('/alerts/read', async (c) => {
+  await markAlertsRead(c.env.DB, c.get('userId'));
+  return c.json({ ok: true });
+});
 /** For the service worker, as a notification arrives: the last few minutes' alerts (src/alerts.ts) and the newest message. */
 app.get('/push/latest', async (c) => c.json({ alerts: await recentAlerts(c.env.DB, c.get('userId')), chat: await latestUnread(c.env.DB, c.get('userId')) }));
 app.get('/chats/:id', async (c) => c.json(await chatDetails(c.env.DB, c.get('userId'), c.req.param('id'))));

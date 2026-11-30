@@ -7,15 +7,15 @@
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { api, avatarUrl, type ChatSummary } from '@/api/client';
 import { BottomSheet } from '@/components/bottom-sheet';
+import { PushCard } from '@/components/push-card';
 import { Avatar, Body, Button, Card, ErrorText, Loading, Page, TopBar } from '@/components/ui';
 import { directChatId } from '@/chat/ids';
 import { useLiveEvents } from '@/chat/live';
-import { notificationsState, turnOnNotifications, type NotificationsState } from '@/chat/push';
 import { dayKey, fmtDate, fmtTime } from '@/lib/dates';
 import { partName, partPlural } from '@/solfa';
 import { useSession } from '@/state/session';
@@ -75,7 +75,7 @@ export default function ChatsScreen() {
   return (
     <Page>
       <TopBar back title="Chats" subtitle={group.name} right={<Button small label="New message" onPress={() => setWriting(true)} />} />
-      <Notifications />
+      <PushCard />
       {chats.isPending ? <Loading /> : null}
       {chats.error ? <ErrorText message={chats.error.message} /> : null}
       <View style={styles.list}>
@@ -159,47 +159,6 @@ function NewMessage({ open, onClose, groupId }: { open: boolean; onClose(): void
       ))}
       {members.data && !people.length ? <Body muted>Nobody else is in the group yet. Invite them from the Group tab.</Body> : null}
     </BottomSheet>
-  );
-}
-
-/** Turning on notifications of new messages, once, at the top of the chats. */
-function Notifications() {
-  const styles = useStyles();
-  const [state, setState] = useState<NotificationsState | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    void notificationsState().then(setState);
-  }, []);
-  if (!state || state === 'on' || state === 'unsupported') return null;
-  return (
-    <Card tone="sand">
-      <Text style={styles.cardTitle}>Know when someone writes</Text>
-      {state === 'needs-install' ? (
-        <Body muted>On an iPhone, notifications come once SolfaScores is on your Home Screen: tap Share, then “Add to Home Screen”, and open it from there.</Body>
-      ) : state === 'blocked' ? (
-        <Body muted>Notifications are blocked for SolfaScores. Allow them in your browser’s settings for this site (the padlock by the address).</Body>
-      ) : (
-        <>
-          <Body muted>Get a notification for new messages, even when SolfaScores is closed.</Body>
-          <Button
-            small
-            label="Turn on notifications"
-            busy={busy}
-            onPress={() => {
-              setBusy(true);
-              setError(null);
-              void turnOnNotifications()
-                .then(() => setState('on'))
-                .catch((e: unknown) => setError(e instanceof Error ? e.message : 'They didn’t turn on.'))
-                .finally(() => setBusy(false));
-            }}
-            style={{ alignSelf: 'flex-start' }}
-          />
-        </>
-      )}
-      {error ? <ErrorText message={error} /> : null}
-    </Card>
   );
 }
 

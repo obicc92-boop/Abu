@@ -139,6 +139,16 @@ export function UndoIcon({ size = 18, color }: IconProps) {
   );
 }
 
+/** Notifications: a bell (the top of Home). */
+export function BellIcon({ size = 24, color }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M6 16.5V11a6 6 0 0112 0v5.5l1.5 2h-15z" {...line(color)} />
+      <Path d="M10 20.5a2.2 2.2 0 004 0" {...line(color)} />
+    </Svg>
+  );
+}
+
 /** Chats: a speech bubble. */
 export function ChatIcon({ size = 24, color }: IconProps) {
   return (

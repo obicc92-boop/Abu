@@ -20,12 +20,13 @@ import { flush, startOutbox } from '@/chat/outbox';
 import { openNotificationTaps, refreshSubscription } from '@/chat/push';
 import { HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
+import { Avatar } from '@/components/ui';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
 
 export default function TabsLayout() {
   const colors = useColors();
-  const { status, lookingAround, group, groups } = useSession();
+  const { status, lookingAround, group, groups, profile, admin } = useSession();
   const queryClient = useQueryClient();
   const signedIn = status === 'signedIn';
   const inAGroup = signedIn && groups.some((g) => g.type !== 'personal' && g.status === 'active');
@@ -61,7 +62,23 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <PeopleIcon color={color} />,
         }}
       />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <PersonIcon color={color} /> }} />
+      <Tabs.Screen
+        name="me"
+        options={{
+          // "Profile" (the owner's word, 30 November 2026; it was "Me"), with your own picture, or your initials.
+          title: 'Profile',
+          // Songs waiting for an admin.
+          tabBarBadge: admin?.waiting ? admin.waiting : undefined,
+          tabBarIcon: ({ color, focused }) =>
+            signedIn && profile ? (
+              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: focused ? colors.onInk : 'transparent' }}>
+                <Avatar name={profile.display_name} part={group?.part} size={22} photo={profile.avatar_key} />
+              </View>
+            ) : (
+              <PersonIcon color={color} />
+            ),
+        }}
+      />
     </Tabs>
   );
 }

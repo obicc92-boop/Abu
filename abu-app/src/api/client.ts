@@ -188,6 +188,18 @@ export interface SongEdits {
   approver: string | null;
 }
 
+/** Under the bell at the top of Home (abu-api/src/alerts.ts): a notice, a song change, kept 30 days. */
+export interface AlertItem {
+  id: string;
+  title: string;
+  body: string;
+  /** The app's page a tap opens. */
+  url: string;
+  kind: 'song' | 'notice' | 'general';
+  created_at: string;
+  read: boolean;
+}
+
 export interface SongInput {
   title: string;
   composer: string;
@@ -611,6 +623,8 @@ export const api = {
   editSong: (id: string, patch: Partial<SongInput>) => request<Song>(`/songs/${id}`, json('PATCH', patch)),
   deleteSong: (id: string) => request<{ ok: true }>(`/songs/${id}`, { method: 'DELETE' }),
   songVersions: (id: string) => request<SongVersion[]>(`/songs/${encodeURIComponent(id)}/versions`),
+  alerts: () => request<{ alerts: AlertItem[]; unread: number }>('/alerts'),
+  readAlerts: () => request<{ ok: true }>('/alerts/read', { method: 'POST' }),
   songEdits: (id: string) => request<SongEdits>(`/songs/${encodeURIComponent(id)}/edits`),
   approveSongEdit: (editId: string) => request<Song>(`/song-edits/${editId}/approve`, { method: 'POST' }),
   declineSongEdit: (editId: string, note: string) => request<{ ok: true }>(`/song-edits/${editId}/decline`, json('POST', { note })),

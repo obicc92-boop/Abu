@@ -8,8 +8,8 @@
  * /api/home). A chip shows only that kind of song. Signed out, the same feed under a welcome card.
  */
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
@@ -28,7 +28,7 @@ import {
   type Song,
 } from '@/api/client';
 import { AccountLoading } from '@/components/account-loading';
-import { ChevronIcon } from '@/components/icons';
+import { BellIcon, ChevronIcon } from '@/components/icons';
 import { BottomSheet, SheetRow } from '@/components/bottom-sheet';
 import { BrandMark, BrandTile, HeroFill, MainFill } from '@/components/brand';
 import { CheckedIn, CheckIn } from '@/components/check-in';
@@ -255,15 +255,8 @@ export default function Home() {
             </Text>
           </Pressable>
         </View>
-        {/* Your profile and settings (the Me tab); a dot when songs wait for an admin. */}
-        <Pressable
-          onPress={() => router.push('/me')}
-          accessibilityRole="button"
-          accessibilityLabel={s.admin?.waiting ? `Your profile and settings, ${s.admin.waiting} songs waiting for you` : 'Your profile and settings'}
-        >
-          <Avatar name={s.profile.display_name} part={g.part} size={42} photo={s.profile.avatar_key} />
-          {s.admin?.waiting ? <View style={[styles.dot, { backgroundColor: colors.primary, borderColor: colors.sand }]} /> : null}
-        </Pressable>
+        {/* The bell (the owner's request, 30 November 2026, where your picture was; it's on the Profile tab now). */}
+        <Bell />
       </View>
 
       {feed.data?.tags.length ? <GenreChips tags={feed.data.tags} value={genre} onChange={setGenre} /> : null}
@@ -520,6 +513,37 @@ function RehearsalSlide({ event, rate }: { event: GroupEvent; rate: number | nul
  * Happening now (from 3 hours before the start to 6 hours after): members
  * check in with the code; leaders and part leaders mark attendance or show the code.
  */
+/** The bell at the top of Home, with how many notifications are new (src/app/notifications.tsx). */
+function Bell() {
+  const styles = useStyles();
+  const colors = useColors();
+  const alerts = useQuery({ queryKey: ['alerts'], queryFn: api.alerts, refetchInterval: 60_000 });
+  const unread = alerts.data?.unread ?? 0;
+  // Coming back to Home: look again (the bell's page marks them seen).
+  const { refetch } = alerts;
+  useFocusEffect(
+    useCallback(() => {
+      void refetch();
+    }, [refetch]),
+  );
+  return (
+    <Pressable
+      onPress={() => router.push('/notifications')}
+      accessibilityRole="button"
+      accessibilityLabel={unread ? `Notifications, ${unread} new` : 'Notifications'}
+      hitSlop={6}
+      style={({ pressed }) => [styles.bell, { backgroundColor: pressed ? colors.line : colors.board }]}
+    >
+      <BellIcon color={colors.ink} size={24} />
+      {unread ? (
+        <View style={[styles.bellBadge, { backgroundColor: colors.primary, borderColor: colors.sand }]}>
+          <Text style={[styles.bellBadgeText, { color: colors.onPrimary }]}>{unread > 99 ? '99+' : unread}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
 function HappeningNow({ group, event, details }: { group: MyGroup; event: GroupEvent; details: EventDetails }) {
   const styles = useStyles();
   const colors = useColors();
@@ -756,7 +780,9 @@ function LookingAround() {
 
 const useStyles = makeStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  dot: { position: 'absolute', top: -1, right: -1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
+  bell: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  bellBadge: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: 10, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  bellBadgeText: { fontFamily: fonts.heavy, fontSize: 10.5, lineHeight: 12 },
   comingHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: -4 },
   comingTitle: { flex: 1, fontFamily: fonts.heavy, fontSize: 20, color: colors.ink },
   seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingLeft: 14, paddingRight: 10, minHeight: 34 },
