@@ -32,7 +32,7 @@ def without_verses(solfa):
     return '\n'.join(out).rstrip() + '\n'
 
 
-sql, report = [], []
+sql, report, checked = [], [], []
 for song in now:
     work = works.get(song['title'].lower())
     t = texts.get(work or '')
@@ -41,13 +41,15 @@ for song in now:
         continue
     host = lambda u: urlparse(u).netloc.replace('www.', '')
     sources = [host(u) for u in t['sources'] if u]
-    note = f"# Verses 2–{len(t['stanzas'])}: as {sources[0]} prints them" + (f", checked against {sources[1]}." if len(sources) > 1 else '.')
+    note = t.get('note') or f"# Verses 2–{len(t['stanzas'])}: as {sources[0]} prints them" + (f", checked against {sources[1]}." if len(sources) > 1 else '.')
     block = ['[Verses]', note]
     for stanza in t['stanzas'][1:]:
         block += [l.strip() for l in stanza if l.strip()] + ['']
     text = without_verses(song['solfa']) + '\n' + '\n'.join(block).rstrip() + '\n'
+    checked.append({'id': song['id'], 'title': song['title'], 'before': song['solfa'], 'after': text, 'verses': len(t['stanzas']) - 1})
     sql.append(f"update songs set solfa = {q(text)}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = {q(song['id'])} and review = 'pending';")
     report.append(f"+{len(t['stanzas']) - 1:<3} {song['title']}  ({', '.join(sources)})")
 open(os.path.join(d, 'verses.sql'), 'w').write('\n'.join(sql) + '\n')
+json.dump(checked, open(os.path.join(d, 'verses-check.json'), 'w'))
 print('\n'.join(report))
 print(len(sql), 'songs get verses')
