@@ -1,76 +1,1482 @@
 [
- {"id":"amazing-grace","re":"^amazing grace","title":"Amazing Grace","by":"John Newton · American folk tune (New Britain)","tags":["Hymn","English"]},
- {"id":"holy-holy-holy","re":"^holy,? holy,? holy","title":"Holy, Holy, Holy","by":"Reginald Heber · John B. Dykes","tags":["Hymn","English","Entrance"]},
- {"id":"abide-with-me","re":"^abide with me","title":"Abide with Me","by":"Henry F. Lyte · William H. Monk","tags":["Hymn","English"]},
- {"id":"o-god-our-help","re":"^o god,? our help","title":"O God, Our Help in Ages Past","by":"Isaac Watts · William Croft","tags":["Hymn","English"]},
- {"id":"rock-of-ages","re":"^rock of ages","title":"Rock of Ages","by":"Augustus Toplady · Thomas Hastings","tags":["Hymn","English"]},
- {"id":"it-is-well","re":"^it is well","title":"It Is Well with My Soul","by":"Horatio Spafford · Philip P. Bliss","tags":["Hymn","English"]},
- {"id":"blessed-assurance","re":"^blessed assurance","title":"Blessed Assurance","by":"Fanny Crosby · Phoebe Knapp","tags":["Hymn","English"]},
- {"id":"what-a-friend","re":"^what a friend","title":"What a Friend We Have in Jesus","by":"Joseph Scriven · Charles C. Converse","tags":["Hymn","English"]},
- {"id":"nearer-my-god","re":"^nearer,? my god","title":"Nearer, My God, to Thee","by":"Sarah F. Adams · Lowell Mason","tags":["Hymn","English"]},
- {"id":"praise-to-the-lord","re":"^praise to the lord,? the almighty","title":"Praise to the Lord, the Almighty","by":"Joachim Neander, tr. Catherine Winkworth · Stralsund Gesangbuch","tags":["Hymn","English","Entrance"]},
- {"id":"crown-him","re":"^crown him with many crowns","title":"Crown Him with Many Crowns","by":"Matthew Bridges · George J. Elvey","tags":["Hymn","English"]},
- {"id":"joyful-joyful","re":"^joyful,? joyful","title":"Joyful, Joyful, We Adore Thee","by":"Henry van Dyke · Ludwig van Beethoven","tags":["Hymn","English"]},
- {"id":"come-thou-fount","re":"^come,? thou fount","title":"Come, Thou Fount of Every Blessing","by":"Robert Robinson · John Wyeth (Nettleton)","tags":["Hymn","English"]},
- {"id":"jesus-loves-me","re":"^jesus loves me","title":"Jesus Loves Me","by":"Anna B. Warner · William B. Bradbury","tags":["Hymn","English"]},
- {"id":"mighty-fortress","re":"^a mighty fortress","title":"A Mighty Fortress Is Our God","by":"Martin Luther, tr. F. H. Hedge","tags":["Hymn","English"]},
- {"id":"now-thank-we","re":"^now thank we all","title":"Now Thank We All Our God","by":"Martin Rinkart, tr. Catherine Winkworth · Johann Crüger","tags":["Hymn","English","Thanksgiving"]},
- {"id":"all-hail-the-power","re":"^all hail the power","title":"All Hail the Power of Jesus' Name","by":"Edward Perronet · Oliver Holden (Coronation)","tags":["Hymn","English"]},
- {"id":"be-thou-my-vision","re":"^be thou my vision","title":"Be Thou My Vision","by":"Old Irish, tr. Mary Byrne, versified Eleanor Hull · Irish tune (Slane)","tags":["Hymn","English"]},
- {"id":"guide-me","re":"^guide me,? o thou great","title":"Guide Me, O Thou Great Jehovah","by":"William Williams · John Hughes (Cwm Rhondda)","tags":["Hymn","English"]},
- {"id":"onward-christian","re":"^onward,? christian soldiers","title":"Onward, Christian Soldiers","by":"Sabine Baring-Gould · Arthur Sullivan","tags":["Hymn","English"]},
- {"id":"leaning","re":"^leaning on the everlasting","title":"Leaning on the Everlasting Arms","by":"Elisha Hoffman · Anthony Showalter","tags":["Hymn","English"]},
- {"id":"to-god-be-the-glory","re":"^to god be the glory","title":"To God Be the Glory","by":"Fanny Crosby · William H. Doane","tags":["Hymn","English"]},
- {"id":"when-i-survey","re":"^when i survey","title":"When I Survey the Wondrous Cross","by":"Isaac Watts · Lowell Mason (Hamburg)","tags":["Hymn","English","Lent"]},
- {"id":"old-hundredth","re":"^(old hundredth|old 100th|all people that on earth|doxology|praise god,? from whom)","title":"All People That on Earth Do Dwell (Old Hundredth)","by":"William Kethe · Genevan Psalter (Louis Bourgeois)","tags":["Hymn","English","Entrance"]},
- {"id":"church-one-foundation","re":"^the church'?s one foundation","title":"The Church's One Foundation","by":"Samuel J. Stone · Samuel S. Wesley","tags":["Hymn","English"]},
- {"id":"love-divine","re":"^love divine","title":"Love Divine, All Loves Excelling","by":"Charles Wesley · Rowland H. Prichard (Hyfrydol)","tags":["Hymn","English"]},
- {"id":"i-need-thee","re":"^i need thee every hour","title":"I Need Thee Every Hour","by":"Annie S. Hawks · Robert Lowry","tags":["Hymn","English"]},
- {"id":"pass-me-not","re":"^pass me not","title":"Pass Me Not, O Gentle Saviour","by":"Fanny Crosby · William H. Doane","tags":["Hymn","English"]},
- {"id":"softly-tenderly","re":"^softly and tenderly","title":"Softly and Tenderly","by":"Will L. Thompson","tags":["Hymn","English"]},
- {"id":"just-as-i-am","re":"^just as i am","title":"Just As I Am","by":"Charlotte Elliott · William B. Bradbury","tags":["Hymn","English"]},
- {"id":"sweet-hour","re":"^sweet hour of prayer","title":"Sweet Hour of Prayer","by":"William Walford · William B. Bradbury","tags":["Hymn","English"]},
- {"id":"lead-kindly-light","re":"^lead,? kindly light","title":"Lead, Kindly Light","by":"John Henry Newman · John B. Dykes","tags":["Hymn","English"]},
- {"id":"eternal-father","re":"^eternal father,? strong to save","title":"Eternal Father, Strong to Save","by":"William Whiting · John B. Dykes","tags":["Hymn","English"]},
- {"id":"faith-of-our-fathers","re":"^faith of our fathers","title":"Faith of Our Fathers","by":"Frederick W. Faber · Henri F. Hemy","tags":["Hymn","English"]},
- {"id":"holy-god","re":"^holy god,? we praise","title":"Holy God, We Praise Thy Name","by":"Clarence Walworth · Grosser Gott","tags":["Hymn","English","Entrance"]},
- {"id":"tallis-canon","re":"^(tallis'?s? canon|all praise to thee,? my god,? this night)","title":"All Praise to Thee, My God, This Night (Tallis's Canon)","by":"Thomas Ken · Thomas Tallis","tags":["Hymn","English"]},
- {"id":"o-sacred-head","re":"^o sacred head","title":"O Sacred Head, Now Wounded","by":"Paul Gerhardt, tr. J. W. Alexander · Hans Leo Hassler, harm. J. S. Bach","tags":["Hymn","English","Lent"]},
- {"id":"silent-night","re":"^silent night","title":"Silent Night","by":"Joseph Mohr, tr. John F. Young · Franz Gruber","tags":["Christmas","English"]},
- {"id":"o-come-all-ye","re":"^(o come,? all ye faithful|adeste fideles)","title":"O Come, All Ye Faithful","by":"John F. Wade, tr. Frederick Oakeley","tags":["Christmas","English","Entrance"]},
- {"id":"joy-to-the-world","re":"^joy to the world","title":"Joy to the World","by":"Isaac Watts · Lowell Mason, after G. F. Handel","tags":["Christmas","English"]},
- {"id":"hark-the-herald","re":"^hark,? the herald","title":"Hark! The Herald Angels Sing","by":"Charles Wesley · Felix Mendelssohn","tags":["Christmas","English"]},
- {"id":"o-little-town","re":"^o little town","title":"O Little Town of Bethlehem","by":"Phillips Brooks · Lewis H. Redner","tags":["Christmas","English"]},
- {"id":"away-in-a-manger","re":"^away in a manger","title":"Away in a Manger","by":"Anonymous · William J. Kirkpatrick","tags":["Christmas","English"]},
- {"id":"first-noel","re":"^the first no(e|w)l","title":"The First Nowell","by":"Traditional English carol","tags":["Christmas","English"]},
- {"id":"god-rest-ye","re":"^god rest (ye|you) merry","title":"God Rest You Merry, Gentlemen","by":"Traditional English carol","tags":["Christmas","English"]},
- {"id":"angels-we-have-heard","re":"^angels we have heard","title":"Angels We Have Heard on High","by":"Traditional French carol, tr. James Chadwick","tags":["Christmas","English"]},
- {"id":"what-child","re":"^what child is this","title":"What Child Is This","by":"William C. Dix · English tune (Greensleeves)","tags":["Christmas","English"]},
- {"id":"o-come-emmanuel","re":"^o come,? o come,? emmanuel","title":"O Come, O Come, Emmanuel","by":"Latin, tr. John M. Neale · 15th-century French","tags":["Advent","English"]},
- {"id":"good-king","re":"^good king wenceslas","title":"Good King Wenceslas","by":"John M. Neale · Piae Cantiones","tags":["Christmas","English"]},
- {"id":"once-in-royal","re":"^once in royal","title":"Once in Royal David's City","by":"Cecil F. Alexander · Henry J. Gauntlett","tags":["Christmas","English"]},
- {"id":"midnight-clear","re":"^it came upon the midnight","title":"It Came Upon the Midnight Clear","by":"Edmund H. Sears · Richard S. Willis","tags":["Christmas","English"]},
- {"id":"we-three-kings","re":"^we three kings","title":"We Three Kings","by":"John H. Hopkins Jr.","tags":["Christmas","English"]},
- {"id":"christ-the-lord-risen","re":"^christ the lord is risen today","title":"Christ the Lord Is Risen Today","by":"Charles Wesley · Lyra Davidica","tags":["Easter","English"]},
- {"id":"jesus-christ-risen","re":"^jesus christ is risen today","title":"Jesus Christ Is Risen Today","by":"Lyra Davidica","tags":["Easter","English"]},
- {"id":"ave-verum","re":"^ave verum","composer":"mozart","title":"Ave Verum Corpus","by":"W. A. Mozart","tags":["Classical","Latin","Communion"]},
- {"id":"panis-angelicus","re":"^panis angelicus","composer":"franck","title":"Panis Angelicus","by":"César Franck","tags":["Classical","Latin","Communion"]},
- {"id":"hallelujah-chorus","re":"^hallelujah( chorus)?$|^hallelujah chorus","composer":"handel|händel","title":"Hallelujah Chorus","by":"G. F. Handel, Messiah","tags":["Classical","English","Easter"]},
- {"id":"and-the-glory","re":"^and the glory of the lord","composer":"handel|händel","title":"And the Glory of the Lord","by":"G. F. Handel, Messiah","tags":["Classical","English","Christmas"]},
- {"id":"jesu-joy","re":"^jesu,? joy of man","composer":"bach","title":"Jesu, Joy of Man's Desiring","by":"J. S. Bach","tags":["Classical","English"]},
- {"id":"sicut-cervus","re":"^sicut cervus","composer":"palestrina","title":"Sicut Cervus","by":"G. P. da Palestrina","tags":["Classical","Latin"]},
- {"id":"ave-maria-arcadelt","re":"^ave maria","composer":"arcadelt","title":"Ave Maria","by":"Jacques Arcadelt","tags":["Classical","Latin","Marian"]},
- {"id":"locus-iste","re":"^locus iste","composer":"bruckner","title":"Locus Iste","by":"Anton Bruckner","tags":["Classical","Latin"]},
- {"id":"cantique-de-jean","re":"^cantique de jean","composer":"faur","title":"Cantique de Jean Racine","by":"Gabriel Fauré","tags":["Classical","French"]},
- {"id":"swing-low","re":"^swing low","title":"Swing Low, Sweet Chariot","by":"African-American spiritual","tags":["Spiritual","English"]},
- {"id":"steal-away","re":"^steal away","title":"Steal Away","by":"African-American spiritual","tags":["Spiritual","English"]},
- {"id":"go-down-moses","re":"^go down,? moses","title":"Go Down, Moses","by":"African-American spiritual","tags":["Spiritual","English"]},
- {"id":"deep-river","re":"^deep river","title":"Deep River","by":"African-American spiritual","tags":["Spiritual","English"]},
- {"id":"were-you-there","re":"^were you there","title":"Were You There","by":"African-American spiritual","tags":["Spiritual","English","Lent"]},
- {"id":"go-tell-it","re":"^go,? tell it on the mountain","title":"Go, Tell It on the Mountain","by":"African-American spiritual, words John W. Work II","tags":["Spiritual","Christmas","English"]},
- {"id":"danny-boy","re":"^danny boy|^londonderry air","title":"Danny Boy (Londonderry Air)","by":"Frederic Weatherly · Irish tune","tags":["Traditional","English"]},
- {"id":"auld-lang-syne","re":"^auld lang syne","title":"Auld Lang Syne","by":"Robert Burns · Scottish tune","tags":["Traditional","English"]},
- {"id":"shenandoah","re":"^shenandoah","title":"Shenandoah","by":"American folk song","tags":["Traditional","English"]},
- {"id":"immaculate-mary","re":"^immaculate mary","title":"Immaculate Mary","by":"Traditional (Lourdes hymn)","tags":["Hymn","English","Marian"]},
- {"id":"hail-holy-queen","re":"^hail,? holy queen","title":"Hail, Holy Queen Enthroned Above","by":"Traditional, after Salve Regina","tags":["Hymn","English","Marian"]}
+ {
+  "id": "amazing-grace",
+  "re": "^amazing grace",
+  "title": "Amazing Grace",
+  "by": "John Newton \u00b7 American folk tune (New Britain)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "holy-holy-holy",
+  "re": "^holy,? holy,? holy",
+  "title": "Holy, Holy, Holy",
+  "by": "Reginald Heber \u00b7 John B. Dykes",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "abide-with-me",
+  "re": "^abide with me",
+  "title": "Abide with Me",
+  "by": "Henry F. Lyte \u00b7 William H. Monk",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "o-god-our-help",
+  "re": "^o god,? our help",
+  "title": "O God, Our Help in Ages Past",
+  "by": "Isaac Watts \u00b7 William Croft",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "rock-of-ages",
+  "re": "^rock of ages",
+  "title": "Rock of Ages",
+  "by": "Augustus Toplady \u00b7 Thomas Hastings",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "it-is-well",
+  "re": "^it is well",
+  "title": "It Is Well with My Soul",
+  "by": "Horatio Spafford \u00b7 Philip P. Bliss",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "blessed-assurance",
+  "re": "^blessed assurance",
+  "title": "Blessed Assurance",
+  "by": "Fanny Crosby \u00b7 Phoebe Knapp",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "what-a-friend",
+  "re": "^what a friend",
+  "title": "What a Friend We Have in Jesus",
+  "by": "Joseph Scriven \u00b7 Charles C. Converse",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "nearer-my-god",
+  "re": "^nearer,? my god",
+  "title": "Nearer, My God, to Thee",
+  "by": "Sarah F. Adams \u00b7 Lowell Mason",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "praise-to-the-lord",
+  "re": "^praise to the lord,? the almighty",
+  "title": "Praise to the Lord, the Almighty",
+  "by": "Joachim Neander, tr. Catherine Winkworth \u00b7 Stralsund Gesangbuch",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "crown-him",
+  "re": "^crown him with many crowns",
+  "title": "Crown Him with Many Crowns",
+  "by": "Matthew Bridges \u00b7 George J. Elvey",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "joyful-joyful",
+  "re": "^joyful,? joyful",
+  "title": "Joyful, Joyful, We Adore Thee",
+  "by": "Henry van Dyke \u00b7 Ludwig van Beethoven",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "come-thou-fount",
+  "re": "^come,? thou fount",
+  "title": "Come, Thou Fount of Every Blessing",
+  "by": "Robert Robinson \u00b7 John Wyeth (Nettleton)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "jesus-loves-me",
+  "re": "^jesus loves me",
+  "title": "Jesus Loves Me",
+  "by": "Anna B. Warner \u00b7 William B. Bradbury",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "mighty-fortress",
+  "re": "^a mighty fortress",
+  "title": "A Mighty Fortress Is Our God",
+  "by": "Martin Luther, tr. F. H. Hedge",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "now-thank-we",
+  "re": "^now thank we all",
+  "title": "Now Thank We All Our God",
+  "by": "Martin Rinkart, tr. Catherine Winkworth \u00b7 Johann Cr\u00fcger",
+  "tags": [
+   "Hymn",
+   "English",
+   "Thanksgiving"
+  ]
+ },
+ {
+  "id": "all-hail-the-power",
+  "re": "^all hail the power",
+  "title": "All Hail the Power of Jesus' Name",
+  "by": "Edward Perronet \u00b7 Oliver Holden (Coronation)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "be-thou-my-vision",
+  "re": "^be thou my vision",
+  "title": "Be Thou My Vision",
+  "by": "Old Irish, tr. Mary Byrne, versified Eleanor Hull \u00b7 Irish tune (Slane)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "guide-me",
+  "re": "^guide me,? o thou great",
+  "title": "Guide Me, O Thou Great Jehovah",
+  "by": "William Williams \u00b7 John Hughes (Cwm Rhondda)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "onward-christian",
+  "re": "^onward,? christian soldiers",
+  "title": "Onward, Christian Soldiers",
+  "by": "Sabine Baring-Gould \u00b7 Arthur Sullivan",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "leaning",
+  "re": "^leaning on the everlasting",
+  "title": "Leaning on the Everlasting Arms",
+  "by": "Elisha Hoffman \u00b7 Anthony Showalter",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "to-god-be-the-glory",
+  "re": "^to god be the glory",
+  "title": "To God Be the Glory",
+  "by": "Fanny Crosby \u00b7 William H. Doane",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "when-i-survey",
+  "re": "^when i survey",
+  "title": "When I Survey the Wondrous Cross",
+  "by": "Isaac Watts \u00b7 Lowell Mason (Hamburg)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Lent"
+  ]
+ },
+ {
+  "id": "old-hundredth",
+  "re": "^(old hundredth|old 100th|all people that on earth|doxology|praise god,? from whom)",
+  "title": "All People That on Earth Do Dwell (Old Hundredth)",
+  "by": "William Kethe \u00b7 Genevan Psalter (Louis Bourgeois)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "church-one-foundation",
+  "re": "^the church'?s one foundation",
+  "title": "The Church's One Foundation",
+  "by": "Samuel J. Stone \u00b7 Samuel S. Wesley",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "love-divine",
+  "re": "^love divine",
+  "title": "Love Divine, All Loves Excelling",
+  "by": "Charles Wesley \u00b7 Rowland H. Prichard (Hyfrydol)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "i-need-thee",
+  "re": "^i need thee every hour",
+  "title": "I Need Thee Every Hour",
+  "by": "Annie S. Hawks \u00b7 Robert Lowry",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "pass-me-not",
+  "re": "^pass me not",
+  "title": "Pass Me Not, O Gentle Saviour",
+  "by": "Fanny Crosby \u00b7 William H. Doane",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "softly-tenderly",
+  "re": "^softly and tenderly",
+  "title": "Softly and Tenderly",
+  "by": "Will L. Thompson",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "just-as-i-am",
+  "re": "^just as i am",
+  "title": "Just As I Am",
+  "by": "Charlotte Elliott \u00b7 William B. Bradbury",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "sweet-hour",
+  "re": "^sweet hour of prayer",
+  "title": "Sweet Hour of Prayer",
+  "by": "William Walford \u00b7 William B. Bradbury",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "lead-kindly-light",
+  "re": "^lead,? kindly light",
+  "title": "Lead, Kindly Light",
+  "by": "John Henry Newman \u00b7 John B. Dykes",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "eternal-father",
+  "re": "^eternal father,? strong to save",
+  "title": "Eternal Father, Strong to Save",
+  "by": "William Whiting \u00b7 John B. Dykes",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "faith-of-our-fathers",
+  "re": "^faith of our fathers",
+  "title": "Faith of Our Fathers",
+  "by": "Frederick W. Faber \u00b7 Henri F. Hemy",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "holy-god",
+  "re": "^holy god,? we praise",
+  "title": "Holy God, We Praise Thy Name",
+  "by": "Clarence Walworth \u00b7 Grosser Gott",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "tallis-canon",
+  "re": "^(tallis'?s? canon|all praise to thee,? my god,? this night)",
+  "title": "All Praise to Thee, My God, This Night (Tallis's Canon)",
+  "by": "Thomas Ken \u00b7 Thomas Tallis",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "o-sacred-head",
+  "re": "^o sacred head",
+  "title": "O Sacred Head, Now Wounded",
+  "by": "Paul Gerhardt, tr. J. W. Alexander \u00b7 Hans Leo Hassler, harm. J. S. Bach",
+  "tags": [
+   "Hymn",
+   "English",
+   "Lent"
+  ]
+ },
+ {
+  "id": "silent-night",
+  "re": "^silent night",
+  "title": "Silent Night",
+  "by": "Joseph Mohr, tr. John F. Young \u00b7 Franz Gruber",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "o-come-all-ye",
+  "re": "^(o come,? all ye faithful|adeste fideles)",
+  "title": "O Come, All Ye Faithful",
+  "by": "John F. Wade, tr. Frederick Oakeley",
+  "tags": [
+   "Christmas",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "joy-to-the-world",
+  "re": "^joy to the world",
+  "title": "Joy to the World",
+  "by": "Isaac Watts \u00b7 Lowell Mason, after G. F. Handel",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "hark-the-herald",
+  "re": "^hark,? the herald",
+  "title": "Hark! The Herald Angels Sing",
+  "by": "Charles Wesley \u00b7 Felix Mendelssohn",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "o-little-town",
+  "re": "^o little town",
+  "title": "O Little Town of Bethlehem",
+  "by": "Phillips Brooks \u00b7 Lewis H. Redner",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "away-in-a-manger",
+  "re": "^away in a manger",
+  "title": "Away in a Manger",
+  "by": "Anonymous \u00b7 William J. Kirkpatrick",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "first-noel",
+  "re": "^the first no(e|w)l",
+  "title": "The First Nowell",
+  "by": "Traditional English carol",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "god-rest-ye",
+  "re": "^god rest (ye|you) merry",
+  "title": "God Rest You Merry, Gentlemen",
+  "by": "Traditional English carol",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "angels-we-have-heard",
+  "re": "^angels we have heard",
+  "title": "Angels We Have Heard on High",
+  "by": "Traditional French carol, tr. James Chadwick",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "what-child",
+  "re": "^what child is this",
+  "title": "What Child Is This",
+  "by": "William C. Dix \u00b7 English tune (Greensleeves)",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "o-come-emmanuel",
+  "re": "^o come,? o come,? emmanuel",
+  "title": "O Come, O Come, Emmanuel",
+  "by": "Latin, tr. John M. Neale \u00b7 15th-century French",
+  "tags": [
+   "Advent",
+   "English"
+  ]
+ },
+ {
+  "id": "good-king",
+  "re": "^good king wenceslas",
+  "title": "Good King Wenceslas",
+  "by": "John M. Neale \u00b7 Piae Cantiones",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "once-in-royal",
+  "re": "^once in royal",
+  "title": "Once in Royal David's City",
+  "by": "Cecil F. Alexander \u00b7 Henry J. Gauntlett",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "midnight-clear",
+  "re": "^it came upon the midnight",
+  "title": "It Came Upon the Midnight Clear",
+  "by": "Edmund H. Sears \u00b7 Richard S. Willis",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "we-three-kings",
+  "re": "^we three kings",
+  "title": "We Three Kings",
+  "by": "John H. Hopkins Jr.",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "christ-the-lord-risen",
+  "re": "^christ the lord is risen today",
+  "title": "Christ the Lord Is Risen Today",
+  "by": "Charles Wesley \u00b7 Lyra Davidica",
+  "tags": [
+   "Easter",
+   "English"
+  ]
+ },
+ {
+  "id": "jesus-christ-risen",
+  "re": "^jesus christ is risen today",
+  "title": "Jesus Christ Is Risen Today",
+  "by": "Lyra Davidica",
+  "tags": [
+   "Easter",
+   "English"
+  ]
+ },
+ {
+  "id": "ave-verum",
+  "re": "^ave verum",
+  "composer": "mozart",
+  "title": "Ave Verum Corpus",
+  "by": "W. A. Mozart",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "panis-angelicus",
+  "re": "^panis angelicus",
+  "composer": "franck",
+  "title": "Panis Angelicus",
+  "by": "C\u00e9sar Franck",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "hallelujah-chorus",
+  "re": "^hallelujah( chorus)?$|^hallelujah chorus",
+  "composer": "handel|h\u00e4ndel",
+  "title": "Hallelujah Chorus",
+  "by": "G. F. Handel, Messiah",
+  "tags": [
+   "Classical",
+   "English",
+   "Easter"
+  ]
+ },
+ {
+  "id": "and-the-glory",
+  "re": "^and the glory of the lord",
+  "composer": "handel|h\u00e4ndel",
+  "title": "And the Glory of the Lord",
+  "by": "G. F. Handel, Messiah",
+  "tags": [
+   "Classical",
+   "English",
+   "Christmas"
+  ]
+ },
+ {
+  "id": "jesu-joy",
+  "re": "^jesu,? joy of man",
+  "composer": "bach",
+  "title": "Jesu, Joy of Man's Desiring",
+  "by": "J. S. Bach",
+  "tags": [
+   "Classical",
+   "English"
+  ]
+ },
+ {
+  "id": "sicut-cervus",
+  "re": "^sicut cervus",
+  "composer": "palestrina",
+  "title": "Sicut Cervus",
+  "by": "G. P. da Palestrina",
+  "tags": [
+   "Classical",
+   "Latin"
+  ]
+ },
+ {
+  "id": "ave-maria-arcadelt",
+  "re": "^ave maria",
+  "composer": "arcadelt",
+  "title": "Ave Maria",
+  "by": "Jacques Arcadelt",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Marian"
+  ]
+ },
+ {
+  "id": "locus-iste",
+  "re": "^locus iste",
+  "composer": "bruckner",
+  "title": "Locus Iste",
+  "by": "Anton Bruckner",
+  "tags": [
+   "Classical",
+   "Latin"
+  ]
+ },
+ {
+  "id": "cantique-de-jean",
+  "re": "^cantique de jean",
+  "composer": "faur",
+  "title": "Cantique de Jean Racine",
+  "by": "Gabriel Faur\u00e9",
+  "tags": [
+   "Classical",
+   "French"
+  ]
+ },
+ {
+  "id": "swing-low",
+  "re": "^swing low",
+  "title": "Swing Low, Sweet Chariot",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "steal-away",
+  "re": "^steal away",
+  "title": "Steal Away",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "go-down-moses",
+  "re": "^go down,? moses",
+  "title": "Go Down, Moses",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "deep-river",
+  "re": "^deep river",
+  "title": "Deep River",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "were-you-there",
+  "re": "^were you there",
+  "title": "Were You There",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English",
+   "Lent"
+  ]
+ },
+ {
+  "id": "go-tell-it",
+  "re": "^go,? tell it on the mountain",
+  "title": "Go, Tell It on the Mountain",
+  "by": "African-American spiritual, words John W. Work II",
+  "tags": [
+   "Spiritual",
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "danny-boy",
+  "re": "^danny boy|^londonderry air",
+  "title": "Danny Boy (Londonderry Air)",
+  "by": "Frederic Weatherly \u00b7 Irish tune",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "auld-lang-syne",
+  "re": "^auld lang syne",
+  "title": "Auld Lang Syne",
+  "by": "Robert Burns \u00b7 Scottish tune",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "shenandoah",
+  "re": "^shenandoah",
+  "title": "Shenandoah",
+  "by": "American folk song",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "immaculate-mary",
+  "re": "^immaculate mary",
+  "title": "Immaculate Mary",
+  "by": "Traditional (Lourdes hymn)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Marian"
+  ]
+ },
+ {
+  "id": "hail-holy-queen",
+  "re": "^hail,? holy queen",
+  "title": "Hail, Holy Queen Enthroned Above",
+  "by": "Traditional, after Salve Regina",
+  "tags": [
+   "Hymn",
+   "English",
+   "Marian"
+  ]
+ },
+ {
+  "id": "o-for-a-thousand",
+  "re": "^o for a thousand tongues",
+  "title": "O for a Thousand Tongues to Sing",
+  "by": "Charles Wesley \u00b7 Carl G. Gl\u00e4ser (Azmon)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "o-worship-the-king",
+  "re": "^o worship the king",
+  "title": "O Worship the King",
+  "by": "Robert Grant \u00b7 William Croft (Hanover)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "fairest-lord-jesus",
+  "re": "^fairest lord jesus",
+  "title": "Fairest Lord Jesus",
+  "by": "German, tr. Joseph A. Seiss \u00b7 Silesian folk tune",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "for-the-beauty",
+  "re": "^for the beauty of the earth",
+  "title": "For the Beauty of the Earth",
+  "by": "Folliott S. Pierpoint \u00b7 Conrad Kocher (Dix)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Thanksgiving"
+  ]
+ },
+ {
+  "id": "all-things-bright",
+  "re": "^all things bright and beautiful",
+  "title": "All Things Bright and Beautiful",
+  "by": "Cecil F. Alexander \u00b7 William H. Monk",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "come-thou-almighty",
+  "re": "^come,? thou almighty king",
+  "title": "Come, Thou Almighty King",
+  "by": "Anonymous \u00b7 Felice de Giardini (Italian Hymn)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Entrance"
+  ]
+ },
+ {
+  "id": "jesus-shall-reign",
+  "re": "^jesus shall reign",
+  "title": "Jesus Shall Reign",
+  "by": "Isaac Watts \u00b7 John Hatton (Duke Street)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "stand-up",
+  "re": "^stand up,? stand up for jesus",
+  "title": "Stand Up, Stand Up for Jesus",
+  "by": "George Duffield \u00b7 George J. Webb",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "take-my-life",
+  "re": "^take my life,? and let it be",
+  "title": "Take My Life and Let It Be",
+  "by": "Frances R. Havergal",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "king-of-love",
+  "re": "^the king of love my shepherd",
+  "title": "The King of Love My Shepherd Is",
+  "by": "Henry W. Baker \u00b7 John B. Dykes",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "green-hill",
+  "re": "^there is a green hill",
+  "title": "There Is a Green Hill Far Away",
+  "by": "Cecil F. Alexander \u00b7 William Horsley",
+  "tags": [
+   "Hymn",
+   "English",
+   "Lent"
+  ]
+ },
+ {
+  "id": "how-firm",
+  "re": "^how firm a foundation",
+  "title": "How Firm a Foundation",
+  "by": "'K' in Rippon's Selection \u00b7 American tune (Foundation)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "blest-be-the-tie",
+  "re": "^blest be the tie",
+  "title": "Blest Be the Tie That Binds",
+  "by": "John Fawcett \u00b7 Hans G. N\u00e4geli",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "i-surrender-all",
+  "re": "^i surrender all|^all to jesus i surrender",
+  "title": "I Surrender All",
+  "by": "Judson W. Van DeVenter \u00b7 Winfield S. Weeden",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "shall-we-gather",
+  "re": "^shall we gather at the river",
+  "title": "Shall We Gather at the River",
+  "by": "Robert Lowry",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "when-the-roll",
+  "re": "^when the roll is called",
+  "title": "When the Roll Is Called Up Yonder",
+  "by": "James M. Black",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "there-is-power",
+  "re": "^there is power in the blood",
+  "title": "There Is Power in the Blood",
+  "by": "Lewis E. Jones",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "trust-and-obey",
+  "re": "^trust and obey|^when we walk with the lord",
+  "title": "Trust and Obey",
+  "by": "John H. Sammis \u00b7 Daniel B. Towner",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "count-your-blessings",
+  "re": "^count your blessings",
+  "title": "Count Your Blessings",
+  "by": "Johnson Oatman Jr. \u00b7 Edwin O. Excell",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "i-love-to-tell",
+  "re": "^i love to tell the story",
+  "title": "I Love to Tell the Story",
+  "by": "A. Katherine Hankey \u00b7 William G. Fischer",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "my-faith-looks-up",
+  "re": "^my faith looks up to thee",
+  "title": "My Faith Looks Up to Thee",
+  "by": "Ray Palmer \u00b7 Lowell Mason",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "jesus-lover",
+  "re": "^jesus,? lover of my soul",
+  "title": "Jesus, Lover of My Soul",
+  "by": "Charles Wesley \u00b7 Joseph Parry (Aberystwyth)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "i-know-that-my-redeemer",
+  "re": "^i know that my redeemer liveth",
+  "title": "I Know That My Redeemer Lives",
+  "by": "Samuel Medley \u00b7 John Hatton (Duke Street)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Easter"
+  ]
+ },
+ {
+  "id": "thine-be-the-glory",
+  "re": "^thine be the glory",
+  "title": "Thine Be the Glory",
+  "by": "Edmond L. Budry, tr. Richard B. Hoyle \u00b7 G. F. Handel",
+  "tags": [
+   "Hymn",
+   "English",
+   "Easter"
+  ]
+ },
+ {
+  "id": "the-day-of-resurrection",
+  "re": "^the day of resurrection",
+  "title": "The Day of Resurrection",
+  "by": "John of Damascus, tr. John M. Neale",
+  "tags": [
+   "Hymn",
+   "English",
+   "Easter"
+  ]
+ },
+ {
+  "id": "come-ye-thankful",
+  "re": "^come,? ye thankful people",
+  "title": "Come, Ye Thankful People, Come",
+  "by": "Henry Alford \u00b7 George J. Elvey",
+  "tags": [
+   "Hymn",
+   "English",
+   "Thanksgiving"
+  ]
+ },
+ {
+  "id": "we-plough",
+  "re": "^we plough the fields",
+  "title": "We Plough the Fields and Scatter",
+  "by": "Matthias Claudius, tr. Jane M. Campbell \u00b7 J. A. P. Schulz",
+  "tags": [
+   "Hymn",
+   "English",
+   "Thanksgiving"
+  ]
+ },
+ {
+  "id": "christ-is-made",
+  "re": "^christ is made the sure foundation",
+  "title": "Christ Is Made the Sure Foundation",
+  "by": "Latin, tr. John M. Neale \u00b7 Henry Purcell (Westminster Abbey)",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "let-all-mortal",
+  "re": "^let all mortal flesh",
+  "title": "Let All Mortal Flesh Keep Silence",
+  "by": "Liturgy of St James, tr. Gerard Moultrie \u00b7 French carol (Picardy)",
+  "tags": [
+   "Hymn",
+   "English",
+   "Communion"
+  ]
+ },
+ {
+  "id": "i-heard-the-voice",
+  "re": "^i heard the voice of jesus",
+  "title": "I Heard the Voice of Jesus Say",
+  "by": "Horatius Bonar",
+  "tags": [
+   "Hymn",
+   "English"
+  ]
+ },
+ {
+  "id": "brightest-and-best",
+  "re": "^brightest and best",
+  "title": "Brightest and Best",
+  "by": "Reginald Heber",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ]
+ },
+ {
+  "id": "angels-from-the-realms",
+  "re": "^angels,? from the realms",
+  "title": "Angels from the Realms of Glory",
+  "by": "James Montgomery \u00b7 Henry T. Smart",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "in-the-bleak",
+  "re": "^in the bleak mid-?winter",
+  "title": "In the Bleak Midwinter",
+  "by": "Christina Rossetti \u00b7 Gustav Holst",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "ding-dong",
+  "re": "^ding,? dong,? merrily",
+  "title": "Ding Dong Merrily on High",
+  "by": "George R. Woodward \u00b7 French tune",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "lo-how-a-rose",
+  "re": "^lo,? how a rose",
+  "title": "Lo, How a Rose E'er Blooming",
+  "by": "German, tr. Theodore Baker \u00b7 Michael Praetorius",
+  "tags": [
+   "Christmas",
+   "English",
+   "Advent"
+  ]
+ },
+ {
+  "id": "the-holly",
+  "re": "^the holly and the ivy",
+  "title": "The Holly and the Ivy",
+  "by": "Traditional English carol",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "coventry",
+  "re": "^coventry carol|^lully,? lulla",
+  "title": "Coventry Carol",
+  "by": "Traditional English carol",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "infant-holy",
+  "re": "^infant holy",
+  "title": "Infant Holy, Infant Lowly",
+  "by": "Polish carol, tr. Edith M. G. Reed",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "see-amid",
+  "re": "^see,? amid the winter",
+  "title": "See, Amid the Winter's Snow",
+  "by": "Edward Caswall \u00b7 John Goss",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "o-holy-night",
+  "re": "^o holy night",
+  "title": "O Holy Night",
+  "by": "Placide Cappeau, tr. John S. Dwight \u00b7 Adolphe Adam",
+  "tags": [
+   "Christmas",
+   "English"
+  ]
+ },
+ {
+  "id": "joy-of-man",
+  "re": "^joy of man'?s desiring",
+  "title": "Jesu, Joy of Man's Desiring",
+  "by": "J. S. Bach",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "bach"
+ },
+ {
+  "id": "tantum-ergo",
+  "re": "^tantum ergo",
+  "title": "Tantum Ergo",
+  "by": "St Thomas Aquinas",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "pange-lingua",
+  "re": "^pange lingua",
+  "title": "Pange Lingua",
+  "by": "St Thomas Aquinas \u00b7 Plainchant",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "adoro-te",
+  "re": "^adoro te",
+  "title": "Adoro Te Devote",
+  "by": "St Thomas Aquinas \u00b7 Plainchant",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "o-salutaris",
+  "re": "^o salutaris",
+  "title": "O Salutaris Hostia",
+  "by": "St Thomas Aquinas",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Communion"
+  ]
+ },
+ {
+  "id": "salve-regina",
+  "re": "^salve regina",
+  "title": "Salve Regina",
+  "by": "Latin antiphon",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Marian"
+  ]
+ },
+ {
+  "id": "regina-caeli",
+  "re": "^regina c(a|o)?eli",
+  "title": "Regina Caeli",
+  "by": "Latin antiphon",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Marian",
+   "Easter"
+  ]
+ },
+ {
+  "id": "veni-creator",
+  "re": "^veni,? creator",
+  "title": "Veni Creator Spiritus",
+  "by": "Rabanus Maurus \u00b7 Plainchant",
+  "tags": [
+   "Hymn",
+   "Latin"
+  ]
+ },
+ {
+  "id": "ave-maris-stella",
+  "re": "^ave maris stella",
+  "title": "Ave Maris Stella",
+  "by": "Latin hymn",
+  "tags": [
+   "Hymn",
+   "Latin",
+   "Marian"
+  ]
+ },
+ {
+  "id": "if-ye-love-me",
+  "re": "^if ye love me",
+  "title": "If Ye Love Me",
+  "by": "Thomas Tallis",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "tallis"
+ },
+ {
+  "id": "o-magnum",
+  "re": "^o magnum mysterium",
+  "title": "O Magnum Mysterium",
+  "by": "Tom\u00e1s Luis de Victoria",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Christmas"
+  ],
+  "composer": "victoria"
+ },
+ {
+  "id": "ave-verum-byrd",
+  "re": "^ave verum corpus",
+  "title": "Ave Verum Corpus (Byrd)",
+  "by": "William Byrd",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Communion"
+  ],
+  "composer": "byrd"
+ },
+ {
+  "id": "lord-for-thy",
+  "re": "^lord,? for thy tender mercy",
+  "title": "Lord, for Thy Tender Mercy's Sake",
+  "by": "Richard Farrant",
+  "tags": [
+   "Classical",
+   "English",
+   "Lent"
+  ],
+  "composer": "farrant"
+ },
+ {
+  "id": "the-heavens-are-telling",
+  "re": "^the heavens are telling",
+  "title": "The Heavens Are Telling",
+  "by": "Joseph Haydn, The Creation",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "haydn"
+ },
+ {
+  "id": "hallelujah-amen",
+  "re": "^hallelujah,? amen",
+  "title": "Hallelujah, Amen",
+  "by": "G. F. Handel, Judas Maccabaeus",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "handel|h\u00e4ndel"
+ },
+ {
+  "id": "worthy-is-the-lamb",
+  "re": "^worthy is the lamb",
+  "title": "Worthy Is the Lamb",
+  "by": "G. F. Handel, Messiah",
+  "tags": [
+   "Classical",
+   "English",
+   "Easter"
+  ],
+  "composer": "handel|h\u00e4ndel"
+ },
+ {
+  "id": "for-unto-us",
+  "re": "^for unto us",
+  "title": "For unto Us a Child Is Born",
+  "by": "G. F. Handel, Messiah",
+  "tags": [
+   "Classical",
+   "English",
+   "Christmas"
+  ],
+  "composer": "handel|h\u00e4ndel"
+ },
+ {
+  "id": "ezekiel",
+  "re": "^ezekiel saw",
+  "title": "Ezekiel Saw the Wheel",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "joshua",
+  "re": "^joshua fit|^joshua fought",
+  "title": "Joshua Fit the Battle of Jericho",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "wade-in-the-water",
+  "re": "^wade in the water",
+  "title": "Wade in the Water",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "nobody-knows",
+  "re": "^nobody knows the trouble",
+  "title": "Nobody Knows the Trouble I've Seen",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "whole-world",
+  "re": "^he'?s got the whole world",
+  "title": "He's Got the Whole World in His Hands",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "down-by-the-riverside",
+  "re": "^down by the riverside|^ain'?t gonna study war",
+  "title": "Down by the Riverside",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "saints-go-marching",
+  "re": "^when the saints",
+  "title": "When the Saints Go Marching In",
+  "by": "African-American spiritual",
+  "tags": [
+   "Spiritual",
+   "English"
+  ]
+ },
+ {
+  "id": "greensleeves",
+  "re": "^greensleeves",
+  "title": "Greensleeves",
+  "by": "English folk song",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "scarborough",
+  "re": "^scarborough fair",
+  "title": "Scarborough Fair",
+  "by": "English folk song",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "ash-grove",
+  "re": "^the ash grove",
+  "title": "The Ash Grove",
+  "by": "Welsh folk song",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ },
+ {
+  "id": "loch-lomond",
+  "re": "^loch lomond|^the bonnie banks",
+  "title": "Loch Lomond",
+  "by": "Scottish folk song",
+  "tags": [
+   "Traditional",
+   "English"
+  ]
+ }
 ]

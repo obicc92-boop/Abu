@@ -27,6 +27,8 @@ export interface XNote {
   /** Sharps (+) or flats (−) written on the note. */
   alter: number;
   chord: boolean;
+  /** A rest the score doesn't print (MuseScore's hidden rests, where a voice's notes are on another's stem). */
+  hidden?: boolean;
   tieStart: boolean;
   tieStop: boolean;
   /** A slur (a curve over notes sung to one syllable) starts or ends on this note. */
@@ -273,6 +275,7 @@ export function readMusicXml(xml: string): XScore {
               step,
               alter,
               chord,
+              ...(midi === null && attrs(el)['print-object'] === 'no' ? { hidden: true } : {}),
               tieStart: ties.includes('start'),
               tieStop: ties.includes('stop'),
               ...(slurs.includes('start') ? { slurStart: true } : {}),

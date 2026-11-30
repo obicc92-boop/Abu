@@ -7,6 +7,7 @@
  */
 import { badRequest, forbidden, notFound } from '../errors';
 import { nowIso } from './access';
+import { mustBeChecked } from './line-checks';
 import { LIVE, type Review } from './songs';
 
 /** The admins' emails, in lower case, from a list separated by commas, semicolons or spaces. */
@@ -38,6 +39,9 @@ export interface AdminSong {
   created_at: string;
   updated_at: string;
   reviewed_at: string | null;
+  /** Lines with the original sheet to check them against (src/domain/line-checks.ts), and how many are checked. */
+  sheet_lines: number;
+  lines_checked: number;
 }
 
 export interface AdminQueue {
@@ -58,7 +62,10 @@ export interface AdminQueue {
 }
 
 const COLUMNS = `s.id, s.title, s.composer, s.doh, s.time_signature, s.tags, s.cover_key, s.audience, s.review, s.review_note,
-  s.shared_by, p.display_name as shared_by_name, g.name as group_name, s.created_at, s.updated_at, s.reviewed_at
+  s.shared_by, p.display_name as shared_by_name, g.name as group_name, s.created_at, s.updated_at, s.reviewed_at,
+  (select count(*) from song_line_sheets l where l.song_id = s.id) as sheet_lines,
+  (select count(*) from song_line_checks c where c.song_id = s.id and instr(s.solfa, c.text) > 0
+     and exists (select 1 from song_line_sheets l where l.song_id = s.id and l.line = c.line)) as lines_checked
   from songs s left join profiles p on p.id = s.shared_by left join groups g on g.id = s.shared_from_group`;
 
 type Row = Omit<AdminSong, 'tags'> & { tags: string };
@@ -94,6 +101,8 @@ async function songFor(db: D1Database, songId: string) {
 export async function approveSong(db: D1Database, me: string, songId: string): Promise<void> {
   const s = await songFor(db, songId);
   if (s.audience !== 'everyone' && s.shared_by !== me) throw forbidden('Only songs shared with everyone can be put live: this one is kept for its group.');
+  // A song with its original sheet's lines goes live only once an admin has checked every line against them.
+  await mustBeChecked(db, songId);
   await db
     .prepare(`update songs set audience = 'everyone', review = 'approved', review_note = null, reviewed_by = ?, reviewed_at = ? where id = ?`)
     .bind(me, nowIso(), songId)

@@ -4,11 +4,16 @@ spaces joined into their words again ("per-fo ra-tum"), verse numbers off the fi
 only mean "the next verse" taken off. No note changes: scripts/library-check.ts proves it. Writes
 data/library/final.json.
 """
-import json, os, re
+import json, os, re, sys
 
 here = os.path.dirname(__file__)
 d = os.path.join(here, '..', 'data', 'library')
-chosen = {c['work']: c for c in json.load(open(os.path.join(d, 'chosen.json')))}
+# --review: the songs for an admin to check line by line (scripts/library-review.ts: review.json, a line of sol-fa
+# for each line of the sheet), finished the same way but keeping every repeat sign, as the sheet beside it shows
+# them; to final-review.json.
+REVIEW = '--review' in sys.argv
+chosen = {c['work']: c for c in json.load(open(os.path.join(d, 'review.json' if REVIEW else 'chosen.json')))}
+WORKS = {w['id']: w for w in json.load(open(os.path.join(here, 'library-works.json')))}
 
 # Each song as it goes in the library: title, words and music by whom, tags, the first verse's words as they should
 # be (only the words matter, for checking every word sung), and the uploads' typos put right (same syllables).
@@ -123,18 +128,32 @@ def fix_part_rows(rows, vocab, typos, report):
         out.append(' '.join(toks))
     return out
 
+def unglue(line):
+    """A verse's number glued to its first syllable ("1.When", "1While") off it."""
+    if not line.startswith('W '):
+        return line
+    return 'W ' + ' '.join(re.sub(r"^\d+\.?(?=[A-Za-z’'])", '', t) for t in line[2:].split(' '))
+
+# Pieces not in SONGS (only in review): their title, composer and tags from library-works.json, the words as the score
+# has them (the admin checks them against the sheet).
+todo = dict(SONGS)
+if REVIEW:
+    todo = {wid: SONGS.get(wid) or (WORKS[wid]['title'], WORKS[wid]['by'], WORKS[wid]['tags'], None, {}) for wid in chosen}
+
 final, problems = [], {}
-for wid, (title, by, tags, verse, typos) in SONGS.items():
+for wid, (title, by, tags, verse, typos) in todo.items():
+    if wid not in chosen:
+        continue
     c = chosen[wid]
-    vocab = {letters(w) for w in re.findall(r"[A-Za-z'’ë]+", verse)}
+    vocab = {letters(w) for w in re.findall(r"[A-Za-z'’ë]+", verse or '')}
     report = []
     lines = []
     for line in c['text'].split('\n'):
         if re.match(r'^(title|key|time|composer):', line):
             continue
-        if wid in VERSE_REPEATS:
+        if wid in VERSE_REPEATS and not REVIEW:
             line = line.replace('{|:}', '').replace('{:|}', '')
-        lines.append(line)
+        lines.append(unglue(line))
     # Each part's W rows (a W row belongs to the part row above it), joined across the lines.
     by_part, part = {}, None
     for i, line in enumerate(lines):
@@ -144,14 +163,17 @@ for wid, (title, by, tags, verse, typos) in SONGS.items():
         elif line.startswith('W ') and part:
             by_part.setdefault(part, []).append(i)
     for p, idx in by_part.items():
+        if not vocab:
+            continue
         fixed = fix_part_rows([lines[i][2:] for i in idx], vocab, typos, report)
         for i, row in zip(idx, fixed):
             lines[i] = 'W  ' + row.replace(',.', ',')
     text = '\n'.join(lines).strip() + '\n'
     if report:
         problems[wid] = sorted(set(report))
-    final.append({'work': wid, 'title': title, 'composer': by, 'tags': tags, 'doh': KEYS[c['key']], 'time': c['time'], 'parts': c['parts'], 'solfa': text, 'original': c['text'], 'upload': c['upload'], 'mxl': c['mxl'], 'license': c['license']})
-json.dump(final, open(os.path.join(d, 'final.json'), 'w'), indent=1)
+    keep = {k: c.get(k) for k in ('upload', 'mxl', 'license', 'lines', 'sheet')}
+    final.append({'work': wid, 'title': title, 'composer': by, 'tags': tags, 'doh': KEYS[c['key']], 'time': c['time'], 'parts': c['parts'], 'solfa': text, 'original': c['text'], **keep})
+json.dump(final, open(os.path.join(d, 'final-review.json' if REVIEW else 'final.json'), 'w'), indent=1)
 print(len(final), 'songs')
 for k, v in problems.items():
     print('NOT A WORD OF THE VERSE', k, v)

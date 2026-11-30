@@ -50,6 +50,11 @@ export async function deleteAccount(db: D1Database, me: string, password: string
     .bind(me, personal?.id ?? '')
     .all<{ id: string; sheet_key: string | null; cover_key: string | null }>();
   const avatar = await db.prepare('select avatar_key from profiles where id = ?').bind(me).first<{ avatar_key: string | null }>();
+  // Their sheets' lines' pictures (song_line_sheets), read before the songs (and so these rows) go.
+  const { results: lineSheets } = await db
+    .prepare('select song_id, sheet_key from song_line_sheets where song_id in (select value from json_each(?))')
+    .bind(JSON.stringify(songs.map((s) => s.id)))
+    .all<{ song_id: string; sheet_key: string }>();
 
   // The groups first (their setlists, song orders and repertoires with them), then the songs, then you.
   await db.batch([
@@ -67,7 +72,10 @@ export async function deleteAccount(db: D1Database, me: string, password: string
   const deleted = songs.filter((s) => !kept.has(s.id));
   return {
     avatars: avatar?.avatar_key ? [avatar.avatar_key] : [],
-    sheets: deleted.map((s) => s.sheet_key).filter((k): k is string => !!k),
+    sheets: [
+      ...deleted.map((s) => s.sheet_key).filter((k): k is string => !!k),
+      ...lineSheets.filter((l) => !kept.has(l.song_id)).map((l) => l.sheet_key),
+    ],
     covers: deleted.map((s) => s.cover_key).filter((k): k is string => !!k),
   };
 }

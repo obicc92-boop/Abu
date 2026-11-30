@@ -195,11 +195,12 @@ describe('musical markings on the score', () => {
   it('lays out a song without markings as before', () => {
     const systems = layoutScore(parseSolfa(OLD100, { time: '4/4' }));
     expect(systems.every((s) => s.marks.length === 0 && s.rows.every((r) => r.marks.length === 0))).toBe(true);
+    // A syllable takes its width in its own note's column, where it's centred ("dwell," over "d :- :- :-").
     expect(systems.map((s) => s.widths)).toEqual([
-      [3, 3, 4, 3, 4, 3, 4, 3, 3, 3, 3, 3],
-      [3, 3, 3, 3, 4, 4, 5, 3, 3, 3, 3, 3],
-      [3, 3, 4, 4, 4, 3, 5, 4, 3, 3, 3, 3],
-      [3, 3, 3, 3, 4, 3, 3, 3, 3, 3, 3, 3],
+      [3, 3, 4, 3, 4, 3, 4, 3, 5, 3, 3, 3],
+      [4, 3, 3, 3, 4, 4, 5, 3, 5, 3, 3, 3],
+      [3, 3, 4, 4, 4, 3, 5, 4, 4, 3, 3, 3],
+      [4, 3, 3, 3, 4, 3, 3, 3, 5, 3, 3, 3],
     ]);
   });
 

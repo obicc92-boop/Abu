@@ -59,6 +59,7 @@ import {
   type AttendanceStatus,
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
+import { checkLine as checkSheetLine, lineSheetKeys, sheetLines, uncheckLine } from './domain/line-checks';
 import {
   chatDetails,
   deleteMessage,
@@ -214,6 +215,15 @@ app.get('/avatars/:user/:file', async (c) => {
  * A song's cover, by its key (covers/<song>/<picture>.jpg). Served like a profile picture: each picture has a key of
  * its own that's hard to guess, kept by phones for good, as a new cover gets a new key.
  */
+/** A line of a song's original sheet (src/domain/line-checks.ts), by its key, hard to guess, as covers are. */
+app.get('/lines/:song/:file', async (c) => {
+  const file = await c.env.SHEETS.get(`lines/${c.req.param('song')}/${c.req.param('file')}`);
+  if (!file) throw notFound('No such picture.');
+  return new Response(file.body, {
+    headers: { 'content-type': file.httpMetadata?.contentType ?? 'image/png', 'cache-control': 'public, max-age=31536000, immutable' },
+  });
+});
+
 app.get('/covers/:song/:file', async (c) => {
   const key = `covers/${c.req.param('song')}/${c.req.param('file')}`;
   const file = await c.env.COVERS.get(key);
@@ -307,8 +317,11 @@ app.patch('/songs/:id', signedIn, async (c) => {
 });
 
 app.delete('/songs/:id', signedIn, async (c) => {
+  // The pictures of its sheet's lines, read before the song (and so their rows) goes.
+  const lines = await lineSheetKeys(c.env.DB, [c.req.param('id')]);
   const { sheet, cover } = await deleteSong(c.env.DB, c.get('userId'), c.req.param('id'));
   if (sheet) await c.env.SHEETS.delete(sheet);
+  if (lines.length) await c.env.SHEETS.delete(lines);
   if (cover) await c.env.COVERS.delete(cover);
   return c.json({ ok: true });
 });
@@ -651,6 +664,23 @@ const adminOnly = createMiddleware<App>(async (c, next) => {
 app.get('/admin/songs', adminOnly, async (c) => c.json(await adminQueue(c.env.DB, c.get('userId'))));
 app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
   await approveSong(c.env.DB, c.get('userId'), c.req.param('id'));
+  return c.json({ ok: true });
+});
+/** Checking a song line by line against its original sheet before it goes live (src/domain/line-checks.ts). */
+app.get('/admin/songs/:id/lines', adminOnly, async (c) => c.json(await sheetLines(c.env.DB, c.req.param('id'))));
+const lineNumber = (raw: string) => {
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw badRequest('Which line?');
+  return n;
+};
+app.post('/admin/songs/:id/lines/:line/check', adminOnly, async (c) => {
+  const lineText = text(await body(c), 'text');
+  if (!lineText) throw badRequest('Which line’s text was checked?');
+  await checkSheetLine(c.env.DB, c.get('userId'), c.req.param('id'), lineNumber(c.req.param('line')), lineText);
+  return c.json({ ok: true });
+});
+app.delete('/admin/songs/:id/lines/:line/check', adminOnly, async (c) => {
+  await uncheckLine(c.env.DB, c.req.param('id'), lineNumber(c.req.param('line')));
   return c.json({ ok: true });
 });
 app.post('/admin/songs/:id/decline', adminOnly, async (c) => {

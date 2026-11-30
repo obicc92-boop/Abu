@@ -514,8 +514,8 @@ const KEY_CHARS = 9;
 
 /**
  * Relative column widths in note characters: room for the longest beat in each
- * column (and `gutter` beside it), then extra on a syllable's first column when
- * the words need it, and on a marking's first column when it needs it.
+ * column (and `gutter` beside it), then room for a syllable in its note's own
+ * column, and on a marking's first column when it needs it.
  */
 function columnWidths(rows: ScoreRow[], start: number, n: number, marks: ScoreMark[], keys: { beat: number }[], gutter: number): number[] {
   const widths = new Array<number>(n).fill(MIN_COLUMN);
@@ -524,12 +524,13 @@ function columnWidths(rows: ScoreRow[], start: number, n: number, marks: ScoreMa
       if (col < n) widths[col] = Math.max(widths[col], displayBeat(cell.text).length + gutter);
     });
   }
+  // A syllable is centred under its note, as the notes are centred in their columns (owner, 30 November 2026: words
+  // must line up under the sol-fa), so its note's column takes its whole width, not the held beats after it.
   for (const row of rows) {
     for (const seg of row.lyrics ?? []) {
       const from = seg.beat - start;
-      const have = widths.slice(from, from + seg.span).reduce((a, b) => a + b, 0);
       const need = Math.ceil(seg.text.length * LYRIC_CHAR + 0.5);
-      if (need > have) widths[from] += need - have;
+      if (from >= 0 && from < n && need > widths[from]) widths[from] = need;
     }
   }
   for (const row of rows) roomForMarks(widths, start, row.marks, []);

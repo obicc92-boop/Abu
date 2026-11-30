@@ -566,17 +566,31 @@ const System = memo(function System(props: SystemProps) {
               </View>
               {row.lyrics ? (
                 <View style={styles.line}>
+                  {twin ? (
+                    // Unseen, so the words stay under notes moved along by the label.
+                    <Text aria-hidden style={[styles.twin, styles.unseen, { fontSize: big ? 11 : 9 }]}>
+                      {partLetter(row.part)}
+                    </Text>
+                  ) : null}
                   {row.lyrics.map((seg) => {
                     const from = seg.beat - start;
                     const flex = widths.slice(from, from + seg.span).reduce((a, b) => a + b, 0);
+                    const own = widths[from] ?? flex;
                     const now = !!seg.text && activeBeat >= seg.beat && activeBeat < seg.beat + seg.span;
+                    // Centred under its note, in the note's own column (as wide as the syllable: layout.ts), as the
+                    // notes are centred in theirs; the beats it's held over after it left clear.
                     const text = (
-                      <Text
-                        numberOfLines={1}
-                        style={[styles.lyric, { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 }, now && [styles.lyricNow, { color: ink }]]}
-                      >
-                        {seg.text}
-                      </Text>
+                      <View style={styles.lyricUnder}>
+                        <View style={[styles.lyricNote, { flex: own }]}>
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.lyric, { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 }, now && [styles.lyricNow, { color: ink }]]}
+                          >
+                            {seg.text}
+                          </Text>
+                        </View>
+                        {flex > own ? <View style={{ flex: flex - own }} /> : null}
+                      </View>
                     );
                     return onCell ? (
                       // Each beat under the words its own place to tap, past the last syllable too, so typing starts
@@ -597,7 +611,7 @@ const System = memo(function System(props: SystemProps) {
                   })}
                   {!row.lyrics.length && placeholders && onCell ? (
                     // An empty row of words: tap to write them.
-                    <Pressable onPress={() => onCell(ri, start, true)} accessible={false} style={[styles.lyricBox, { flex: 1 }]}>
+                    <Pressable onPress={() => onCell(ri, start, true)} accessible={false} style={[styles.lyricBox, { flex: 1, paddingLeft: 2 }]}>
                       <Text style={[styles.lyric, styles.placeholder, { color: palette.faint, fontSize: lyricSize, lineHeight: lyricSize * 1.35 }]}>{placeholders.words}</Text>
                     </Pressable>
                   ) : null}
@@ -1077,7 +1091,9 @@ const styles = StyleSheet.create({
   colon: { position: 'absolute', left: -2, fontFamily: fonts.body },
   note: { fontFamily: fonts.mono },
   noteNow: { fontFamily: fonts.monoBold },
-  lyricBox: { minWidth: 0, paddingTop: 1, paddingBottom: 3, paddingLeft: 2 },
+  lyricBox: { minWidth: 0, paddingTop: 1, paddingBottom: 3 },
+  lyricUnder: { flexDirection: 'row' },
+  lyricNote: { minWidth: 0, alignItems: 'center' },
   lyricTaps: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row' },
   lyric: { fontFamily: fonts.body },
   lyricNow: { fontFamily: fonts.heavy },

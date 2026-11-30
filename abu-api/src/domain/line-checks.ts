@@ -1,0 +1,89 @@
+/**
+ * Checking a song line by line against its original sheet (the owner, 30 November 2026: "place the original sheets
+ * line by line with the transcribed software line by line so that the admin will check… all of the lines… before any
+ * songs are approved… there has to be a human check"). A song with its sheet's lines (song_line_sheets: a picture of
+ * each line of music in its text, in order) goes live only when an admin has said every line looks right. A check
+ * keeps the line's text as it was then, so a line changed afterwards (fixed in the editor) is checked again.
+ */
+import { badRequest, conflict, notFound } from '../errors';
+
+export interface SheetLine {
+  line: number;
+  /** The picture, by its key (served like covers: /api/<key>). */
+  key: string;
+  width: number;
+  height: number;
+  /** The admin's "Looks right": the line's text then, who and when. Null: not checked. */
+  checked: { text: string; by: string | null; at: string } | null;
+}
+
+export async function sheetLines(db: D1Database, songId: string): Promise<SheetLine[]> {
+  const rows = await db
+    .prepare(
+      `select l.line, l.sheet_key, l.width, l.height, c.text, c.checked_at, p.display_name
+       from song_line_sheets l
+       left join song_line_checks c on c.song_id = l.song_id and c.line = l.line
+       left join profiles p on p.id = c.checked_by
+       where l.song_id = ? order by l.line`,
+    )
+    .bind(songId)
+    .all<{ line: number; sheet_key: string; width: number; height: number; text: string | null; checked_at: string | null; display_name: string | null }>();
+  return rows.results.map((r) => ({
+    line: r.line,
+    key: r.sheet_key,
+    width: r.width,
+    height: r.height,
+    checked: r.text !== null ? { text: r.text, by: r.display_name, at: r.checked_at ?? '' } : null,
+  }));
+}
+
+/** An admin's "Looks right" on line `line`, whose text is `text` (it must still be the song's). */
+export async function checkLine(db: D1Database, me: string, songId: string, line: number, text: string): Promise<void> {
+  const song = await db.prepare('select solfa from songs where id = ?').bind(songId).first<{ solfa: string }>();
+  if (!song) throw notFound('That song doesn’t exist.');
+  const has = await db.prepare('select 1 as x from song_line_sheets where song_id = ? and line = ?').bind(songId, line).first();
+  if (!has) throw notFound('That line has no sheet to check it against.');
+  if (!text.trim() || !song.solfa.includes(text)) throw conflict('This line has changed since it was opened. Open the song again.');
+  await db
+    .prepare(
+      `insert into song_line_checks (song_id, line, text, checked_by, checked_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+       on conflict (song_id, line) do update set text = ?3, checked_by = ?4, checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+    )
+    .bind(songId, line, text, me)
+    .run();
+}
+
+export async function uncheckLine(db: D1Database, songId: string, line: number): Promise<void> {
+  await db.prepare('delete from song_line_checks where song_id = ? and line = ?').bind(songId, line).run();
+}
+
+/** A song's lines with a sheet to check them against, and how many of them are checked as they are now. */
+export async function linesChecked(db: D1Database, songId: string): Promise<{ lines: number; checked: number }> {
+  const r = await db
+    .prepare(
+      `select count(*) as lines,
+         coalesce(sum(case when c.text is not null and instr(s.solfa, c.text) > 0 then 1 else 0 end), 0) as checked
+       from song_line_sheets l join songs s on s.id = l.song_id
+       left join song_line_checks c on c.song_id = l.song_id and c.line = l.line
+       where l.song_id = ?`,
+    )
+    .bind(songId)
+    .first<{ lines: number; checked: number }>();
+  return { lines: r?.lines ?? 0, checked: r?.checked ?? 0 };
+}
+
+/** Throws unless every line with a sheet is checked as it is now (before a song goes live). */
+export async function mustBeChecked(db: D1Database, songId: string): Promise<void> {
+  const { lines, checked } = await linesChecked(db, songId);
+  if (lines && checked < lines) throw badRequest(`Check every line against the sheet first: ${checked} of ${lines} checked.`);
+}
+
+/** The pictures of a song's lines, to delete with it. */
+export async function lineSheetKeys(db: D1Database, songIds: string[]): Promise<string[]> {
+  if (!songIds.length) return [];
+  const rows = await db
+    .prepare(`select sheet_key from song_line_sheets where song_id in (${songIds.map(() => '?').join(', ')})`)
+    .bind(...songIds)
+    .all<{ sheet_key: string }>();
+  return rows.results.map((r) => r.sheet_key);
+}
