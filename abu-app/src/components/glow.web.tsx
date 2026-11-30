@@ -4,6 +4,7 @@
  * (no JavaScript each frame, so cheap phones keep scrolling smoothly). Still for anyone whose phone asks for less
  * motion. Phones' own app: glow.tsx.
  */
+import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -24,7 +25,11 @@ const styles = StyleSheet.create({
     boxShadow: '0 0 22px 4px rgba(218,47,110,0.45), 0 8px 26px -4px rgba(209,70,23,0.6)',
   }),
   glowSmall: css({ boxShadow: '0 0 16px 2px rgba(218,47,110,0.42), 0 6px 18px -4px rgba(209,70,23,0.55)' }),
-  glowGold: css({ boxShadow: '0 0 22px 5px rgba(230,163,37,0.55), 0 8px 26px -4px rgba(209,70,23,0.55)' }),
+  spin: css({
+    animationKeyframes: [{ '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }],
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'linear',
+  }),
   twinkle: css({
     animationKeyframes: [
       {
@@ -58,10 +63,16 @@ const styles = StyleSheet.create({
   }),
 });
 
-/** A soft glow round a main button that swells and fades (gold round the tab bar's "+"). Put it first inside the button (which mustn't clip). */
-export function ButtonGlow({ small, gold }: { small?: boolean; gold?: boolean }) {
+/** Turns what's in it round and round, once each `duration` ms (the tab bar's "+" ring: gold-ring.tsx). */
+export function Spin({ duration, children }: { duration: number; children: ReactNode }) {
   const reduce = useReducedMotion();
-  return <View style={[styles.glow, small && styles.glowSmall, gold && styles.glowGold, reduce ? styles.still : styles.breathe]} />;
+  return <View style={[StyleSheet.absoluteFill, !reduce && styles.spin, !reduce && css({ animationDuration: `${duration}ms` })]}>{children}</View>;
+}
+
+/** A soft glow round a main button that swells and fades. Put it first inside the button (which mustn't clip). */
+export function ButtonGlow({ small }: { small?: boolean }) {
+  const reduce = useReducedMotion();
+  return <View style={[styles.glow, small && styles.glowSmall, reduce ? styles.still : styles.breathe]} />;
 }
 
 /**

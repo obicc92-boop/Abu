@@ -4,8 +4,8 @@
  * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
  * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
  * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
- * was, its colours drifting as the main buttons' do, with a gold edge, a gold glow that swells and fades, and a gold
- * star twinkling now and then where the + crosses.
+ * was, its colours drifting as the main buttons' do, with a gold edge, a gold star twinkling now and then where the +
+ * crosses, and round it all a gold ring with a glint travelling round (gold-ring.tsx); no glow (the owner's word).
  */
 import type { Tabs } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
@@ -15,7 +15,8 @@ import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 import { CreateSheet } from './create-sheet';
-import { ButtonGlow, DriftFill, Twinkle } from './glow';
+import { DriftFill, Twinkle } from './glow';
+import { GoldRing } from './gold-ring';
 import { PlusIcon } from './icons';
 import { MiniPlayer } from './mini-player';
 
@@ -70,8 +71,9 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         hitSlop={6}
         style={({ pressed }) => [styles.plus, { boxShadow: `0 10px 26px ${colors.primary}66` }, pressed && { transform: [{ scale: 0.94 }] }]}
       >
-        {/* A gold glow, a gold edge, and a star twinkling where the + crosses (the owner's choice "D", 30 November 2026). */}
-        <ButtonGlow small gold />
+        {/* A gold edge and a star twinkling where the + crosses (the owner's choice "D", 30 November 2026), and round it
+            all a gold ring with a glint travelling round (added the same day; D's gold glow then taken off). */}
+        <GoldRing size={56} ground={colors.sand} />
         <DriftFill from={colors.primary} to={colors.primary2} />
         <View pointerEvents="none" style={styles.goldEdge} />
         <View pointerEvents="none" style={styles.goldEdgeInner} />

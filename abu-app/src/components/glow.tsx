@@ -3,7 +3,7 @@
  * button while a soft glow swells and fades") on phones' own app, on the phone's animation thread (Reanimated).
  * Still for anyone whose phone asks for less motion. A browser's: glow.web.tsx.
  */
-import { useEffect, useId } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -20,7 +20,6 @@ const styles = StyleSheet.create({
     boxShadow: '0px 0px 22px 4px rgba(218,47,110,0.45), 0px 8px 26px -4px rgba(209,70,23,0.6)',
   },
   glowSmall: { boxShadow: '0px 0px 16px 2px rgba(218,47,110,0.42), 0px 6px 18px -4px rgba(209,70,23,0.55)' },
-  glowGold: { boxShadow: '0px 0px 22px 5px rgba(230,163,37,0.55), 0px 8px 26px -4px rgba(209,70,23,0.55)' },
   clip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 999, overflow: 'hidden' },
   wide: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '200%' },
 });
@@ -63,8 +62,21 @@ export function Twinkle({ size = 16 }: { size?: number }) {
   );
 }
 
-/** A soft glow round a main button that swells and fades (gold round the tab bar's "+"). Put it first inside the button (which mustn't clip). */
-export function ButtonGlow({ small, gold }: { small?: boolean; gold?: boolean }) {
+/** Turns what's in it round and round, once each `duration` ms (the tab bar's "+" ring: gold-ring.tsx). */
+export function Spin({ duration, children }: { duration: number; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    turn.set(withRepeat(withTiming(360, { duration, easing: Easing.linear }), -1, false));
+    return () => cancelAnimation(turn);
+  }, [turn, reduce, duration]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+}
+
+/** A soft glow round a main button that swells and fades. Put it first inside the button (which mustn't clip). */
+export function ButtonGlow({ small }: { small?: boolean }) {
   const reduce = useReducedMotion();
   const a = useSharedValue(reduce ? 0.6 : 0.15);
   useEffect(() => {
@@ -73,7 +85,7 @@ export function ButtonGlow({ small, gold }: { small?: boolean; gold?: boolean })
     return () => cancelAnimation(a);
   }, [a, reduce]);
   const style = useAnimatedStyle(() => ({ opacity: a.get() }));
-  return <Animated.View pointerEvents="none" style={[styles.glow, small && styles.glowSmall, gold && styles.glowGold, style]} />;
+  return <Animated.View pointerEvents="none" style={[styles.glow, small && styles.glowSmall, style]} />;
 }
 
 /** The main buttons' orange-and-pink fill, drifting across the button. Rounded and clipped itself. */
