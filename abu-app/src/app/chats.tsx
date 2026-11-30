@@ -1,10 +1,12 @@
 /**
  * Chats (owner's request, 29 November 2026: "most of the communication would be inside the app"): the group shown's
  * group chat, your part's chat (a leader sees every part's), and your direct chats, each with its last message and
- * how many are unread; "New message" to write to someone in the group; and turning on notifications.
+ * how many are unread; "New message" to write to someone in the group; and turning on notifications. A page of its
+ * own since 30 November 2026 (it was a tab): opened from the chat button floating on the Group tab (whose icon in the
+ * bar shows how many are unread), the Create sheet's New message (?write=1 opens New message), and notifications.
  */
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -41,7 +43,8 @@ export default function ChatsScreen() {
   const queryClient = useQueryClient();
   const group = s.group && s.group.type !== 'personal' ? s.group : null;
   const chats = useQuery({ queryKey: ['chats', group?.id], queryFn: () => api.chats(group!.id), enabled: !!group && s.status === 'signedIn', refetchInterval: 60_000 });
-  const [writing, setWriting] = useState(false);
+  const { write } = useLocalSearchParams<{ write?: string }>();
+  const [writing, setWriting] = useState(write === '1');
   useLiveEvents((e) => {
     if (e.type === 'message' || e.type === 'deleted' || e.type === 'reconnected') void queryClient.invalidateQueries({ queryKey: ['chats', group?.id] });
   });
@@ -49,7 +52,7 @@ export default function ChatsScreen() {
   if (s.status !== 'signedIn') {
     return (
       <Page>
-        <TopBar title="Chats" />
+        <TopBar back title="Chats" />
         <Body muted>Sign in to talk with your choir: the group chat, your part’s chat and messages to one another.</Body>
         <Button label="Sign in" onPress={() => router.push('/auth')} />
       </Page>
@@ -58,7 +61,7 @@ export default function ChatsScreen() {
   if (!group) {
     return (
       <Page>
-        <TopBar title="Chats" />
+        <TopBar back title="Chats" />
         <Card>
           <Body>Chats are for groups: your choir’s chat, your part’s, and messages to one another. Join a group, or start one.</Body>
           <View style={styles.row}>
@@ -71,7 +74,7 @@ export default function ChatsScreen() {
   }
   return (
     <Page>
-      <TopBar title="Chats" subtitle={group.name} right={<Button small label="New message" onPress={() => setWriting(true)} />} />
+      <TopBar back title="Chats" subtitle={group.name} right={<Button small label="New message" onPress={() => setWriting(true)} />} />
       <Notifications />
       {chats.isPending ? <Loading /> : null}
       {chats.error ? <ErrorText message={chats.error.message} /> : null}

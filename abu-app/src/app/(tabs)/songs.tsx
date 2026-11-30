@@ -1,16 +1,16 @@
 /**
  * Songs: the library: songs shared with everyone (all anyone signed out sees), and,
  * signed in, your group's and your own (who can see a song: abu-api/src/domain/songs.ts). Filters: your group's repertoire, My songs, songs with sol-fa, tags.
- * Signed in, a round "+" floats at the bottom right and opens Add a song's sheet
- * (src/components/add-song-sheet.tsx; owner's request, 21 November 2026). Home opens it on a tag (a collection) or a
- * search (a composer): src/lib/open-library.ts.
+ * Adding a song is the "+" in the middle of the tab bar since 30 November 2026 (src/components/create-sheet.tsx; it
+ * floated at the bottom right here from 21 November). Home opens the library on a tag (a collection) or a search (a
+ * composer), and the Create sheet's From the library with the search ready: src/lib/open-library.ts.
  */
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { api, type Song } from '@/api/client';
-import { AddSongSheet, CLOSE_MS, FloatingAdd } from '@/components/add-song-sheet';
+import { CLOSE_MS } from '@/components/bottom-sheet';
 import { CarryOn } from '@/components/carry-on';
 import { SearchIcon } from '@/components/icons';
 import { Shelf, SongTile, type TileSong } from '@/components/shelf';
@@ -32,7 +32,6 @@ export default function Songs() {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<View_>('all');
   const [tag, setTag] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
   const search = useRef<TextInputInstance | null>(null);
   // Home's collections and composers open the library on their tag or name (src/lib/open-library.ts).
   const ask = useLibraryAsk();
@@ -43,6 +42,12 @@ export default function Songs() {
     setTag(ask.tag);
     setQuery(ask.query);
   }
+  // From the library (the Create sheet): the search ready to type in, once the sheet has gone.
+  useEffect(() => {
+    if (!ask.n || !ask.focus) return;
+    const t = setTimeout(() => search.current?.focus(), CLOSE_MS + 80);
+    return () => clearTimeout(t);
+  }, [ask]);
   // A tag Home opened goes first in the row, where it's seen chosen; the usual ones follow.
   const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const tagChips = ask.tag && tag && sameTag(tag, ask.tag) ? [tag, ...FILTER_TAGS.filter((t) => !sameTag(t, tag))] : tag && !FILTER_TAGS.some((t) => sameTag(t, tag)) ? [tag, ...FILTER_TAGS] : FILTER_TAGS;
@@ -75,24 +80,9 @@ export default function Songs() {
   // Offline or the API unreachable: the demo songs still work.
   const offline = !!source.error && !listGroup;
 
-  // Add a song → From the library: every song, and the search ready, once the sheet has gone.
-  const fromLibrary = () => {
-    setView('all');
-    setTag(null);
-    setTimeout(() => search.current?.focus(), CLOSE_MS + 80);
-  };
 
   return (
-    <Page
-      floating={
-        signedIn ? (
-          <>
-            <FloatingAdd onPress={() => setAdding(true)} />
-            <AddSongSheet open={adding} onClose={() => setAdding(false)} onLibrary={fromLibrary} />
-          </>
-        ) : undefined
-      }
-    >
+    <Page>
       <TopBar title="Songs" subtitle="Songs shared with everyone, your group’s and your own." />
       {/* Scans and songs left unfinished, in front where they're seen (owner's request, 21 November 2026). */}
       {signedIn ? <CarryOn /> : null}

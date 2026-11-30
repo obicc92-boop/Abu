@@ -12,6 +12,7 @@ import { AccountLoading } from '@/components/account-loading';
 import { api, type Member, type MyGroup, type Role } from '@/api/client';
 import { ChatIcon, ChevronIcon } from '@/components/icons';
 import { EventCard } from '@/components/event-card';
+import { FloatingButton } from '@/components/add-song-sheet';
 import { InviteCard } from '@/components/invite';
 import { directChatId } from '@/chat/ids';
 import { NoticesSection } from '@/components/notices';
@@ -80,6 +81,8 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
     },
   });
 
+  const unread = useQuery({ queryKey: ['chats-unread'], queryFn: api.unread, refetchInterval: 60_000 }).data?.total ?? 0;
+
   const list = members.data ?? [];
   const waiting = list.filter((m) => m.status === 'pending');
   const active = list.filter((m) => m.status === 'active');
@@ -87,7 +90,17 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
   const noPart = active.filter((m) => !m.part);
 
   return (
-    <Page>
+    <Page
+      floating={
+        // The chats (out of the tab bar since 30 November 2026): the group's, your part's and your own, with how many are unread.
+        <FloatingButton
+          label={unread ? `Chats, ${unread} unread` : 'Chats'}
+          icon={<ChatIcon color={colors.onPrimary} size={26} />}
+          badge={unread}
+          onPress={() => router.push('/chats')}
+        />
+      }
+    >
       <TopBar title={group.name} subtitle={[GROUP_TYPES[group.type].name, group.church, group.town].filter(Boolean).join(' · ')} />
 
       <ComingUp group={group} />

@@ -1,8 +1,10 @@
 /**
- * The tabs: Home, Songs, Chats, Group, Me (docs/app-plan.md; Chats since 29 November 2026, with how many messages
- * are unread). The Schedule left the bar on 30 November 2026, at the owner's word ("bringing back the profile… and
- * removing the set list from the navbar"): it's a page of its own (src/app/schedule.tsx), opened from Home's "Coming
- * up" and the top of the Group tab. In a bar like Suno's
+ * The tabs: Home, Songs, the "+" in the middle (the Create sheet: src/components/create-sheet.tsx), Group and Me
+ * (docs/app-plan.md; the owner's wishes, 30 November 2026). The Schedule left the bar that day ("removing the set
+ * list from the navbar") for a page of its own (src/app/schedule.tsx), opened from Home's "Coming up" and the top of
+ * the Group tab; then Chats did ("the plus button… at the center of the nav bar… move the chats into the group with
+ * a chat floating button"): src/app/chats.tsx, opened from the Group tab's floating chat button, with how many
+ * messages are unread on the Group tab's icon. In a bar like Suno's
  * (src/components/tab-bar.tsx). Add a song's "+" floats on the Songs tab.
  * Without a group, Schedule reads "Setlists" and Group reads "Groups".
  * People who are neither signed in nor looking around go to the welcome screen.
@@ -16,7 +18,7 @@ import { api } from '@/api/client';
 import { useLiveConnection, useLiveEvents } from '@/chat/live';
 import { flush, startOutbox } from '@/chat/outbox';
 import { openNotificationTaps, refreshSubscription } from '@/chat/push';
-import { ChatIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
+import { HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
@@ -27,7 +29,7 @@ export default function TabsLayout() {
   const queryClient = useQueryClient();
   const signedIn = status === 'signedIn';
   const inAGroup = signedIn && groups.some((g) => g.type !== 'personal' && g.status === 'active');
-  // While the app is open: the live connection to the group shown, and the unread count for the Chats tab.
+  // While the app is open: the live connection to the group shown, and the unread count (on the Group tab's icon).
   useLiveConnection(signedIn && group && group.type !== 'personal' ? group.id : null);
   const unread = useQuery({ queryKey: ['chats-unread'], queryFn: api.unread, enabled: inAGroup, refetchInterval: 60_000 });
   useLiveEvents((e) => {
@@ -51,16 +53,14 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <HomeIcon color={color} /> }} />
       <Tabs.Screen name="songs" options={{ title: 'Songs', tabBarIcon: ({ color }) => <SongsIcon color={color} /> }} />
       <Tabs.Screen
-        name="chats"
+        name="group"
         options={{
-          title: 'Chats',
-          // Always there (it explains itself to someone in no group): a tab hidden while the groups load sends anyone
-          // opening /chats, as a notification does, away from it.
+          title: personal ? 'Groups' : 'Group',
+          // New messages show here, from anywhere in the app: the chats are on the Group tab.
           tabBarBadge: unread.data?.total ? (unread.data.total > 99 ? '99+' : unread.data.total) : undefined,
-          tabBarIcon: ({ color }) => <ChatIcon color={color} />,
+          tabBarIcon: ({ color }) => <PeopleIcon color={color} />,
         }}
       />
-      <Tabs.Screen name="group" options={{ title: personal ? 'Groups' : 'Group', tabBarIcon: ({ color }) => <PeopleIcon color={color} /> }} />
       <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <PersonIcon color={color} /> }} />
     </Tabs>
   );

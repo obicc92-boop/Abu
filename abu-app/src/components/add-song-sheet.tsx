@@ -3,19 +3,20 @@
  * "One place to add a song" board; the sheet itself is src/components/bottom-sheet.tsx): four ways in, each a row
  * with its own coloured icon. Write it opens the song's details, then the song editor (src/app/write.tsx); Scan a
  * sheet, the sheet reader (web only); Paste sol-fa, src/app/paste.tsx; From the library, the Songs tab's search
- * (songs other choirs have shared, to save or add to the repertoire). Opened by the floating "+" at the bottom
- * right of the Songs tab (`FloatingAdd`) and by the leader's To do on Home.
+ * (songs other choirs have shared, to save or add to the repertoire). Opened by the leader's To do on Home (the tab
+ * bar's "+" opens the Create sheet, src/components/create-sheet.tsx, with the same ways).
  */
 import { router } from 'expo-router';
 import { useEffect, type ReactNode } from 'react';
-import { Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
 import { makeStyles, useColors, usePartInk, useTheme } from '@/theme/theme';
+import { fonts } from '@/theme/tokens';
 
 import { BottomSheet, SheetRow } from './bottom-sheet';
 import { MainFill } from './brand';
-import { ClipboardIcon, PencilIcon, PlusIcon, ScanLineIcon, SearchIcon } from './icons';
+import { ClipboardIcon, PencilIcon, ScanLineIcon, SearchIcon } from './icons';
 import { MAX_WIDTH } from './ui';
 
 export { CLOSE_MS } from './bottom-sheet';
@@ -72,10 +73,11 @@ export function AddSongSheet({ open, onClose, onLibrary }: { open: boolean; onCl
 }
 
 /**
- * The round gradient "+", floating at the bottom right of a page, over its list (Songs: `Page`'s `floating`). It
- * pops in as the page opens.
+ * A round gradient button floating at the bottom right of a page, over its list (`Page`'s `floating`): the Group tab's
+ * chats since 30 November 2026, with how many are unread (the Songs tab's "+" until then). It pops in as the page
+ * opens.
  */
-export function FloatingAdd({ onPress, label = 'Add a song' }: { onPress: () => void; label?: string }) {
+export function FloatingButton({ onPress, label, icon, badge }: { onPress: () => void; label: string; icon: ReactNode; badge?: number }) {
   const styles = useStyles();
   const colors = useColors();
   const reduce = useReducedMotion();
@@ -98,9 +100,12 @@ export function FloatingAdd({ onPress, label = 'Add a song' }: { onPress: () => 
               <MainFill from={colors.primary} to={colors.primary2} />
             </View>
             {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
-            <View>
-              <PlusIcon color={colors.onPrimary} size={28} />
-            </View>
+            <View>{icon}</View>
+            {badge ? (
+              <View style={[styles.badge, { backgroundColor: colors.ink, borderColor: colors.sand }]}>
+                <Text style={[styles.badgeText, { color: colors.onInk }]}>{badge > 99 ? '99+' : badge}</Text>
+              </View>
+            ) : null}
           </Pressable>
         </Animated.View>
       </View>
@@ -117,4 +122,6 @@ const useStyles = makeStyles(() => ({
   float: { width: FLOAT, height: FLOAT, borderRadius: FLOAT / 2, alignItems: 'center', justifyContent: 'center' },
   floatPressed: { opacity: 0.9, transform: [{ scale: 0.94 }] },
   floatFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: FLOAT / 2, overflow: 'hidden' },
+  badge: { position: 'absolute', top: -4, right: -4, minWidth: 22, height: 22, borderRadius: 11, borderWidth: 2, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: fonts.heavy, fontSize: 11, lineHeight: 13 },
 }));

@@ -1,16 +1,21 @@
 /**
  * The tabs' bar, as on Suno (owner's request, 21 November 2026, from Suno's screens): the tab you're on has its
  * icon in a pill. The names stay small under the icons, for choir members finding their way on a cheap phone. The
- * song playing sits over them (`MiniPlayer`). Add a song's "+" was here at first; the owner moved it to float at
- * the bottom right of the Songs tab the same day (src/components/add-song-sheet.tsx).
+ * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
+ * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
+ * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
+ * was, glowing as the main buttons do.
  */
 import type { Tabs } from 'expo-router';
-import type { ComponentProps } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { CreateSheet } from './create-sheet';
+import { ButtonGlow, DriftFill } from './glow';
+import { PlusIcon } from './icons';
 import { MiniPlayer } from './mini-player';
 
 type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -18,6 +23,7 @@ type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0
 export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: BarProps) {
   const styles = useStyles();
   const colors = useColors();
+  const [creating, setCreating] = useState(false);
   const tabs = state.routes.map((route, index) => {
     const { options } = descriptors[route.key];
     // A tab left out for now (Chats, for someone in no group).
@@ -53,12 +59,33 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
       </Pressable>
     );
   });
+  // The "+" after the first two tabs, in the middle of five.
+  const create = (
+    <View key="create" style={styles.tab}>
+      <Pressable
+        onPress={() => setCreating(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Create: add a song, sing your part or write a message"
+        hitSlop={6}
+        style={({ pressed }) => [styles.plus, { boxShadow: `0 10px 26px ${colors.primary}66` }, pressed && { transform: [{ scale: 0.94 }] }]}
+      >
+        <ButtonGlow small />
+        <DriftFill from={colors.primary} to={colors.primary2} />
+        {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
+        <View>
+          <PlusIcon color={colors.onPrimary} size={28} />
+        </View>
+      </Pressable>
+    </View>
+  );
+  const shown = tabs.filter(Boolean);
   return (
     <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
       <MiniPlayer />
       <View style={styles.bar} accessibilityRole="tablist">
-        {tabs}
+        {[...shown.slice(0, 2), create, ...shown.slice(2)]}
       </View>
+      <CreateSheet open={creating} onClose={() => setCreating(false)} />
     </View>
   );
 }
@@ -71,6 +98,8 @@ const useStyles = makeStyles((colors) => ({
   pillOn: { backgroundColor: colors.ink },
   label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.muted },
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
+  // Round and raised a little over the bar, as the "+" that floated on the Songs tab was (the owner's wish).
+  plus: { width: 58, height: 58, borderRadius: 29, marginTop: -22, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.heavy, fontSize: 10, lineHeight: 12 },
 }));

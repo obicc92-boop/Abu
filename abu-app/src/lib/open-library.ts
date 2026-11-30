@@ -11,13 +11,15 @@ export interface LibraryAsk {
   n: number;
   tag: string | null;
   query: string;
+  /** The search box ready to type in (the Create sheet's From the library). */
+  focus: boolean;
 }
 
-let ask: LibraryAsk = { n: 0, tag: null, query: '' };
+let ask: LibraryAsk = { n: 0, tag: null, query: '', focus: false };
 const listeners = new Set<() => void>();
 
-export function openLibrary(o: { tag?: string; query?: string } = {}): void {
-  ask = { n: ask.n + 1, tag: o.tag ?? null, query: o.query ?? '' };
+export function openLibrary(o: { tag?: string; query?: string; focus?: boolean } = {}): void {
+  ask = { n: ask.n + 1, tag: o.tag ?? null, query: o.query ?? '', focus: !!o.focus };
   listeners.forEach((l) => l());
   router.navigate('/songs');
 }
