@@ -128,3 +128,27 @@ export async function lineSheetKeys(db: D1Database, songIds: string[]): Promise<
     .all<{ sheet_key: string }>();
   return rows.results.map((r) => r.sheet_key);
 }
+
+/** What a line's picture can be of (migration 0021). */
+export const LINE_KINDS = ['hand', 'typed', 'staff', 'engraved'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];
+
+/**
+ * A scanned song's line picture, put with it as it's saved (src/app/song-editor.tsx), so an admin checks the song line
+ * by line against it before it goes live, and once checked it teaches SolfaScores' readers. Not once the song is live
+ * (its checked lines stay as they were checked). Returns the picture it replaces, to delete.
+ */
+export async function putLineSheet(db: D1Database, songId: string, line: number, key: string, size: { width: number; height: number }, kind: LineKind | null): Promise<string | null> {
+  const song = await db.prepare('select review from songs where id = ?').bind(songId).first<{ review: string | null }>();
+  if (!song) throw notFound('That song doesn’t exist.');
+  if (song.review === 'approved') throw conflict('This song is live: its lines’ pictures stay as they were checked.');
+  const old = await db.prepare('select sheet_key from song_line_sheets where song_id = ? and line = ?').bind(songId, line).first<{ sheet_key: string }>();
+  await db
+    .prepare(
+      `insert into song_line_sheets (song_id, line, sheet_key, width, height, kind) values (?1, ?2, ?3, ?4, ?5, ?6)
+       on conflict (song_id, line) do update set sheet_key = ?3, width = ?4, height = ?5, kind = ?6`,
+    )
+    .bind(songId, line, key, size.width, size.height, kind)
+    .run();
+  return old?.sheet_key ?? null;
+}

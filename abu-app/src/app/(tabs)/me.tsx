@@ -802,6 +802,11 @@ function About() {
       <Text style={styles.aboutName}>SolfaScores{version ? ` · Version ${version}` : ''}</Text>
       <Text style={styles.aboutText}>Learn your part in tonic sol-fa, and keep your choir together.</Text>
       <Text style={styles.aboutText}>Your practice is private to you. Leaders see only totals for each part.</Text>
+      {/* Checked songs teach the readers, without asking (the owner, 30 November 2026), so it's said here. */}
+      <Text style={styles.aboutText}>
+        Songs shared with everyone are checked by an admin, line by line, before they go live. Once checked, their lines (the sheet’s picture and its
+        sol-fa) help train SolfaScores’ own sheet reader, so it reads sheets better.
+      </Text>
       {/* The recorded sounds' credits, as their licences ask (public/sounds/LICENSES.txt has them in full). */}
       <Text style={styles.aboutText}>
         Sounds: Piano: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/),

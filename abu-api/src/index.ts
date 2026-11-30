@@ -59,7 +59,7 @@ import {
   type AttendanceStatus,
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
-import { checkLine as checkSheetLine, lineSheetKeys, sheetCheck, uncheckLine } from './domain/line-checks';
+import { checkLine as checkSheetLine, LINE_KINDS, lineSheetKeys, putLineSheet, sheetCheck, uncheckLine, type LineKind } from './domain/line-checks';
 import {
   chatDetails,
   deleteMessage,
@@ -90,6 +90,7 @@ import {
   addToRepertoire,
   deleteSong,
   editApprover,
+  canEditSong,
   editSong,
   getSong,
   listRepertoire,
@@ -115,7 +116,7 @@ import { coverMaker, MAX_IDEA, oneLine, pictureType, promptFor } from './covers'
 import { autoCoverSong, coverWhatHomeShowed } from './auto-covers';
 import { scanAllowance, useScan } from './domain/scan';
 import { checkImage, checkLine, cloudflareReady, fixLine, partOf, readHeading, readLayout, readLine, readLineWords, readMarks, readPage, readWords, scanningReady, scanReaders } from './scan';
-import { AppError, badRequest, notFound } from './errors';
+import { AppError, badRequest, forbidden, notFound } from './errors';
 import { sitePage } from './share';
 
 type App = { Bindings: Env; Variables: { userId: string; admin: boolean } };
@@ -683,6 +684,38 @@ app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
   await approveSong(c.env.DB, c.get('userId'), c.req.param('id'));
   return c.json({ ok: true });
 });
+/**
+ * A scanned song's line picture (a JPEG, PNG or WebP of one line of the sheet), put as the song is saved: whoever can
+ * edit it, while it isn't live. ?width=&height= its size, &kind= hand, typed or staff (src/domain/line-checks.ts).
+ */
+const LINE_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+const MAX_LINE_BYTES = 3 * 1024 * 1024;
+app.put('/songs/:id/lines/:line', signedIn, async (c) => {
+  const songId = c.req.param('id');
+  const line = Number(c.req.param('line'));
+  if (!Number.isInteger(line) || line < 1 || line > 500) throw badRequest('Which line?');
+  const type = (c.req.header('content-type') ?? '').split(';')[0].trim();
+  const ext = LINE_TYPES[type];
+  if (!ext) throw badRequest('A line’s picture must be a JPEG, PNG or WebP.');
+  const width = Math.round(Number(c.req.query('width')));
+  const height = Math.round(Number(c.req.query('height')));
+  if (!(width > 0 && height > 0 && width <= 20000 && height <= 20000)) throw badRequest('Give the picture’s width and height.');
+  const kind = c.req.query('kind') ?? null;
+  if (kind !== null && !(LINE_KINDS as readonly string[]).includes(kind)) throw badRequest('Unknown kind of sheet.');
+  const song = await getSong(c.env.DB, songId, c.get('userId'));
+  if (!(await canEditSong(c.env.DB, c.get('userId'), song, c.get('admin')))) throw forbidden('Only whoever can edit this song can put its lines’ pictures.');
+  const image = await c.req.arrayBuffer();
+  if (!image.byteLength || image.byteLength > MAX_LINE_BYTES) throw badRequest('That picture is too big (3 MB at most).');
+  const key = `lines/${songId}/${line}-${newId()}.${ext}`;
+  await c.env.SHEETS.put(key, image, { httpMetadata: { contentType: type } });
+  const old = await putLineSheet(c.env.DB, songId, line, key, { width, height }, kind as LineKind | null).catch(async (e: unknown) => {
+    await c.env.SHEETS.delete(key);
+    throw e;
+  });
+  if (old) await c.env.SHEETS.delete(old);
+  return c.json({ ok: true, key });
+});
+
 /** Checking a song line by line against its original sheet before it goes live (src/domain/line-checks.ts). */
 app.get('/admin/songs/:id/lines', adminOnly, async (c) => c.json(await sheetCheck(c.env.DB, c.req.param('id'))));
 const lineNumber = (raw: string) => {
