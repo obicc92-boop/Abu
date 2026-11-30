@@ -1,6 +1,7 @@
 /**
  * Schedule (Setlists in your own space): services, rehearsals and concerts by
  * week, or as a month (src/components/month-view.tsx; the choice kept on the phone), with a Plan button for leaders.
+ * A page of its own since 30 November 2026 (it was a tab), opened from Home's "Coming up" and the Group tab.
  */
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
@@ -40,7 +41,7 @@ export default function Schedule() {
   if (s.status !== 'signedIn') {
     return (
       <Page>
-        <TopBar title="Schedule" />
+        <TopBar back title="Schedule" />
         <Card>
           <Body>Sign in and join your choir to see its services, rehearsals and song orders.</Body>
         </Card>
@@ -51,7 +52,7 @@ export default function Schedule() {
   if (g.status !== 'active') {
     return (
       <Page>
-        <TopBar title="Schedule" subtitle={g.name} />
+        <TopBar back title="Schedule" subtitle={g.name} />
         <Card>
           <Body>You’ll see the schedule once the leader lets you in.</Body>
         </Card>
@@ -67,6 +68,7 @@ export default function Schedule() {
   return (
     <Page>
       <TopBar
+        back
         title={personal ? 'Setlists' : 'Schedule'}
         subtitle={personal ? 'Your own song orders for weddings, concerts and services.' : g.name}
         right={leader ? <Button small label={personal ? 'New setlist' : 'Plan'} onPress={() => router.push('/event-editor')} /> : undefined}

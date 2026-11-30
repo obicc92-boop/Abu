@@ -107,7 +107,7 @@ async function save(qc: QueryClient, groups: MyGroup[]): Promise<OfflineSummary>
 
   for (const g of groups.filter((x) => x.status === 'active')) {
     const choir = g.type !== 'personal';
-    // The Schedule tab's list, and Home's upcoming list.
+    // The Schedule's list (and the Group tab's next three), and Home's upcoming list.
     await get(['events', g.id], () => api.events(g.id));
     const upcoming = ((await get(['events', g.id, 'from', from], () => api.events(g.id, { from }))) ?? []) as GroupEvent[];
     for (const e of upcoming.filter((x) => !isOver(x.starts_at) && new Date(x.starts_at).getTime() <= until)) {

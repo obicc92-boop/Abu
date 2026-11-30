@@ -38,7 +38,7 @@ import {
   StageIcon,
 } from '@/components/icons';
 import { SongRow } from '@/components/song-row';
-import { Avatar, Button, Chip, ErrorText, Field, Loading, Page, PartPicker, TopBar } from '@/components/ui';
+import { Avatar, Button, Chip, ErrorText, Field, Loading, Page, PartPicker } from '@/components/ui';
 import { pickAvatar } from '@/lib/avatar-photo';
 import { sinceText } from '@/lib/dates';
 import { GROUP_TYPES } from '@/lib/group-types';
@@ -114,7 +114,6 @@ export default function Me() {
   if (!signedIn) {
     return (
       <Page>
-        <TopBar back title="Settings" />
         <View style={styles.header}>
           <View style={styles.guest}>
             <PersonIcon color={colors.muted} size={40} />
@@ -140,7 +139,6 @@ export default function Me() {
   const here = s.group;
   return (
     <Page>
-      <TopBar back title="Your profile" />
       <Header />
       <YourPractice />
 

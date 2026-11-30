@@ -10,7 +10,8 @@ import { Pressable, Switch, Text, View } from 'react-native';
 
 import { AccountLoading } from '@/components/account-loading';
 import { api, type Member, type MyGroup, type Role } from '@/api/client';
-import { ChatIcon } from '@/components/icons';
+import { ChatIcon, ChevronIcon } from '@/components/icons';
+import { EventCard } from '@/components/event-card';
 import { InviteCard } from '@/components/invite';
 import { directChatId } from '@/chat/ids';
 import { NoticesSection } from '@/components/notices';
@@ -88,6 +89,8 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
   return (
     <Page>
       <TopBar title={group.name} subtitle={[GROUP_TYPES[group.type].name, group.church, group.town].filter(Boolean).join(' · ')} />
+
+      <ComingUp group={group} />
 
       {group.invite_code ? <InviteCard groupName={group.name} code={group.invite_code} /> : null}
 
@@ -184,6 +187,43 @@ function GroupDetails({ group, me }: { group: MyGroup; me: string }) {
         <Button kind="danger" label={`Leave ${group.name}`} onPress={() => setLeaving(true)} />
       )}
     </Page>
+  );
+}
+
+/** The group's next three services and rehearsals, with "See all" for the whole Schedule (out of the tab bar since 30 November 2026). */
+function ComingUp({ group }: { group: MyGroup }) {
+  const styles = useStyles();
+  const colors = useColors();
+  const events = useQuery({ queryKey: ['events', group.id], queryFn: () => api.events(group.id) });
+  // From three hours before the tab opened: one on now still shows.
+  const [since] = useState(() => Date.now() - 3 * 3600e3);
+  const next = (events.data ?? []).filter((e) => new Date(e.starts_at).getTime() >= since).slice(0, 3);
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.scheduleHead}>
+        <Text style={styles.scheduleTitle}>Schedule</Text>
+        <Pressable
+          onPress={() => router.push('/schedule')}
+          accessibilityRole="button"
+          accessibilityLabel="See the whole schedule"
+          hitSlop={6}
+          style={({ pressed }) => [styles.seeAll, { backgroundColor: pressed ? colors.line : colors.board }]}
+        >
+          <Text style={styles.seeAllText}>See all</Text>
+          <ChevronIcon color={colors.ink} size={14} />
+        </Pressable>
+      </View>
+      {events.isPending ? <Loading /> : null}
+      {next.map((e) => (
+        <EventCard key={e.id} event={e} groupType={group.type} />
+      ))}
+      {events.data && !next.length ? (
+        <Card>
+          <Body muted>Nothing planned yet.</Body>
+          {group.role === 'leader' ? <Button small label="Plan" onPress={() => router.push('/event-editor')} style={{ alignSelf: 'flex-start' }} /> : null}
+        </Card>
+      ) : null}
+    </View>
   );
 }
 
@@ -396,6 +436,10 @@ const useStyles = makeStyles((colors) => ({
   list: { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 4 },
   memberRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   memberLine: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scheduleHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scheduleTitle: { flex: 1, fontFamily: fonts.heavy, fontSize: 18, color: colors.ink },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingLeft: 14, paddingRight: 10, minHeight: 34 },
+  seeAllText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
   message: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   name: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink },
   you: { fontFamily: fonts.body, color: colors.muted },

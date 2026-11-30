@@ -1,7 +1,8 @@
 /**
- * The tabs: Home, Songs, Chats, Schedule, Group (docs/app-plan.md; Chats since 29 November 2026, with how many
- * messages are unread; Me left the bar the same day, at the owner's choice, for five tabs: it opens from your picture
- * at the top of Home, src/app/me.tsx), in a bar like Suno's
+ * The tabs: Home, Songs, Chats, Group, Me (docs/app-plan.md; Chats since 29 November 2026, with how many messages
+ * are unread). The Schedule left the bar on 30 November 2026, at the owner's word ("bringing back the profile… and
+ * removing the set list from the navbar"): it's a page of its own (src/app/schedule.tsx), opened from Home's "Coming
+ * up" and the top of the Group tab. In a bar like Suno's
  * (src/components/tab-bar.tsx). Add a song's "+" floats on the Songs tab.
  * Without a group, Schedule reads "Setlists" and Group reads "Groups".
  * People who are neither signed in nor looking around go to the welcome screen.
@@ -15,7 +16,7 @@ import { api } from '@/api/client';
 import { useLiveConnection, useLiveEvents } from '@/chat/live';
 import { flush, startOutbox } from '@/chat/outbox';
 import { openNotificationTaps, refreshSubscription } from '@/chat/push';
-import { CalendarIcon, ChatIcon, HomeIcon, PeopleIcon, SongsIcon } from '@/components/icons';
+import { ChatIcon, HomeIcon, PeopleIcon, PersonIcon, SongsIcon } from '@/components/icons';
 import { TabBar } from '@/components/tab-bar';
 import { useSession } from '@/state/session';
 import { useColors } from '@/theme/theme';
@@ -59,8 +60,8 @@ export default function TabsLayout() {
           tabBarIcon: ({ color }) => <ChatIcon color={color} />,
         }}
       />
-      <Tabs.Screen name="schedule" options={{ title: personal ? 'Setlists' : 'Schedule', tabBarIcon: ({ color }) => <CalendarIcon color={color} /> }} />
       <Tabs.Screen name="group" options={{ title: personal ? 'Groups' : 'Group', tabBarIcon: ({ color }) => <PeopleIcon color={color} /> }} />
+      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <PersonIcon color={color} /> }} />
     </Tabs>
   );
 }

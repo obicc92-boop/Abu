@@ -28,7 +28,7 @@ import {
   type Song,
 } from '@/api/client';
 import { AccountLoading } from '@/components/account-loading';
-import { PersonIcon } from '@/components/icons';
+import { ChevronIcon } from '@/components/icons';
 import { BottomSheet, SheetRow } from '@/components/bottom-sheet';
 import { BrandMark, BrandTile, HeroFill, MainFill } from '@/components/brand';
 import { CheckedIn, CheckIn } from '@/components/check-in';
@@ -255,7 +255,7 @@ export default function Home() {
             </Text>
           </Pressable>
         </View>
-        {/* Your profile and settings (Me, out of the tab bar since 29 November 2026); a dot when songs wait for an admin. */}
+        {/* Your profile and settings (the Me tab); a dot when songs wait for an admin. */}
         <Pressable
           onPress={() => router.push('/me')}
           accessibilityRole="button"
@@ -279,6 +279,20 @@ export default function Home() {
           {choir && upcoming.live && upcoming.liveDetails ? <HappeningNow group={choir} event={upcoming.live} details={upcoming.liveDetails} /> : null}
 
           <InstallHint />
+
+          {/* The whole schedule (out of the tab bar since 30 November 2026): services, rehearsals and song orders. */}
+          <View style={styles.comingHead}>
+            <Text style={styles.comingTitle}>{g.type === 'personal' ? 'Your setlists' : 'Coming up'}</Text>
+            <Pressable
+              onPress={() => router.push('/schedule')}
+              accessibilityRole="button"
+              hitSlop={6}
+              style={({ pressed }) => [styles.seeAll, { backgroundColor: pressed ? colors.line : colors.board }]}
+            >
+              <Text style={styles.seeAllText}>{g.type === 'personal' ? 'See setlists' : 'See schedule'}</Text>
+              <ChevronIcon color={colors.ink} size={14} />
+            </Pressable>
+          </View>
 
           <Appear>
             <Carousel peek={26} auto={7000} onIndex={setSlide}>
@@ -707,10 +721,6 @@ function LookingAround() {
           <Text style={styles.brandName}>SolfaScores</Text>
         </View>
         <Button small label="Sign in" onPress={join} />
-        {/* Settings (appearance, sound) and credits, as signed in: Me, opened from here. */}
-        <Pressable onPress={() => router.push('/me')} accessibilityRole="button" accessibilityLabel="Settings" hitSlop={6} style={[styles.settings, { backgroundColor: colors.board }]}>
-          <PersonIcon color={colors.ink} size={20} />
-        </Pressable>
       </View>
       {feed.data?.tags.length ? <GenreChips tags={feed.data.tags} value={genre} onChange={setGenre} /> : null}
       {genre && feed.data ? (
@@ -747,7 +757,10 @@ function LookingAround() {
 const useStyles = makeStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dot: { position: 'absolute', top: -1, right: -1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
-  settings: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  comingHead: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: -4 },
+  comingTitle: { flex: 1, fontFamily: fonts.heavy, fontSize: 20, color: colors.ink },
+  seeAll: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingLeft: 14, paddingRight: 10, minHeight: 34 },
+  seeAllText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
   hello: { fontFamily: fonts.heavy, fontSize: 22, color: colors.ink },
   groupLineBox: { alignSelf: 'flex-start', marginTop: 2 },
   groupLine: { fontFamily: fonts.body, fontSize: 14, color: colors.muted },

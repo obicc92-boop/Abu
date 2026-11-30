@@ -117,7 +117,7 @@ export function monthName(month: string): string {
   return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${y}`;
 }
 
-/** Which list an event goes under on the Schedule tab. */
+/** Which list an event goes under on the Schedule. */
 export function weekBucket(iso: string, now = new Date()): 'past' | 'this week' | 'next week' | 'later' {
   const d = new Date(iso);
   if (isOver(iso, now)) return 'past';
