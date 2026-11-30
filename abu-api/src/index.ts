@@ -1250,10 +1250,25 @@ export { app as api };
 /** Each choir's live connection (wrangler.jsonc: durable_objects). */
 export { ChatRoom };
 
+/**
+ * One of the app's own files (/_expo/...), or "not found": not the app's page, which the static files give for any
+ * path they don't have. Each update's files have new names, so a phone still running the app from before asks for
+ * files that are gone; given the page as its code, it went black (the owner's admin page, 30 November 2026). Not
+ * found, the app loads itself as it is now (ErrorBoundary in abu-app/src/app/_layout.tsx).
+ */
+async function appFile(request: Request, env: Env): Promise<Response> {
+  const file = await env.ASSETS.fetch(request);
+  if ((file.headers.get('content-type') ?? '').startsWith('text/html')) {
+    return new Response('Not found', { status: 404, headers: { 'content-type': 'text/plain', 'cache-control': 'no-store' } });
+  }
+  return file;
+}
+
 export default {
   fetch(request, env, ctx) {
     const { pathname } = new URL(request.url);
     if (pathname === '/api' || pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
+    if (pathname.startsWith('/_expo/')) return appFile(request, env);
     return sitePage(request, env);
   },
 } satisfies ExportedHandler<Env>;
