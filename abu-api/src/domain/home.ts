@@ -3,7 +3,9 @@
  * you played lately, songs you haven't tried, collections by tag and composers, in one request. Open to everyone.
  *
  * Every part of it is built from the songs the viewer can see, by the same rule as the library (`seenBy`): a song
- * someone can't see never shows, nor counts towards a tag, a collection or a composer.
+ * someone can't see never shows, nor counts towards a tag, a collection or a composer. An admin's Home is a member's:
+ * the songs waiting for an admin (which admins can open everywhere else) aren't shown as if they were live (the owner
+ * thought songs taken down were still live, 30 November 2026); they're on the admin page.
  */
 import { seenBy, type Audience } from './songs';
 
@@ -70,7 +72,7 @@ type SongPicture = { id: string; title: string; cover_key: string | null };
 
 /** Home's feed for `viewer` (signed out: null), optionally for one tag ("Christmas", "Igbo"), ignoring case. */
 export async function homeFeed(db: D1Database, viewer: string | null, options: { tag?: string } = {}): Promise<HomeFeed> {
-  const seen = seenBy(viewer);
+  const seen = seenBy(viewer, { asAdmin: false });
   const tag = options.tag?.trim() || null;
   // The songs the viewer can see, with the tag when there is one.
   const where = tag ? `${seen.sql} and exists (select 1 from json_each(s.tags) t where t.value = ? collate nocase)` : seen.sql;

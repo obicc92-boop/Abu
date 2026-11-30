@@ -185,4 +185,21 @@ describe('Songs with their original sheet line by line', () => {
     await send(`/songs/${song.id}`, 'DELETE', emeka.cookie);
     expect(await env.SHEETS.get(lines[0].key)).toBeNull();
   });
+
+  it('are never put live by being saved, even by an admin whose song it is; nor shown on other admins’ Home meanwhile', async () => {
+    const { admin, emeka, group } = await choir();
+    await send('/me', 'GET', admin.cookie);
+    // A library song: the admin's, waiting, with its sheet's lines (as scripts/library-review-upload.py puts it).
+    const song = (await send<Song>('/songs', 'POST', admin.cookie, { title: 'Abide with Me', solfa: TWO_LINES, audience: 'everyone' })).body;
+    await env.DB.prepare(`update songs set review = 'pending' where id = ?`).bind(song.id).run();
+    await env.DB.prepare('insert into song_line_sheets (song_id, line, sheet_key, width, height) values (?, 1, ?, 1600, 400)').bind(song.id, `lines/${song.id}/1-x.png`).run();
+    const saved = await send<Song>(`/songs/${song.id}`, 'PATCH', admin.cookie, { solfa: TWO_LINES.replace('Sing to the Lord', 'Sing to the  Lord') });
+    expect(saved.body.review).toBe('pending');
+    expect(await library()).not.toContain(song.id);
+    // An admin's Home shows what members see: someone else's song waiting isn't on it, but on the admin page.
+    const theirs = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Waiting hymn', solfa: GOOD, shared_from_group: group.id, audience: 'everyone' })).body;
+    const home = JSON.stringify((await send('/home', 'GET', admin.cookie)).body);
+    expect(home).not.toContain(theirs.id);
+    expect(ids((await send<Queue>('/admin/songs', 'GET', admin.cookie)).body.waiting)).toEqual(expect.arrayContaining([song.id, theirs.id]));
+  });
 });
