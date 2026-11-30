@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api, type OrderItem } from '@/api/client';
 import { Score } from '@/components/score';
+import { Verses } from '@/components/verses';
 import { MAX_WIDTH } from '@/components/ui';
 import { DEMO_SONGS } from '@/data/demo-songs';
 import { useScreenOn } from '@/lib/screen-on';
@@ -200,7 +201,10 @@ function PerformSong({
       </View>
 
       {parsed ? (
-        <Score song={parsed} activeBeat={-1} only={only} maxBeats={maxBeats} theme={light ? 'light' : 'dark'} size={pts} mine={myPart} />
+        <>
+          <Score song={parsed} activeBeat={-1} only={only} maxBeats={maxBeats} theme={light ? 'light' : 'dark'} size={pts} mine={myPart} />
+          <Verses verses={parsed.extraVerses} ink={look.text} muted={look.small} size={Math.max(15, Math.round(pts * 0.8))} />
+        </>
       ) : song.isPending && !demo ? (
         <Text style={[styles.small, { color: look.small }]}>Loading…</Text>
       ) : (

@@ -3,7 +3,9 @@
  * line by line with the transcribed software line by line so that the admin will check… all of the lines… before any
  * songs are approved… there has to be a human check"). A song with its sheet's lines (song_line_sheets: a picture of
  * each line of music in its text, in order) goes live only when an admin has said every line looks right. A check
- * keeps the line's text as it was then, so a line changed afterwards (fixed in the editor) is checked again.
+ * keeps the line's text as it was then, so a line changed afterwards (fixed in the editor) is checked again. A song's
+ * verses after the first (its `[Verses]` block, shown under the score) are checked too, as line 0 (the owner, 30
+ * November 2026: "the extra hymn verses should go under the songs… everything should be checked by the admin").
  */
 import { badRequest, conflict, notFound } from '../errors';
 
@@ -15,6 +17,28 @@ export interface SheetLine {
   height: number;
   /** The admin's "Looks right": the line's text then, who and when. Null: not checked. */
   checked: { text: string; by: string | null; at: string } | null;
+}
+
+/** Line 0: the song's verses after the first. */
+export const VERSES = 0;
+/** A song's text has verses after the first. */
+export const hasVerses = (solfa: string) => /^\s*\[verses\]\s*$/im.test(solfa);
+
+export interface SheetCheck {
+  lines: SheetLine[];
+  /** The check on the verses after the first, if the song has them and they've been checked. */
+  verses: SheetLine['checked'];
+}
+
+export async function sheetCheck(db: D1Database, songId: string): Promise<SheetCheck> {
+  const v = await db
+    .prepare(
+      `select c.text, c.checked_at, p.display_name from song_line_checks c left join profiles p on p.id = c.checked_by
+       where c.song_id = ? and c.line = ?`,
+    )
+    .bind(songId, VERSES)
+    .first<{ text: string; checked_at: string; display_name: string | null }>();
+  return { lines: await sheetLines(db, songId), verses: v ? { text: v.text, by: v.display_name, at: v.checked_at } : null };
 }
 
 export async function sheetLines(db: D1Database, songId: string): Promise<SheetLine[]> {
@@ -41,8 +65,12 @@ export async function sheetLines(db: D1Database, songId: string): Promise<SheetL
 export async function checkLine(db: D1Database, me: string, songId: string, line: number, text: string): Promise<void> {
   const song = await db.prepare('select solfa from songs where id = ?').bind(songId).first<{ solfa: string }>();
   if (!song) throw notFound('That song doesn’t exist.');
-  const has = await db.prepare('select 1 as x from song_line_sheets where song_id = ? and line = ?').bind(songId, line).first();
-  if (!has) throw notFound('That line has no sheet to check it against.');
+  if (line === VERSES) {
+    if (!hasVerses(song.solfa)) throw notFound('This song has no more verses to check.');
+  } else {
+    const has = await db.prepare('select 1 as x from song_line_sheets where song_id = ? and line = ?').bind(songId, line).first();
+    if (!has) throw notFound('That line has no sheet to check it against.');
+  }
   if (!text.trim() || !song.solfa.includes(text)) throw conflict('This line has changed since it was opened. Open the song again.');
   await db
     .prepare(
@@ -57,7 +85,10 @@ export async function uncheckLine(db: D1Database, songId: string, line: number):
   await db.prepare('delete from song_line_checks where song_id = ? and line = ?').bind(songId, line).run();
 }
 
-/** A song's lines with a sheet to check them against, and how many of them are checked as they are now. */
+/**
+ * A song's lines with a sheet to check them against (and its verses after the first, if it has a sheet's lines and
+ * them), and how many are checked as they are now.
+ */
 export async function linesChecked(db: D1Database, songId: string): Promise<{ lines: number; checked: number }> {
   const r = await db
     .prepare(
@@ -69,7 +100,17 @@ export async function linesChecked(db: D1Database, songId: string): Promise<{ li
     )
     .bind(songId)
     .first<{ lines: number; checked: number }>();
-  return { lines: r?.lines ?? 0, checked: r?.checked ?? 0 };
+  let lines = r?.lines ?? 0;
+  let checked = r?.checked ?? 0;
+  if (lines) {
+    const song = await db.prepare('select solfa from songs where id = ?').bind(songId).first<{ solfa: string }>();
+    if (song && hasVerses(song.solfa)) {
+      lines += 1;
+      const v = await db.prepare('select text from song_line_checks where song_id = ? and line = ?').bind(songId, VERSES).first<{ text: string }>();
+      if (v && song.solfa.includes(v.text)) checked += 1;
+    }
+  }
+  return { lines, checked };
 }
 
 /** Throws unless every line with a sheet is checked as it is now (before a song goes live). */

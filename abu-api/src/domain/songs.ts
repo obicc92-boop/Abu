@@ -227,8 +227,11 @@ export async function shareSong(db: D1Database, me: string, input: SongInput & {
 }
 
 /** Whoever shared a song, or anyone in the group it was shared from, can edit it. */
-export async function canEditSong(db: D1Database, me: string, song: Pick<Song, 'shared_by' | 'shared_from_group'>): Promise<boolean> {
+export async function canEditSong(db: D1Database, me: string, song: Pick<Song, 'shared_by' | 'shared_from_group' | 'audience'>, admin = false): Promise<boolean> {
   if (song.shared_by === me) return true;
+  // An admin edits any song shared with everyone, waiting or live (fixing a line found wrong against its sheet:
+  // src/app/admin-check.tsx); songs kept to a group or their sharer stay theirs.
+  if (admin && song.audience === 'everyone') return true;
   if (!song.shared_from_group) return false;
   const m = await membershipOf(db, song.shared_from_group, me);
   return m?.status === 'active';
@@ -266,6 +269,15 @@ export async function editApprover(db: D1Database, song: Pick<Song, 'audience' |
 }
 
 /** Whether `me`'s changes to a song wait for someone (and who): not an admin's, nor its approver's. */
+/**
+ * Who `me`'s changes to a song wait for, as the app says it: the group's creator, or for a song live for everyone
+ * (past the creator, or the creator's own), an admin (src/domain/song-edits.ts); null when they go in at once.
+ */
+export async function changesWaitFor(db: D1Database, me: string, song: Pick<Song, 'audience' | 'shared_from_group' | 'review'>, admin = false): Promise<string | null> {
+  if (admin) return null;
+  return (await editsGoTo(db, me, song)) ?? (song.audience === 'everyone' && song.review === 'approved' ? 'an admin' : null);
+}
+
 export async function editsGoTo(db: D1Database, me: string, song: Pick<Song, 'audience' | 'shared_from_group'>, admin = false): Promise<string | null> {
   if (admin) return null;
   const approver = await editApprover(db, song);
@@ -276,7 +288,7 @@ type SongFields = Pick<Song, 'title' | 'composer' | 'doh' | 'time_signature' | '
 
 export async function editSong(db: D1Database, me: string, songId: string, patch: SongInput, admin = false): Promise<Song> {
   const current = await getSong(db, songId, me);
-  if (!(await canEditSong(db, me, current))) throw forbidden(CANT_EDIT);
+  if (!(await canEditSong(db, me, current, admin))) throw forbidden(CANT_EDIT);
   // Only whoever shared it changes who sees it (so nobody else can make it theirs alone, or open it to everyone).
   const audience = patch.audience === undefined || patch.audience === current.audience ? current.audience : audienceFor(patch.audience, current.shared_from_group);
   if (audience !== current.audience && current.shared_by !== me) throw forbidden('Only whoever shared this song can change who sees it.');
@@ -312,6 +324,23 @@ export async function editSong(db: D1Database, me: string, songId: string, patch
           .bind(newId(), songId, current.shared_from_group, me, next.title, next.composer, next.doh, next.time_signature, JSON.stringify(next.tags), next.solfa),
       ]);
       return { ...(await getSong(db, songId, me)), proposed: { to } };
+    }
+    // Live for everyone and staying so: the change waits for an admin, the song as it was meanwhile (the owner, 30
+    // November 2026: "No song should go without the admin having a look at it"). The group's creator's own change,
+    // or the sharer's from their own space; an admin's is in at once.
+    if (!admin && current.audience === 'everyone' && current.review === 'approved' && audience === 'everyone') {
+      if (!current.shared_from_group) throw forbidden('Only an admin can change this song.');
+      const at = nowIso();
+      await db.batch([
+        db.prepare(`delete from song_edits where song_id = ? and proposed_by = ? and status <> 'approved'`).bind(songId, me),
+        db
+          .prepare(
+            `insert into song_edits (id, song_id, group_id, proposed_by, title, composer, doh, time_signature, tags, solfa, stage, passed_by, passed_at)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'admin', ?, ?)`,
+          )
+          .bind(newId(), songId, current.shared_from_group, me, next.title, next.composer, next.doh, next.time_signature, JSON.stringify(next.tags), next.solfa, me, at),
+      ]);
+      return { ...(await getSong(db, songId, me)), proposed: { to: 'an admin' } };
     }
   }
   return saveSong(db, me, current, next, audience, admin, changed);
@@ -403,9 +432,9 @@ function keepVersion(db: D1Database, songId: string, me: string, now: string): D
 }
 
 /** A song's earlier versions, newest first: for whoever can edit it. */
-export async function songVersions(db: D1Database, me: string, songId: string): Promise<SongVersion[]> {
+export async function songVersions(db: D1Database, me: string, songId: string, admin = false): Promise<SongVersion[]> {
   const song = await getSong(db, songId, me);
-  if (!(await canEditSong(db, me, song))) throw forbidden(CANT_EDIT);
+  if (!(await canEditSong(db, me, song, admin))) throw forbidden(CANT_EDIT);
   const { results } = await db
     .prepare(
       `select v.id, v.title, v.composer, v.doh, v.time_signature, v.tags, v.solfa, v.saved_at, v.replaced_at,
@@ -420,7 +449,7 @@ export async function songVersions(db: D1Database, me: string, songId: string): 
 
 /** Brings an earlier version back, keeping the song as it is now as a version too. */
 export async function bringBackVersion(db: D1Database, me: string, songId: string, versionId: string, admin = false): Promise<Song> {
-  const version = (await songVersions(db, me, songId)).find((v) => v.id === versionId);
+  const version = (await songVersions(db, me, songId, admin)).find((v) => v.id === versionId);
   if (!version) throw notFound('That version isn’t kept any more.');
   // It was saved once: bring it back as it was, even if its bars don't all add up.
   const { title, composer, doh, time_signature, tags, solfa } = version;
@@ -448,10 +477,10 @@ export async function deleteSong(db: D1Database, me: string, songId: string): Pr
 /** The R2 key and type for a new sheet, after checking you may change the song. */
 export async function prepareSheet(db: D1Database, me: string, songId: string, admin = false): Promise<Song> {
   const song = await getSong(db, songId, me);
-  if (!(await canEditSong(db, me, song))) throw forbidden(CANT_EDIT);
+  if (!(await canEditSong(db, me, song, admin))) throw forbidden(CANT_EDIT);
   // A group's song: its sheet is changed (or taken off) by whoever its changes go through; one with none yet can be
   // given one (a song just saved, its sheet sent after it).
-  const to = song.sheet_key ? await editsGoTo(db, me, song, admin) : null;
+  const to = song.sheet_key ? await changesWaitFor(db, me, song, admin) : null;
   if (to) throw forbidden(`Only ${to} can change this song’s sheet.`);
   return song;
 }
@@ -542,10 +571,10 @@ export async function songForMe(db: D1Database, me: string, songId: string, admi
       .all<{ group_id: string }>(),
     db.prepare('select plays, knows_part from practice where user_id = ? and song_id = ?').bind(me, songId).first<{ plays: number; knows_part: number }>(),
   ]);
-  const canEdit = await canEditSong(db, me, song);
+  const canEdit = await canEditSong(db, me, song, admin);
   return {
     can_edit: canEdit,
-    edits_go_to: canEdit ? await editsGoTo(db, me, song, admin) : null,
+    edits_go_to: canEdit ? await changesWaitFor(db, me, song, admin) : null,
     in_groups: groups.results.map((g) => g.group_id),
     plays: practice?.plays ?? 0,
     knows_part: practice?.knows_part === 1,

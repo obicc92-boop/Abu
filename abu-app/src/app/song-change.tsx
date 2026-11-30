@@ -47,6 +47,10 @@ export default function SongChangeScreen() {
 
 function Change({ song, edit }: { song: Song; edit: SongEdit }) {
   const styles = useStyles();
+  const { admin } = useSession();
+  // A change to a song live for everyone goes live only through an admin: the group's creator's yes passes it on.
+  const live = song.audience === 'everyone' && song.review === 'approved';
+  const passesOn = live && !admin && edit.stage === 'creator';
   const colors = useColors();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -182,11 +186,16 @@ function Change({ song, edit }: { song: Song; edit: SongEdit }) {
         </Card>
       ) : (
         <View style={styles.chips}>
-          <Button label="Put it in" busy={approve.isPending} onPress={() => approve.mutate()} />
+          <Button label={passesOn ? 'Say yes' : live ? 'Put it live' : 'Put it in'} busy={approve.isPending} onPress={() => approve.mutate()} />
           <Button kind="ghost" label="Say no" onPress={() => setSaying(true)} />
         </View>
       )}
-      <Body muted>Put in, it’s saved as {edit.proposed_by_name.split(' ')[0]}’s change, and the song as it is now is kept in Earlier versions, so it can be brought back.</Body>
+      {edit.stage === 'admin' && edit.passed_by_name ? <Body muted>{edit.passed_by_name} said yes to it.</Body> : null}
+      <Body muted>
+        {passesOn
+          ? 'Said yes, it goes to an admin, who puts it live. Until then everyone sees the song as it is now.'
+          : `Put in, it’s saved as ${edit.proposed_by_name.split(' ')[0]}’s change, and the song as it is now is kept in Earlier versions, so it can be brought back.`}
+      </Body>
       {approve.error ? <ErrorText message={approve.error.message} /> : null}
     </Page>
   );

@@ -8,6 +8,7 @@
 import { badRequest, forbidden, notFound } from '../errors';
 import { nowIso } from './access';
 import { mustBeChecked } from './line-checks';
+import { changesForAdmins, type AdminChange } from './song-edits';
 import { LIVE, type Review } from './songs';
 
 /** The admins' emails, in lower case, from a list separated by commas, semicolons or spaces. */
@@ -45,6 +46,8 @@ export interface AdminSong {
 }
 
 export interface AdminQueue {
+  /** Changes to songs live for everyone, waiting for an admin (src/domain/song-edits.ts): the song as it was is live meanwhile. */
+  changes: AdminChange[];
   /** Shared with everyone by others, waiting for an admin: oldest first. */
   waiting: AdminSong[];
   /** Your own songs that aren't live: saved for yourself or your group, or taken down. */
@@ -65,11 +68,18 @@ const COLUMNS = `s.id, s.title, s.composer, s.doh, s.time_signature, s.tags, s.c
   s.shared_by, p.display_name as shared_by_name, g.name as group_name, s.created_at, s.updated_at, s.reviewed_at,
   (select count(*) from song_line_sheets l where l.song_id = s.id) as sheet_lines,
   (select count(*) from song_line_checks c where c.song_id = s.id and instr(s.solfa, c.text) > 0
-     and exists (select 1 from song_line_sheets l where l.song_id = s.id and l.line = c.line)) as lines_checked
+     and exists (select 1 from song_line_sheets l where l.song_id = s.id and l.line = c.line)) as lines_checked,
+  -- Its verses after the first (line 0 of the checks, src/domain/line-checks.ts), counted with its lines.
+  (instr(lower(s.solfa), '[verses]') > 0) as has_verses,
+  exists (select 1 from song_line_checks c where c.song_id = s.id and c.line = 0 and instr(s.solfa, c.text) > 0) as verses_checked
   from songs s left join profiles p on p.id = s.shared_by left join groups g on g.id = s.shared_from_group`;
 
-type Row = Omit<AdminSong, 'tags'> & { tags: string };
-const toSong = (r: Row): AdminSong => ({ ...r, tags: JSON.parse(r.tags) });
+type Row = Omit<AdminSong, 'tags'> & { tags: string; has_verses: number; verses_checked: number };
+const toSong = ({ has_verses, verses_checked, ...r }: Row): AdminSong => {
+  // The verses after the first count as one more line to check, for a song checked against its sheet.
+  const verses = r.sheet_lines > 0 && !!has_verses;
+  return { ...r, tags: JSON.parse(r.tags), sheet_lines: r.sheet_lines + (verses ? 1 : 0), lines_checked: r.lines_checked + (verses && verses_checked ? 1 : 0) };
+};
 
 export async function adminQueue(db: D1Database, me: string): Promise<AdminQueue> {
   const [waiting, yours, declined, live, kept] = await db.batch([
@@ -80,12 +90,17 @@ export async function adminQueue(db: D1Database, me: string): Promise<AdminQueue
     db.prepare(`select ${COLUMNS} where s.audience <> 'everyone' and coalesce(s.shared_by, '') <> ? order by s.updated_at desc`).bind(me),
   ]);
   const list = (r: D1Result<unknown>) => (r.results as Row[]).map(toSong);
-  return { waiting: list(waiting), yours: list(yours), declined: list(declined), live: list(live), kept: list(kept) };
+  return { waiting: list(waiting), changes: await changesForAdmins(db), yours: list(yours), declined: list(declined), live: list(live), kept: list(kept) };
 }
 
-/** How many songs are waiting for an admin (for the admin's row on Me). */
+/** How many songs, and changes to live songs, are waiting for an admin (for the admin's row on Me). */
 export async function waitingCount(db: D1Database): Promise<number> {
-  return (await db.prepare(`select count(*) as n from songs where review = 'pending'`).first<{ n: number }>())?.n ?? 0;
+  const r = await db
+    .prepare(
+      `select (select count(*) from songs where review = 'pending') + (select count(*) from song_edits where status = 'pending' and stage = 'admin') as n`,
+    )
+    .first<{ n: number }>();
+  return r?.n ?? 0;
 }
 
 async function songFor(db: D1Database, songId: string) {
