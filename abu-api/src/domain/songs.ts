@@ -61,14 +61,14 @@ export type CoverSource = 'upload' | 'ai';
  * song in the repertoire or a song order of a group they're in (a leader who could see it put it there). Signed
  * out, only everyone's. Home's feed (src/domain/home.ts) uses the same rule, so it never shows a song the list wouldn't.
  */
-export function seenBy(viewer: string | null): { sql: string; values: unknown[] } {
+export function seenBy(viewer: string | null, { asAdmin = true }: { asAdmin?: boolean } = {}): { sql: string; values: unknown[] } {
   if (!viewer) return { sql: LIVE, values: [] };
   // A song for everyone that's waiting for an admin (or that an admin said no to) is its group's in the meantime.
   // Admins see every song (owner, 21 November 2026), to approve them.
   return {
     sql: `(${LIVE} or s.shared_by = ?
       or (s.audience in ('group', 'everyone') and s.shared_from_group in (select group_id from memberships where user_id = ? and status = 'active'))
-      or exists (select 1 from profiles a where a.id = ? and a.is_admin = 1)
+      or ${asAdmin ? 'exists (select 1 from profiles a where a.id = ? and a.is_admin = 1)' : '? is null'}
       or exists (select 1 from repertoire r join memberships m on m.group_id = r.group_id
                  where r.song_id = s.id and m.user_id = ? and m.status = 'active')
       or exists (select 1 from event_items i join events e on e.id = i.event_id join memberships m on m.group_id = e.group_id
@@ -355,7 +355,13 @@ export async function saveSong(db: D1Database, by: string, current: Song, next: 
   const me = by;
   const now = nowIso();
   // For everyone: a song not live yet waits for an admin again (with what was changed), one live stays live.
-  const review = changed || audience !== current.audience ? reviewOnSave(audience, admin, current.review) : current.review;
+  let review = changed || audience !== current.audience ? reviewOnSave(audience, admin, current.review) : current.review;
+  // A song with its original sheet's lines goes live only from Put live once every line is checked
+  // (src/domain/line-checks.ts), never by being saved, even by an admin (Abide with Me went live on 30 November 2026
+  // when its sharer, an admin, saved it unchecked).
+  if (review === 'approved' && current.review !== 'approved' && (await db.prepare('select 1 as x from song_line_sheets where song_id = ? limit 1').bind(songId).first())) {
+    review = 'pending';
+  }
   const newlyApproved = review === 'approved' && current.review !== 'approved';
   const update = db
     .prepare(
