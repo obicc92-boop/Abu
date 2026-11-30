@@ -4,7 +4,8 @@
  * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
  * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
  * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
- * was, glowing as the main buttons do, inside a ring of the music's colours that turns slowly (music-ring.tsx).
+ * was, its colours drifting as the main buttons' do, with a gold edge, a gold glow that swells and fades, and a gold
+ * star twinkling now and then where the + crosses.
  */
 import type { Tabs } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
@@ -14,10 +15,9 @@ import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 import { CreateSheet } from './create-sheet';
-import { ButtonGlow, DriftFill } from './glow';
+import { ButtonGlow, DriftFill, Twinkle } from './glow';
 import { PlusIcon } from './icons';
 import { MiniPlayer } from './mini-player';
-import { MusicRing } from './music-ring';
 
 type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -70,14 +70,16 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         hitSlop={6}
         style={({ pressed }) => [styles.plus, { boxShadow: `0 10px 26px ${colors.primary}66` }, pressed && { transform: [{ scale: 0.94 }] }]}
       >
-        <ButtonGlow small />
-        {/* The ring of the music's colours turning round it (the owner's choice "C", 30 November 2026), over the glow. */}
-        <MusicRing size={56} ground={colors.sand} />
+        {/* A gold glow, a gold edge, and a star twinkling where the + crosses (the owner's choice "D", 30 November 2026). */}
+        <ButtonGlow small gold />
         <DriftFill from={colors.primary} to={colors.primary2} />
+        <View pointerEvents="none" style={styles.goldEdge} />
+        <View pointerEvents="none" style={styles.goldEdgeInner} />
         {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
         <View>
           <PlusIcon color={colors.onPrimary} size={28} />
         </View>
+        <Twinkle size={18} />
       </Pressable>
     </View>
   );
@@ -104,6 +106,8 @@ const useStyles = makeStyles((colors) => ({
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
   // Round and raised a little over the bar, as the "+" that floated on the Songs tab was (the owner's wish).
   plus: { width: 56, height: 56, borderRadius: 28, marginTop: -20, alignItems: 'center', justifyContent: 'center' },
+  goldEdge: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 28, borderWidth: 2.5, borderColor: '#F7D27A' },
+  goldEdgeInner: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 25.5, borderWidth: 1.5, borderColor: 'rgba(176,118,18,0.55)' },
   badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.heavy, fontSize: 10, lineHeight: 12 },
 }));
