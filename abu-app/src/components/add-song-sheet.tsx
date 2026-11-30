@@ -11,12 +11,13 @@ import { useEffect, type ReactNode } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
 
-import { makeStyles, useColors, usePartInk, useTheme } from '@/theme/theme';
+import { openLibrary } from '@/lib/open-library';
+import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 import { BottomSheet, SheetRow } from './bottom-sheet';
 import { MainFill } from './brand';
-import { ClipboardIcon, PencilIcon, ScanLineIcon, SearchIcon } from './icons';
+import { AppTile, type TileKind } from './app-tiles';
 import { MAX_WIDTH } from './ui';
 
 export { CLOSE_MS } from './bottom-sheet';
@@ -24,8 +25,8 @@ export { CLOSE_MS } from './bottom-sheet';
 interface Way {
   title: string;
   sub: string;
-  icon: ReactNode;
-  wash: string;
+  /** Its app tile (src/components/app-tiles.tsx). */
+  tile: TileKind;
   go: () => void;
 }
 
@@ -34,23 +35,11 @@ interface Way {
  * Songs tab.
  */
 export function AddSongSheet({ open, onClose, onLibrary }: { open: boolean; onClose: () => void; onLibrary?: () => void }) {
-  const colors = useColors();
-  const ink = usePartInk();
-  const dark = useTheme().scheme === 'dark';
-  const wash = (c: string) => `${c}${dark ? '38' : '1F'}`;
   const ways: Way[] = [
-    { title: 'Write it', sub: 'Part by part, with the sol-fa keys', icon: <PencilIcon color={ink('A')} />, wash: wash(colors.gold), go: () => router.push('/write') },
-    ...(Platform.OS === 'web'
-      ? [{ title: 'Scan a sheet', sub: 'Sol-fa or staff notation: a PDF, photos or MusicXML', icon: <ScanLineIcon color={ink('T')} />, wash: wash(ink('T')), go: () => router.push('/scan') }]
-      : []),
-    { title: 'Paste sol-fa', sub: 'Text you already have, from a chat or a document', icon: <ClipboardIcon color={ink('B')} />, wash: wash(ink('B')), go: () => router.push('/paste') },
-    {
-      title: 'From the library',
-      sub: 'Songs other choirs have shared',
-      icon: <SearchIcon size={24} color={colors.ink} />,
-      wash: `${colors.ink}${dark ? '1A' : '12'}`,
-      go: onLibrary ?? (() => router.push('/songs')),
-    },
+    { title: 'Write it', sub: 'Part by part, with the sol-fa keys', tile: 'write', go: () => router.push('/write') },
+    ...(Platform.OS === 'web' ? [{ title: 'Scan a sheet', sub: 'Sol-fa or staff notation: a PDF, photos or MusicXML', tile: 'scan' as const, go: () => router.push('/scan') }] : []),
+    { title: 'Paste sol-fa', sub: 'Text you already have, from a chat or a document', tile: 'paste', go: () => router.push('/paste') },
+    { title: 'From the library', sub: 'Songs other choirs have shared', tile: 'library', go: onLibrary ?? (() => openLibrary({ focus: true })) },
   ];
   return (
     <BottomSheet open={open} onClose={onClose} title="Add a song" subtitle="However you have it, it ends up as sol-fa your choir can play.">
@@ -58,8 +47,8 @@ export function AddSongSheet({ open, onClose, onLibrary }: { open: boolean; onCl
         <SheetRow
           key={w.title}
           index={i}
-          icon={w.icon}
-          wash={w.wash}
+          icon={<AppTile kind={w.tile} />}
+          wash="transparent"
           title={w.title}
           sub={w.sub}
           onPress={() => {
