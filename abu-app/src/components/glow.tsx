@@ -3,7 +3,7 @@
  * button while a soft glow swells and fades") on phones' own app, on the phone's animation thread (Reanimated).
  * Still for anyone whose phone asks for less motion. A browser's: glow.web.tsx.
  */
-import { useEffect, useId } from 'react';
+import { useEffect, useId, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -23,6 +23,19 @@ const styles = StyleSheet.create({
   clip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 999, overflow: 'hidden' },
   wide: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '200%' },
 });
+
+/** Turns what's in it round and round, once each `duration` ms (the tab bar's "+" ring: music-ring.tsx). */
+export function Spin({ duration, children }: { duration: number; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    if (reduce) return;
+    turn.set(withRepeat(withTiming(360, { duration, easing: Easing.linear }), -1, false));
+    return () => cancelAnimation(turn);
+  }, [turn, reduce, duration]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get()}deg` }] }));
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
+}
 
 /** A soft glow round a main button that swells and fades. Put it first inside the button (which mustn't clip). */
 export function ButtonGlow({ small }: { small?: boolean }) {

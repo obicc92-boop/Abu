@@ -4,6 +4,7 @@
  * (no JavaScript each frame, so cheap phones keep scrolling smoothly). Still for anyone whose phone asks for less
  * motion. Phones' own app: glow.tsx.
  */
+import type { ReactNode } from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -34,6 +35,11 @@ const styles = StyleSheet.create({
   still: { opacity: 0.6 },
   clip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 999, overflow: 'hidden', pointerEvents: 'none' },
   wide: { position: 'absolute', top: 0, bottom: 0, left: 0, width: '200%' },
+  spin: css({
+    animationKeyframes: [{ '0%': { transform: 'rotate(0deg)' }, '100%': { transform: 'rotate(360deg)' } }],
+    animationIterationCount: 'infinite',
+    animationTimingFunction: 'linear',
+  }),
   drift: css({
     animationKeyframes: [{ '0%': { transform: 'translateX(0%)' }, '100%': { transform: 'translateX(-50%)' } }],
     animationDuration: '2s',
@@ -42,6 +48,12 @@ const styles = StyleSheet.create({
     animationTimingFunction: 'ease-in-out',
   }),
 });
+
+/** Turns what's in it round and round, once each `duration` ms (the tab bar's "+" ring: music-ring.tsx). */
+export function Spin({ duration, children }: { duration: number; children: ReactNode }) {
+  const reduce = useReducedMotion();
+  return <View style={[StyleSheet.absoluteFill, !reduce && styles.spin, !reduce && css({ animationDuration: `${duration}ms` })]}>{children}</View>;
+}
 
 /** A soft glow round a main button that swells and fades. Put it first inside the button (which mustn't clip). */
 export function ButtonGlow({ small }: { small?: boolean }) {

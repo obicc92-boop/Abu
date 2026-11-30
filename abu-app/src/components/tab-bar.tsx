@@ -4,7 +4,7 @@
  * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
  * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
  * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
- * was, glowing as the main buttons do.
+ * was, glowing as the main buttons do, inside a ring of the music's colours that turns slowly (music-ring.tsx).
  */
 import type { Tabs } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
@@ -17,6 +17,7 @@ import { CreateSheet } from './create-sheet';
 import { ButtonGlow, DriftFill } from './glow';
 import { PlusIcon } from './icons';
 import { MiniPlayer } from './mini-player';
+import { MusicRing } from './music-ring';
 
 type BarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
@@ -70,6 +71,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         style={({ pressed }) => [styles.plus, { boxShadow: `0 10px 26px ${colors.primary}66` }, pressed && { transform: [{ scale: 0.94 }] }]}
       >
         <ButtonGlow small />
+        {/* The ring of the music's colours turning round it (the owner's choice "C", 30 November 2026), over the glow. */}
+        <MusicRing size={56} ground={colors.sand} />
         <DriftFill from={colors.primary} to={colors.primary2} />
         {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
         <View>
