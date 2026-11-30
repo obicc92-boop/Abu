@@ -151,7 +151,10 @@ describe('Songs and repertoire', () => {
     const { db, id, group, song } = await world();
     // The song is live for everyone, so Adaeze's change waits for Emeka, who started the group (song-edits.test.ts).
     expect((await editSong(db, id.adaeze, song.id, { composer: 'Arr. A. Obi' })).proposed).toEqual({ to: 'Emeka Nwosu' });
-    expect((await editSong(db, id.emeka, song.id, { composer: 'Arr. E. Nwosu' })).composer).toBe('Arr. E. Nwosu');
+    // Emeka's own change to it waits for an admin, the song live as it was meanwhile (src/domain/song-edits.ts).
+    const emekas = await editSong(db, id.emeka, song.id, { composer: 'Arr. E. Nwosu' });
+    expect(emekas.proposed).toEqual({ to: 'an admin' });
+    expect(emekas.composer).not.toBe('Arr. E. Nwosu');
     await expect(editSong(db, id.tobi, song.id, { composer: 'Tobi' })).rejects.toMatchObject(denied());
     const tobiSong = await shareSong(db, id.tobi, { title: 'Amazing Grace' }, true);
     await expect(editSong(db, id.adaeze, tobiSong.id, { title: 'Changed' })).rejects.toMatchObject(denied());

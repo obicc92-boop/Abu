@@ -168,6 +168,10 @@ export interface SongEdit {
   proposed_by_name: string;
   created_at: string;
   status: 'pending' | 'approved' | 'declined';
+  /** Who it waits for: the group's creator, or (a change to a song live for everyone, past them) an admin. */
+  stage: 'creator' | 'admin';
+  /** Who passed it on to the admins. */
+  passed_by_name: string | null;
   reviewed_by_name: string | null;
   reviewed_at: string | null;
   note: string | null;
@@ -401,8 +405,22 @@ export interface SheetLine {
   checked: { text: string; by: string | null; at: string } | null;
 }
 
+/** A change to a song live for everyone, waiting for an admin (abu-api/src/domain/song-edits.ts). */
+export interface AdminChange {
+  /** The change's id (open it at /song-change). */
+  id: string;
+  song_id: string;
+  song_title: string;
+  proposed_by_name: string;
+  passed_by_name: string | null;
+  created_at: string;
+  passed_at: string | null;
+}
+
 export interface AdminQueue {
   waiting: AdminSong[];
+  /** Changes to live songs, waiting for an admin; the song as it was is live meanwhile. */
+  changes: AdminChange[];
   yours: AdminSong[];
   declined: AdminSong[];
   live: AdminSong[];
@@ -602,9 +620,9 @@ export const api = {
   approveSong: (songId: string) => request<{ ok: true }>(`/admin/songs/${songId}/approve`, { method: 'POST' }),
   /** Not live: said no to, or taken down, with a note for whoever shared it. */
   declineSong: (songId: string, note: string | null) => request<{ ok: true }>(`/admin/songs/${songId}/decline`, json('POST', { note })),
-  /** A song's original sheet line by line, with the admin's checks (admins only). */
-  sheetLines: (songId: string) => request<SheetLine[]>(`/admin/songs/${songId}/lines`),
-  /** "Looks right" on a line, as its text is now. */
+  /** A song's original sheet line by line, with the admin's checks, and the check on its verses after the first (admins only). */
+  sheetLines: (songId: string) => request<{ lines: SheetLine[]; verses: SheetLine['checked'] }>(`/admin/songs/${songId}/lines`),
+  /** "Looks right" on a line, as its text is now (line 0: the song's verses after the first, its [Verses] block). */
   checkSheetLine: (songId: string, line: number, text: string) => request<{ ok: true }>(`/admin/songs/${songId}/lines/${line}/check`, json('POST', { text })),
   uncheckSheetLine: (songId: string, line: number) => request<{ ok: true }>(`/admin/songs/${songId}/lines/${line}/check`, { method: 'DELETE' }),
   updateMe: (patch: { display_name: string }) => request<Profile>('/me', json('PATCH', patch)),

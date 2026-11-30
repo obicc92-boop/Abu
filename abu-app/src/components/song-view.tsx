@@ -11,7 +11,7 @@ import { DEMO_SONGS, type DemoSong } from '@/data/demo-songs';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
 import { KEY_NAMES, mod12, parseSolfa } from '@/solfa';
 import { useSession } from '@/state/session';
-import { makeStyles } from '@/theme/theme';
+import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 import { CoverArt, type CoverSong } from './cover-art';
@@ -20,6 +20,7 @@ import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
 import { Button } from './ui';
 import { Score, type BarActions } from './score';
 import { SongActions } from './song-actions';
+import { Verses } from './verses';
 
 /**
  * A song: the player with its score, mixer and transport, or, for a sheet-only
@@ -82,6 +83,7 @@ export function SongView({ id, banner }: { id: string; banner?: ReactNode }) {
 
 function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; banner?: ReactNode }) {
   const styles = useStyles();
+  const colors = useColors();
   const parsed = useMemo(() => parseSolfa(song.solfa, { time: song.time, key: song.key }), [song.solfa, song.time, song.key]);
   const { group, status } = useSession();
   // The app's own player (src/audio/now-playing.tsx): the song keeps playing when you leave this page, and its
@@ -132,6 +134,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
         />
+        <Verses verses={parsed.extraVerses} ink={colors.ink} muted={colors.muted} />
 
         <PartMixer parts={parsed.parts} mix={p.mix} onMute={p.toggleMute} onSolo={p.toggleSolo} onMine={p.setMine} />
         {parsed.parts.length > 1 ? (

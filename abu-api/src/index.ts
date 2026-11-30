@@ -59,7 +59,7 @@ import {
   type AttendanceStatus,
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
-import { checkLine as checkSheetLine, lineSheetKeys, sheetLines, uncheckLine } from './domain/line-checks';
+import { checkLine as checkSheetLine, lineSheetKeys, sheetCheck, uncheckLine } from './domain/line-checks';
 import {
   chatDetails,
   deleteMessage,
@@ -82,7 +82,7 @@ import { ChatRoom } from './live';
 import { isExpoToken, knownPushService } from './push';
 import { deleteNotice, listNotices, pinNotice, postNotice } from './domain/notices';
 import { leaderTodo } from './domain/todo';
-import { approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
+import { AN_ADMIN, approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
 import { deleteAccount } from './domain/account';
 import { alertPeople, listAlerts, markAlertsRead, recentAlerts, type Alert } from './alerts';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
@@ -300,7 +300,8 @@ app.post('/songs', signedIn, async (c) => {
 /** The group's creator told of a change waiting for them (src/alerts.ts), after the answer has gone. */
 async function tellApprover(c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void }; get(k: 'userId'): string }, song: Song) {
   if (!song.proposed) return;
-  const approver = await editApprover(c.env.DB, song);
+  // With the admins (a change to a song live for everyone): every admin is told.
+  const approver = song.proposed.to === AN_ADMIN ? { ids: await adminIds(c.env.DB) } : await editApprover(c.env.DB, song);
   const who = (await c.env.DB.prepare('select display_name from profiles where id = ?').bind(c.get('userId')).first<{ display_name: string }>())?.display_name ?? 'Someone';
   const people = (approver?.ids ?? []).filter((p) => p !== c.get('userId'));
   c.executionCtx.waitUntil(
@@ -327,7 +328,7 @@ app.delete('/songs/:id', signedIn, async (c) => {
 });
 
 /** Earlier versions of a song, for whoever can edit it, and bringing one back (src/domain/songs.ts). */
-app.get('/songs/:id/versions', signedIn, async (c) => c.json(await songVersions(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.get('/songs/:id/versions', signedIn, async (c) => c.json(await songVersions(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'))));
 app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) => {
   const song = await bringBackVersion(c.env.DB, c.get('userId'), c.req.param('id'), c.req.param('version'), c.get('admin'));
   await tellApprover(c, song);
@@ -338,19 +339,35 @@ app.post('/songs/:id/versions/:version/bring-back', signedIn, async (c) => {
 app.get('/songs/:id/me', signedIn, async (c) => c.json(await songForMe(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'))));
 
 /** Changes to a song live for everyone, waiting for its group's creator (src/domain/song-edits.ts). */
-app.get('/songs/:id/edits', signedIn, async (c) => c.json(await songEdits(c.env.DB, c.get('userId'), c.req.param('id'))));
+app.get('/songs/:id/edits', signedIn, async (c) => c.json(await songEdits(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'))));
 /** Its writer told, after the answer has gone. */
 const tellWriter = (c: { env: Env; executionCtx: { waitUntil(p: Promise<unknown>): void } }, to: string, alert: Alert) =>
   c.executionCtx.waitUntil(alertPeople(c.env, [to], alert).catch((e: unknown) => console.error('alerts:', e)));
+/** The admins (profiles.is_admin, kept in step with ADMIN_EMAILS by /me). */
+async function adminIds(db: D1Database): Promise<string[]> {
+  return (await db.prepare('select id from profiles where is_admin = 1').all<{ id: string }>()).results.map((r) => r.id);
+}
 const nameOf = async (db: D1Database, id: string) => (await db.prepare('select display_name from profiles where id = ?').bind(id).first<{ display_name: string }>())?.display_name ?? 'The group’s leader';
 app.post('/song-edits/:id/approve', signedIn, async (c) => {
-  const { song, proposedBy } = await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'));
-  tellWriter(c, proposedBy, { title: `Your change to “${song.title}” is in`, body: `${await nameOf(c.env.DB, c.get('userId'))} put it in.`, url: `/song/${song.id}`, kind: 'song' });
+  const { song, proposedBy, passedOn } = await approveEdit(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'));
+  const who = await nameOf(c.env.DB, c.get('userId'));
+  if (passedOn) {
+    // A change to a song live for everyone: on to the admins, its writer told it's on its way.
+    if (proposedBy !== c.get('userId')) tellWriter(c, proposedBy, { title: `Your change to “${song.title}”`, body: `${who} said yes. It goes in once an admin has looked at it too.`, url: `/song/${song.id}`, kind: 'song' });
+    const admins = (await adminIds(c.env.DB)).filter((p) => p !== c.get('userId'));
+    c.executionCtx.waitUntil(
+      alertPeople(c.env, admins, { title: `A change to “${song.title}”`, body: `${who} said yes to a change. Look at it, then put it live or say no.`, url: `/song/${song.id}`, kind: 'song' }).catch(
+        (e: unknown) => console.error('alerts:', e),
+      ),
+    );
+    return c.json(song);
+  }
+  tellWriter(c, proposedBy, { title: `Your change to “${song.title}” is in`, body: `${who} put it in.`, url: `/song/${song.id}`, kind: 'song' });
   return c.json(song);
 });
 app.post('/song-edits/:id/decline', signedIn, async (c) => {
   const note = (await body(c)).note;
-  const { song, proposedBy, note: said } = await declineEdit(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);
+  const { song, proposedBy, note: said } = await declineEdit(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null, c.get('admin'));
   tellWriter(c, proposedBy, {
     title: `Your change to “${song.title}”`,
     body: `${await nameOf(c.env.DB, c.get('userId'))} said no${said ? `: “${said}”` : '.'}`,
@@ -667,10 +684,11 @@ app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
   return c.json({ ok: true });
 });
 /** Checking a song line by line against its original sheet before it goes live (src/domain/line-checks.ts). */
-app.get('/admin/songs/:id/lines', adminOnly, async (c) => c.json(await sheetLines(c.env.DB, c.req.param('id'))));
+app.get('/admin/songs/:id/lines', adminOnly, async (c) => c.json(await sheetCheck(c.env.DB, c.req.param('id'))));
 const lineNumber = (raw: string) => {
+  // 0: the verses after the first (VERSES in src/domain/line-checks.ts).
   const n = Number(raw);
-  if (!Number.isInteger(n) || n < 1) throw badRequest('Which line?');
+  if (!Number.isInteger(n) || n < 0) throw badRequest('Which line?');
   return n;
 };
 app.post('/admin/songs/:id/lines/:line/check', adminOnly, async (c) => {

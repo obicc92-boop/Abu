@@ -12,7 +12,7 @@ import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
-import { api, type AdminQueue, type AdminSong } from '@/api/client';
+import { api, type AdminChange, type AdminQueue, type AdminSong } from '@/api/client';
 import { AddSongSheet } from '@/components/add-song-sheet';
 import { CoverArt } from '@/components/cover-art';
 import { Body, Button, Card, Chip, ErrorText, Loading, Page, TopBar } from '@/components/ui';
@@ -31,6 +31,11 @@ const LISTS: { key: List; label: string; about: string }[] = [
     about:
       'Shared with everyone. Open one to read and play it, then put it live or say no (with a note they’ll see). A song with its original sheet is checked line by line first.',
   },
+  {
+    key: 'changes',
+    label: 'Changes',
+    about: 'Changes to live songs. Everyone sees each song as it was until you put the change live. Open one to compare and play it.',
+  },
   { key: 'yours', label: 'Your songs', about: 'Songs you saved for yourself or your group, or took down. Put one live when it’s right.' },
   { key: 'live', label: 'Live', about: 'Everyone on SolfaScores can find and sing these. Take one down if it needs fixing.' },
   { key: 'declined', label: 'Said no', about: 'Not put live: each is still its group’s (or whoever shared it). Changed and saved, it waits here again.' },
@@ -45,7 +50,8 @@ export default function AdminScreen() {
   const [adding, setAdding] = useState(false);
   if (s.status === 'signedIn' && !s.loadingMe && !s.admin) return <Redirect href="/" />;
   const about = LISTS.find((l) => l.key === list)!;
-  const songs = queue.data?.[list] ?? [];
+  const songs = list === 'changes' ? [] : (queue.data?.[list] ?? []);
+  const changes = list === 'changes' ? (queue.data?.changes ?? []) : [];
   return (
     <Page>
       <TopBar back title="Admin" subtitle="Songs for everyone" right={<Button small label="Add a song" onPress={() => setAdding(true)} />} />
@@ -57,16 +63,41 @@ export default function AdminScreen() {
       <Body muted>{about.about}</Body>
       {queue.isPending ? <Loading /> : null}
       {queue.error ? <ErrorText message={queue.error.message} /> : null}
-      {queue.data && !songs.length ? (
+      {queue.data && !songs.length && !changes.length ? (
         <Card tone="sand">
-          <Body muted>{list === 'waiting' ? 'Nothing is waiting for you.' : list === 'yours' ? 'All your songs are live. Add a song to publish more.' : 'None.'}</Body>
+          <Body muted>{list === 'waiting' || list === 'changes' ? 'Nothing is waiting for you.' : list === 'yours' ? 'All your songs are live. Add a song to publish more.' : 'None.'}</Body>
         </Card>
       ) : null}
       {songs.map((song) => (
         <SongRow key={song.id} song={song} list={list} />
       ))}
+      {changes.map((change) => (
+        <ChangeRow key={change.id} change={change} />
+      ))}
       <AddSongSheet open={adding} onClose={() => setAdding(false)} />
     </Page>
+  );
+}
+
+/** A change to a live song waiting for an admin: opened on the change's own page (src/app/song-change.tsx). */
+function ChangeRow({ change }: { change: AdminChange }) {
+  const styles = useStyles();
+  const colors = useColors();
+  return (
+    <Card style={{ gap: 10 }}>
+      <Pressable onPress={() => router.push({ pathname: '/song-change', params: { id: change.id, song: change.song_id } })} accessibilityRole="link" style={styles.row}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.title} numberOfLines={2}>
+            {change.song_title}
+          </Text>
+          <Text style={styles.small} numberOfLines={2}>
+            Changed by {change.proposed_by_name}
+            {change.passed_by_name && change.passed_by_name !== change.proposed_by_name ? ` · ${change.passed_by_name} said yes` : ''} · {sinceText(change.passed_at ?? change.created_at)}
+          </Text>
+        </View>
+        <Text style={[styles.open, { color: colors.link }]}>Look at it ›</Text>
+      </Pressable>
+    </Card>
   );
 }
 

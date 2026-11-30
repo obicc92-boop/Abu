@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { call, send, signUp, publish } from './helpers';
+import { asAdmin, call, send, signUp, publish } from './helpers';
 
 interface Song {
   id: string;
@@ -113,12 +113,16 @@ describe('Original sheets', () => {
     expect(file.headers.get('content-type')).toBe('application/pdf');
     expect(await file.text()).toBe('%PDF-1.4 a pretend sheet');
 
-    // Replacing swaps the file; removing clears it.
+    // Live for everyone, its sheet is changed only by an admin (src/domain/song-edits.ts): replacing swaps the file;
+    // removing clears it.
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
-    const replaced = (await (await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: emeka.cookie, headers: { 'content-type': 'image/png' }, body: png })).json()) as Song;
+    expect((await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: emeka.cookie, headers: { 'content-type': 'image/png' }, body: png })).status).toBe(403);
+    const admin = await asAdmin();
+    await send('/me', 'GET', admin.cookie);
+    const replaced = (await (await call(`/songs/${song.id}/sheet`, { method: 'PUT', cookie: admin.cookie, headers: { 'content-type': 'image/png' }, body: png })).json()) as Song;
     expect(replaced.sheet_type).toBe('image/png');
     expect(new Uint8Array(await (await call(`/songs/${song.id}/sheet`)).arrayBuffer())).toEqual(png);
-    expect((await send<Song>(`/songs/${song.id}/sheet`, 'DELETE', emeka.cookie)).body.sheet_key).toBeNull();
+    expect((await send<Song>(`/songs/${song.id}/sheet`, 'DELETE', admin.cookie)).body.sheet_key).toBeNull();
     expect((await call(`/songs/${song.id}/sheet`)).status).toBe(404);
   });
 });
@@ -278,7 +282,6 @@ describe('Earlier versions', () => {
   it('brings a version back, keeping the song as it was, so that can be undone too', async () => {
     const { emeka } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Worthy is the Lamb', solfa: GOOD })).body;
-    await publish(song.id);
     await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { solfa: OTHER });
     const [before] = (await send<Version[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body;
     const back = await send<Song>(`/songs/${song.id}/versions/${before.id}/bring-back`, 'POST', emeka.cookie);
@@ -288,7 +291,6 @@ describe('Earlier versions', () => {
     expect(versions.map((v) => v.solfa)).toEqual([OTHER, GOOD]);
     // Even a version whose bars don't add up comes back as it was saved.
     const rough = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Draft', solfa: BAD, ignore_problems: true })).body;
-    await publish(rough.id);
     await send(`/songs/${rough.id}`, 'PATCH', emeka.cookie, { solfa: GOOD });
     const [draft] = (await send<Version[]>(`/songs/${rough.id}/versions`, 'GET', emeka.cookie)).body;
     expect((await send<Song>(`/songs/${rough.id}/versions/${draft.id}/bring-back`, 'POST', emeka.cookie)).body.solfa).toBe(BAD);
@@ -298,7 +300,6 @@ describe('Earlier versions', () => {
   it('keeps the last 20, and goes with the song when it is deleted', async () => {
     const { emeka } = await choir();
     const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Many drafts', solfa: GOOD })).body;
-    await publish(song.id);
     for (let n = 1; n <= 22; n++) await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { composer: `Draft ${n}` });
     const versions = (await send<Version[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body;
     expect(versions).toHaveLength(20);

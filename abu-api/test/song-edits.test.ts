@@ -12,6 +12,7 @@ interface Song {
   proposed?: { to: string };
 }
 interface Edit {
+  stage?: string;
   id: string;
   status: string;
   title: string;
@@ -40,7 +41,8 @@ describe('A change to a song live for everyone', () => {
   it('waits for the group’s creator, who sees it, puts it in as its writer’s save, or says no with a note', async () => {
     const { emeka, adaeze, group, song, id } = await choirWithLiveSong();
     expect((await send<{ edits_go_to: string | null }>(`/songs/${song.id}/me`, 'GET', adaeze.cookie)).body.edits_go_to).toBe('Emeka Nwosu');
-    expect((await send<{ edits_go_to: string | null }>(`/songs/${song.id}/me`, 'GET', emeka.cookie)).body.edits_go_to).toBeNull();
+    // Live for everyone: even the creator's own changes wait, for an admin.
+    expect((await send<{ edits_go_to: string | null }>(`/songs/${song.id}/me`, 'GET', emeka.cookie)).body.edits_go_to).toBe('an admin');
 
     // Adaeze shared it, but it's live: her change waits, and the song stays as it was.
     const sent = await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { solfa: 'S  d :d /r :r |' });
@@ -54,15 +56,30 @@ describe('A change to a song live for everyone', () => {
     expect((await sheet('image/png')).status).toBe(200);
     expect((await sheet('image/jpeg')).status).toBe(403);
 
-    // Emeka sees it on the song and in his To do, and puts it in.
+    // Emeka sees it on the song and in his To do, and says yes: it goes on to the admins, the song as it was.
     const his = await edits(emeka.cookie, song.id);
     expect(his.to_approve.map((e) => e.proposed_by_name)).toEqual(['Adaeze Obi']);
     const todo = (await send<{ kind: string; count: number; song_id?: string }[]>(`/groups/${group.id}/todo`, 'GET', emeka.cookie)).body;
     expect(todo.find((t) => t.kind === 'edits')).toMatchObject({ count: 1, song_id: song.id });
     expect((await send(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', adaeze.cookie)).status).toBe(403);
-    const approved = await send<Song>(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', emeka.cookie);
+    const passed = await send<Song>(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', emeka.cookie);
+    expect(passed.status).toBe(200);
+    expect((await send<Song>(`/songs/${song.id}`, 'GET', undefined)).body.solfa).toBe('S  d :r /m :f |');
+    expect((await edits(emeka.cookie, song.id)).to_approve).toEqual([]);
+    expect((await edits(adaeze.cookie, song.id)).mine).toMatchObject({ status: 'pending', stage: 'admin', passed_by_name: 'Emeka Nwosu' });
+    expect((await edits(adaeze.cookie, song.id)).approver).toBe('an admin');
+    expect((await send(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', emeka.cookie)).status).toBe(403);
+
+    // An admin sees it on the admin page, and puts it live: as Adaeze's save.
+    const admin = await asAdmin();
+    await send('/me', 'GET', admin.cookie);
+    const queue = (await send<{ changes: { id: string; song_title: string; passed_by_name: string }[] }>('/admin/songs', 'GET', admin.cookie)).body;
+    expect(queue.changes).toEqual([expect.objectContaining({ id: his.to_approve[0].id, song_title: 'Gloria', passed_by_name: 'Emeka Nwosu' })]);
+    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toEqual({ waiting: 1 });
+    expect((await edits(admin.cookie, song.id)).to_approve.map((e) => e.id)).toEqual([his.to_approve[0].id]);
+    const approved = await send<Song>(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', admin.cookie);
     expect(approved.status).toBe(200);
-    expect(approved.body).toMatchObject({ solfa: 'S  d :d /r :r |', updated_by: id.adaeze });
+    expect(approved.body).toMatchObject({ solfa: 'S  d :d /r :r |', updated_by: id.adaeze, review: 'approved' });
     expect((await send<unknown[]>(`/songs/${song.id}/versions`, 'GET', emeka.cookie)).body).toHaveLength(1);
     expect((await edits(adaeze.cookie, song.id)).mine).toBeNull();
 
@@ -76,10 +93,15 @@ describe('A change to a song live for everyone', () => {
     expect((await send(`/song-edits/${next.id}`, 'DELETE', adaeze.cookie)).status).toBe(200);
     expect((await edits(adaeze.cookie, song.id)).mine).toBeNull();
 
-    // The creator's own change, and an admin's, go in at once.
-    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', emeka.cookie, { title: 'Gloria (Mass of the Angels)' })).body).toMatchObject({ title: 'Gloria (Mass of the Angels)' });
-    const admin = await asAdmin();
-    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', admin.cookie, { composer: 'Plainchant' })).body.proposed).toBeUndefined();
+    // The creator's own change waits for an admin; an admin's goes in at once.
+    const own = await send<Song>(`/songs/${song.id}`, 'PATCH', emeka.cookie, { title: 'Gloria (Mass of the Angels)' });
+    expect(own.body).toMatchObject({ title: 'Gloria', proposed: { to: 'an admin' } });
+    const theirs = (await edits(admin.cookie, song.id)).to_approve;
+    expect(theirs.map((e) => [e.title, e.stage])).toEqual([['Gloria (Mass of the Angels)', 'admin']]);
+    expect((await send(`/song-edits/${theirs[0].id}/decline`, 'POST', emeka.cookie, {})).status).toBe(403);
+    expect((await send(`/song-edits/${theirs[0].id}/decline`, 'POST', admin.cookie, { note: 'Keep it short' })).status).toBe(200);
+    expect((await edits(emeka.cookie, song.id)).mine).toMatchObject({ status: 'declined', note: 'Keep it short' });
+    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', admin.cookie, { composer: 'Plainchant' })).body).toMatchObject({ composer: 'Plainchant', review: 'approved' });
   });
 
   it('can be taken back while it waits; a newer one from the same person replaces it', async () => {
@@ -99,7 +121,8 @@ describe('A change to a song live for everyone', () => {
     await send(`/groups/${group.id}/members/${id.adaeze}`, 'PATCH', emeka.cookie, { role: 'leader' });
     await send(`/groups/${group.id}/members/${id.emeka}`, 'PATCH', adaeze.cookie, { role: 'member' });
     expect((await send<{ edits_go_to: string | null }>(`/songs/${song.id}/me`, 'GET', emeka.cookie)).body.edits_go_to).toBe('Adaeze Obi');
-    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Straight in' })).body.title).toBe('Straight in');
+    // Now a leader herself, her own change to the live song waits for an admin.
+    expect((await send<Song>(`/songs/${song.id}`, 'PATCH', adaeze.cookie, { title: 'Straight in' })).body).toMatchObject({ title: 'Gloria', proposed: { to: 'an admin' } });
   });
 
   it('is needed for songs kept to the group too, and tells the creator, then the writer', async () => {
