@@ -129,7 +129,10 @@ export interface SongFilters {
 
 /** The songs someone can see (signed out: everyone's), searched and filtered. */
 export async function listSongs(db: D1Database, viewer: string | null, filters: SongFilters = {}): Promise<Song[]> {
-  const seen = seenBy(viewer);
+  // An admin's library is a member's: songs waiting for an admin aren't listed as if they were live (the owner, 30
+  // November 2026: "there are still unapproved songs still showing on the song page"); they're on the admin page,
+  // and an admin still opens any song (getSong).
+  const seen = seenBy(viewer, { asAdmin: false });
   const where = [seen.sql];
   const values: unknown[] = [...seen.values];
   const q = filters.query?.trim().replace(/[%_]/g, '');

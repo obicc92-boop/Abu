@@ -110,7 +110,9 @@ describe('Songs others keep to themselves or their group', () => {
     const mine = (await send<Song>('/songs', 'POST', tobi.cookie, { title: 'My own draft', solfa: GOOD, audience: 'me' })).body;
     expect(ours.review).toBeNull();
     await send('/me', 'GET', admin.cookie);
-    expect(await library(admin.cookie)).toEqual(expect.arrayContaining([ours.id, mine.id]));
+    // Not in their library (it lists what members see), but on the admin page, and they can open them.
+    expect(await library(admin.cookie)).not.toEqual(expect.arrayContaining([ours.id]));
+    expect(await library(admin.cookie)).not.toContain(mine.id);
     expect((await send(`/songs/${mine.id}`, 'GET', admin.cookie)).status).toBe(200);
     expect(ids((await send<Queue>('/admin/songs', 'GET', admin.cookie)).body.kept)).toEqual(expect.arrayContaining([ours.id, mine.id]));
     expect((await send(`/admin/songs/${ours.id}/approve`, 'POST', admin.cookie)).status).toBe(403);

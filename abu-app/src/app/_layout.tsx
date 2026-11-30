@@ -51,6 +51,12 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           <Text style={{ fontSize: 15, color: '#5b5b5b', textAlign: 'center', maxWidth: 360 }}>
             {missing ? 'Reload to open the new version.' : 'Try again, or reload the app.'}
           </Text>
+          {/* What went wrong, small, so a screenshot says it. */}
+          {missing ? null : (
+            <Text selectable style={{ fontSize: 11, color: '#8a8a8a', textAlign: 'center', maxWidth: 360 }} numberOfLines={3}>
+              {String(error?.message ?? error).slice(0, 200)}
+            </Text>
+          )}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             {missing ? null : (
               <Pressable onPress={() => void retry()} accessibilityRole="button" style={{ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: '#d9d9d9' }}>
