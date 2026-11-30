@@ -1,6 +1,7 @@
 /**
- * Brand pieces drawn in SVG: the mark from the app icon, the welcome screen's night for the splash (`BrandNight`),
- * and the background for feature cards.
+ * Brand pieces drawn in SVG: the mark from the app icon (alone, and on its orange-to-pink tile), the Sunrise behind
+ * the feature cards, the welcome screen, the check-in code and the splash (`HeroFill`, `BrandSunrise`; the owner's
+ * choice, 30 November 2026, in place of the near-black night), and the main buttons' fill.
  * Sources and usage rules: design/brand/ and design/brand-draft.html.
  */
 import { useId, useState } from 'react';
@@ -53,6 +54,8 @@ interface MotifProps {
    */
   glow?: string;
   glow2?: string;
+  /** On a light background (the Sunrise): no darkening towards the edges. */
+  plain?: boolean;
 }
 
 /**
@@ -63,7 +66,7 @@ interface MotifProps {
  * pattern clashed with the letters. Put it first inside a red card or screen
  * that has `overflow: 'hidden'`; never behind the score, words or lists.
  */
-export function Motif({ color, opacity, focus = { x: 0.5, y: 0.33 }, fade = false, glow, glow2 }: MotifProps) {
+export function Motif({ color, opacity, focus = { x: 0.5, y: 0.33 }, fade = false, glow, glow2, plain = false }: MotifProps) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const onLayout = (e: LayoutChangeEvent) => {
@@ -119,7 +122,7 @@ export function Motif({ color, opacity, focus = { x: 0.5, y: 0.33 }, fade = fals
           </Defs>
           {glow ? <Rect width={w} height={h} fill={`url(#a${id})`} /> : null}
           {glow2 ? <Rect width={w} height={h} fill={`url(#b${id})`} /> : null}
-          <Rect width={w} height={h} fill={`url(#l${id})`} />
+          {plain ? null : <Rect width={w} height={h} fill={`url(#l${id})`} />}
           <Rect width={w} height={h} fill={`url(#p${id})`} opacity={opacity} mask={`url(#m${id})`} />
         </Svg>
       ) : null}
@@ -150,15 +153,56 @@ export function MainFill({ from, to }: { from: string; to: string }) {
 }
 
 /**
- * The welcome screen's night, for the splash animation and the loading screen (owner's request, 21 November 2026:
- * the splash "close to" the welcome screen), like the web's first paint (public/index.html): near-black, an orange
- * glow from the top right and a pink one from below, and the faint sol-fa colons clearing away from the middle,
- * where the mark is. Fills its parent.
+ * The Sunrise (the owner's choice, 30 November 2026: "brighter… a little bit white shaded or creamy shaded, and not
+ * the dark shaded colour"): the main buttons' orange and pink made pale, running from the top left to the bottom
+ * right, a white light from the top right, and faint white sol-fa colons (clearing towards the left on a card, `fade`,
+ * or away from `focus` on a screen). `tint` adds a soft glow of another colour from below (a song's cover colour).
+ * Fills its parent: put it first inside a feature card or screen that clips (`overflow: 'hidden'`).
  */
-export function BrandNight({ focus = { x: 0.5, y: 0.45 } }: { focus?: { x: number; y: number } }) {
+export function HeroFill({ fade = false, focus, tint }: { fade?: boolean; focus?: { x: number; y: number }; tint?: string }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <View style={[styles.fill, { backgroundColor: colors.night }]}>
-      <Motif color={colors.onNight} opacity={0.12} focus={focus} glow={colors.nightGlow} glow2={colors.nightGlow2} />
+    <View style={[styles.fill, { backgroundColor: colors.sunrise }]}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <LinearGradient id={`s${id}`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={colors.sunriseFrom} />
+            <Stop offset="1" stopColor={colors.sunriseTo} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#s${id})`} />
+      </Svg>
+      <Motif color={colors.white} opacity={0.5} fade={fade} focus={focus} glow={colors.white} glow2={tint} plain />
+    </View>
+  );
+}
+
+/** The Sunrise filling a screen, for the splash animation and the loading screen, like the web's first paint. */
+export function BrandSunrise({ focus = { x: 0.5, y: 0.45 } }: { focus?: { x: number; y: number } }) {
+  return <HeroFill focus={focus} />;
+}
+
+/**
+ * The s:s mark on its tile, as on the app's icon: the main colour's gradient, orange at the top left into pink at the
+ * bottom right, with rounded corners. On the Sunrise, where the white mark alone wouldn't show. `size` is the width.
+ */
+export function BrandTile({ size = 96 }: { size?: number }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', boxShadow: `0 ${size * 0.1}px ${size * 0.3}px -${size * 0.1}px rgba(209,70,23,0.55)` }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={`t${id}`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={colors.orange} />
+            <Stop offset="1" stopColor={colors.pink} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={size} height={size} fill={`url(#t${id})`} />
+      </Svg>
+      {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
+      <View>
+        <BrandMark size={size * 0.64} />
+      </View>
     </View>
   );
 }

@@ -30,16 +30,30 @@ export interface Palette {
   dangerLine: string;
   onDanger: string;
   /**
-   * The feature cards (the next service on Home) and the check-in code screen: a deep card with a soft glow in
-   * the look's colour. Dark in both light and dark, so its text stays light.
+   * The feature cards (the next service on Home), the welcome screen, the check-in code screen and the splash:
+   * "Sunrise" (the owner's choice, 30 November 2026: "brighter… creamy shaded, and not the dark shaded colour"), the
+   * main buttons' orange and pink made pale, from `heroFrom` at the top left to `heroTo` at the bottom right, with a
+   * white light from the top right (`HeroFill` in brand.tsx). The same in light and dark, so its text stays dark.
+   * `hero` is the colour between them, for a plain background (a phone's still splash).
    */
   hero: string;
+  heroFrom: string;
+  heroTo: string;
   onHero: string;
   onHeroSoft: string;
   heroKicker: string;
-  /** The glows on the feature cards: the look's own colour, and a second, fainter one. */
+  /** Home's glow at the top, behind a feature card in front: the main colour, and a second, its pink. */
   heroGlow: string;
   heroGlow2: string;
+  /**
+   * Song tiles and covers (sol-fa over a darkened picture, a cover's title): kept dark when the feature cards went
+   * light, so the white notes and words read over any picture. The same in light and dark.
+   */
+  stage: string;
+  onStage: string;
+  onStageSoft: string;
+  stageKicker: string;
+  stageGlow: string;
   /** Celebration: a learned song, a streak. */
   gold: string;
   /** Main text; also the background of selected chips (with `onInk` text on it). */
@@ -80,6 +94,27 @@ const pink = '#DA2F6E';
 
 const gold = '#E6A325';
 
+/** The feature cards' Sunrise (the same in light and dark): pale orange into pale pink, with dark warm text. */
+const sunrise = {
+  hero: '#FFBBB4',
+  heroFrom: '#FFC6A4',
+  heroTo: '#FFB0C4',
+  onHero: '#2A140B',
+  onHeroSoft: '#5A3328',
+  heroKicker: '#8F2C0B',
+  heroGlow: '#F06A2C',
+  heroGlow2: '#E2457A',
+};
+
+/** Song tiles and covers: near-black with an orange glow, light text (the feature cards' look until 30 November 2026). */
+const stage = {
+  stage: '#18181B',
+  onStage: '#F4F4F5',
+  onStageSoft: '#C4C4CA',
+  stageKicker: '#FF9466',
+  stageGlow: '#F06A2C',
+};
+
 /** Light: a plain white page (a touch warm), white cards, near-black text. */
 export const lightColors: Palette = {
   primary: orange,
@@ -95,12 +130,8 @@ export const lightColors: Palette = {
   dangerTint: '#FDE8EC',
   dangerLine: '#F5B8C4',
   onDanger: '#FFFFFF',
-  hero: '#18181B',
-  onHero: '#F4F4F5',
-  onHeroSoft: '#C4C4CA',
-  heroKicker: '#FF9466',
-  heroGlow: '#F06A2C',
-  heroGlow2: '#E2457A',
+  ...sunrise,
+  ...stage,
   gold,
   ink: '#141416',
   muted: '#66666E',
@@ -138,12 +169,8 @@ export const darkColors: Palette = {
   dangerTint: '#3A1820',
   dangerLine: '#6A2A38',
   onDanger: '#1A0A0E',
-  hero: '#18181B',
-  onHero: '#F4F4F5',
-  onHeroSoft: '#C4C4CA',
-  heroKicker: '#FF9466',
-  heroGlow: '#F06A2C',
-  heroGlow2: '#E2457A',
+  ...sunrise,
+  ...stage,
   gold,
   ink: '#F4F4F5',
   muted: '#A1A1AA',
@@ -170,18 +197,18 @@ export const palettes: Readonly<Record<Scheme, Palette>> = { light: lightColors,
 
 /**
  * Colours that don't change with light or dark: the icon's gradient (the main colour, orange at the top left running
- * into pink at the bottom right; red until 21 November 2026); the night the splash, the loading screen and the web's
- * first paint share with the welcome screen (its near-black with an orange glow from the top right and a pink one
- * from below: owner's request, 21 November 2026); and WhatsApp's green.
+ * into pink at the bottom right; red until 21 November 2026); the Sunrise the splash, the loading screen and the
+ * web's first paint share with the welcome screen (the owner's choice, 30 November 2026; it was a near-black "night"
+ * with orange and pink glows from 21 November); and WhatsApp's green.
  */
 export const brand = {
   orange,
   pink,
-  night: lightColors.hero,
-  onNight: lightColors.onHero,
-  onNightSoft: lightColors.onHeroSoft,
-  nightGlow: lightColors.heroGlow,
-  nightGlow2: lightColors.heroGlow2,
+  sunrise: sunrise.hero,
+  sunriseFrom: sunrise.heroFrom,
+  sunriseTo: sunrise.heroTo,
+  onSunrise: sunrise.onHero,
+  onSunriseSoft: sunrise.onHeroSoft,
   gold: '#E6A325',
   white: '#FFFFFF',
   ink: '#22160F',

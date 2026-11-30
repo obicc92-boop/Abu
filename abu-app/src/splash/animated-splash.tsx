@@ -1,10 +1,11 @@
 /**
- * The opening animation, on the welcome screen's night (owner's request, 21
- * November 2026): near-black with an orange glow from the top right and a pink
- * one from below, and faint sol-fa colons (`BrandNight`). Its first frame
- * matches the still splash screen (the night, the s:s mark in the middle), so
- * the hand-over is seamless: on a phone the glows come in over the first
- * moments; on the web they're there from the first paint.
+ * The opening animation, on the welcome screen's Sunrise (the owner's choice, 30
+ * November 2026, in place of the near-black night of 21 November): the main
+ * buttons' orange and pink made pale, a white light from the top right, and faint
+ * colons (`BrandSunrise`). Its first frame matches the still splash screen (the
+ * Sunrise's colour, the s:s mark on its tile in the middle), so the hand-over is
+ * seamless: on a phone the light and colons come in over the first moments; on
+ * the web they're there from the first paint.
  * Then the mark bounces, a glow and sound rings spread from it, the sol-fa
  * scale (d r m f s l t d', each syllable in its own soft colour) bursts out
  * of it and pops up all over the screen, "SolfaScores" rises in, and
@@ -24,14 +25,14 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 
-import { BrandMark, BrandNight, MARK_ASPECT } from '@/components/brand';
+import { BrandSunrise, BrandTile } from '@/components/brand';
 import { brand as colors, fonts } from '@/theme/tokens';
 
 import { splashParticles, type Burst, type Pop } from './particles';
 
-/** Mark width on screen: the same as `imageWidth` for expo-splash-screen in app.json. */
-export const MARK_WIDTH = 140;
-const MARK_HEIGHT = MARK_WIDTH * MARK_ASPECT;
+/** The mark's tile on screen: the same as `imageWidth` for expo-splash-screen in app.json (splash-icon.png is the tile). */
+export const MARK_WIDTH = 120;
+const MARK_HEIGHT = MARK_WIDTH;
 const TOTAL_MS = 2200;
 const EXIT_MS = 380;
 const REDUCED_TOTAL_MS = 700;
@@ -117,8 +118,8 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
 /* ---------- Pieces ---------- */
 
 /**
- * The night's glows and colons. A phone's still splash can only be one colour (the night), so there they come in
- * over the first moments; the web's first paint already has them.
+ * The Sunrise's colours, light and colons. A phone's still splash can only be one colour (between the Sunrise's two),
+ * so there they come in over the first moments; the web's first paint already has them.
  */
 function Sky() {
   const a = useSharedValue(Platform.OS === 'web' ? 1 : 0);
@@ -128,7 +129,7 @@ function Sky() {
   const style = useAnimatedStyle(() => ({ opacity: a.value }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      <BrandNight focus={{ x: 0.5, y: 0.5 }} />
+      <BrandSunrise focus={{ x: 0.5, y: 0.5 }} />
     </Animated.View>
   );
 }
@@ -150,7 +151,7 @@ function Mark({ animate }: { animate: boolean }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: s.value }] }));
   return (
     <Animated.View style={[styles.centred, { width: MARK_WIDTH, height: MARK_HEIGHT, marginLeft: -MARK_WIDTH / 2, marginTop: -MARK_HEIGHT / 2 }, style]}>
-      <BrandMark size={MARK_WIDTH} />
+      <BrandTile size={MARK_WIDTH} />
     </Animated.View>
   );
 }
@@ -169,9 +170,9 @@ function Glow() {
       <Svg width={GLOW} height={GLOW}>
         <Defs>
           <RadialGradient id="splashGlow" cx="50%" cy="50%" r="50%">
-            <Stop offset="0" stopColor={colors.nightGlow} stopOpacity={0.5} />
-            <Stop offset="0.45" stopColor={colors.nightGlow2} stopOpacity={0.18} />
-            <Stop offset="1" stopColor={colors.night} stopOpacity={0} />
+            <Stop offset="0" stopColor={colors.white} stopOpacity={0.75} />
+            <Stop offset="0.45" stopColor={colors.white} stopOpacity={0.25} />
+            <Stop offset="1" stopColor={colors.white} stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Circle cx={GLOW / 2} cy={GLOW / 2} r={GLOW / 2} fill="url(#splashGlow)" />
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     zIndex: 1000,
-    backgroundColor: colors.night,
+    backgroundColor: colors.sunrise,
     overflow: 'hidden',
   },
   fill: { flex: 1 },
@@ -308,6 +309,6 @@ const styles = StyleSheet.create({
   syllable: { fontFamily: fonts.display, textAlign: 'center' },
   pop: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   wordmarkBox: { position: 'absolute', left: 0, right: 0, top: '50%', marginTop: MARK_HEIGHT / 2 + 18, alignItems: 'center' },
-  wordmark: { fontFamily: fonts.display, fontSize: 46, lineHeight: 58, color: colors.onNight },
-  tagline: { fontFamily: fonts.body, fontSize: 16, lineHeight: 22, color: colors.onNightSoft, textAlign: 'center', marginTop: 4, paddingHorizontal: 24 },
+  wordmark: { fontFamily: fonts.display, fontSize: 46, lineHeight: 58, color: colors.onSunrise },
+  tagline: { fontFamily: fonts.body, fontSize: 16, lineHeight: 22, color: colors.onSunriseSoft, textAlign: 'center', marginTop: 4, paddingHorizontal: 24 },
 });

@@ -10,16 +10,15 @@ import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { api } from '@/api/client';
-import { Motif } from '@/components/brand';
+import { HeroFill } from '@/components/brand';
 import { checkInOpen, fmtDate, fmtTime } from '@/lib/dates';
 import { useScreenOn } from '@/lib/screen-on';
 import { useSession } from '@/state/session';
-import { makeStyles, useColors } from '@/theme/theme';
+import { makeStyles } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 export default function CheckInCodeScreen() {
   const styles = useStyles();
-  const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const s = useSession();
   const signedIn = s.status === 'signedIn';
@@ -37,7 +36,7 @@ export default function CheckInCodeScreen() {
   return (
     <SafeAreaView style={styles.page}>
       <StatusBar style="light" />
-      <Motif color={colors.onHero} opacity={0.12} focus={{ x: 0.5, y: 0.5 }} glow={colors.heroGlow} glow2={colors.heroGlow2} />
+      <HeroFill focus={{ x: 0.5, y: 0.5 }} />
       <View style={styles.head}>
         <Text style={styles.kicker} numberOfLines={1}>
           {e ? `${e.title} · ${fmtDate(e.starts_at)} · ${fmtTime(e.starts_at)}` : ''}

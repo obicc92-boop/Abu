@@ -30,7 +30,7 @@ import {
 import { AccountLoading } from '@/components/account-loading';
 import { PersonIcon } from '@/components/icons';
 import { BottomSheet, SheetRow } from '@/components/bottom-sheet';
-import { BrandMark, MainFill, Motif } from '@/components/brand';
+import { BrandMark, BrandTile, HeroFill, MainFill } from '@/components/brand';
 import { CheckedIn, CheckIn } from '@/components/check-in';
 import { CoverArt, coverGlow } from '@/components/cover-art';
 import {
@@ -178,7 +178,7 @@ export default function Home() {
       glow: colors.heroGlow,
       node: (
         <Card tone="hero" style={styles.fill}>
-          <Motif color={colors.onHero} opacity={0.12} fade glow={colors.heroGlow} glow2={colors.heroGlow2} />
+          <HeroFill fade />
           <Kicker color={colors.heroKicker}>{choirs.length ? 'Your own space' : 'Sing with a group?'}</Kicker>
           <Text style={[styles.cardTitle, { color: colors.onHero }]}>{choirs.length ? 'Your songs and setlists' : 'Join your choir or band'}</Text>
           <Text style={styles.onHero}>
@@ -208,7 +208,7 @@ export default function Home() {
         />
       ) : (
         <Card tone="hero" style={styles.fill}>
-          <Motif color={colors.onHero} opacity={0.12} fade glow={colors.heroGlow} glow2={colors.heroGlow2} />
+          <HeroFill fade />
           <Kicker color={colors.heroKicker}>Next {kindNoun(g.type, 'service')}</Kicker>
           <Text style={[styles.cardTitle, { color: colors.onHero }]}>{upcoming.loading ? 'Loading…' : 'Nothing planned yet'}</Text>
           {!upcoming.loading ? (
@@ -438,7 +438,7 @@ function FeaturedSong({ song, kicker }: { song: HomeSong; kicker: string }) {
   const state = q.state(song.id);
   return (
     <Card tone="hero" style={styles.fill}>
-      <Motif color={colors.onHero} opacity={0.1} fade glow={coverGlow(song.id)} glow2={colors.heroGlow2} />
+      <HeroFill fade tint={coverGlow(song.id)} />
       <View style={styles.featured}>
         <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
           <Kicker color={colors.heroKicker}>{kicker}</Kicker>
@@ -483,7 +483,7 @@ function RehearsalSlide({ event, rate }: { event: GroupEvent; rate: number | nul
   const open = () => router.push({ pathname: '/event/[id]', params: { id: event.id } });
   return (
     <Card tone="hero" style={styles.fill}>
-      <Motif color={colors.onHero} opacity={0.12} fade glow={colors.heroGlow2} glow2={colors.heroGlow} />
+      <HeroFill fade />
       <Kicker color={colors.heroKicker}>Next rehearsal{when ? ` · ${when}` : ''}</Kicker>
       <Pressable onPress={open} accessibilityRole="link">
         <Text style={[styles.cardTitle, { color: colors.onHero }]}>{event.title}</Text>
@@ -560,7 +560,7 @@ function NextService({
   const open = () => router.push({ pathname: '/event/[id]', params: { id: event.id } });
   return (
     <Card tone="hero" style={styles.fill}>
-      <Motif color={colors.onHero} opacity={0.12} fade glow={colors.heroGlow} glow2={colors.heroGlow2} />
+      <HeroFill fade />
       <Kicker color={colors.heroKicker}>
         Next {kindNoun(group.type, event.kind)}
         {when ? ` · ${when}` : ''}
@@ -683,8 +683,8 @@ function LookingAround() {
       glow: colors.heroGlow,
       node: (
         <Card tone="hero" style={[styles.fill, { alignItems: 'flex-start' }]}>
-          <Motif color={colors.onHero} opacity={0.12} fade glow={colors.heroGlow} glow2={colors.heroGlow2} />
-          <BrandMark size={72} />
+          <HeroFill fade />
+          <BrandTile size={64} />
           <Text style={[styles.cardTitle, { color: colors.onHero, marginTop: 4 }]}>Welcome to SolfaScores</Text>
           <Text style={styles.onHero}>Listen to any song’s parts now. Create an account to join your choir, save songs and see your song orders.</Text>
           <Button kind="light" small label="Create an account or sign in" onPress={join} />

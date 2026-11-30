@@ -1,6 +1,6 @@
 /**
  * "I will attend" and "I won't attend", side by side (the owner's words, 29 November 2026; they were "Going" and
- * "Can't come"); `light` for use on a feature card (`hero`). With "I won't attend", `ReasonBox` under them says why.
+ * "Can't come"); `light` for use on a feature card (the Sunrise, `hero`). With "I won't attend", `ReasonBox` under them says why.
  */
 import { useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
@@ -67,11 +67,11 @@ export function ReasonBox({ saved, onSend, sending, light }: { saved: string | n
           setText(t);
         }}
         placeholder="e.g. I’m travelling that weekend"
-        placeholderTextColor={light ? 'rgba(255,255,255,0.55)' : colors.placeholder}
+        placeholderTextColor={light ? 'rgba(90,51,40,0.55)' : colors.placeholder}
         maxLength={REASON_LENGTH}
         multiline
         accessibilityLabel="Why you can’t come"
-        style={[styles.reasonField, { color: ink, borderColor: light ? 'rgba(255,255,255,0.35)' : colors.line, backgroundColor: light ? 'rgba(255,255,255,0.1)' : colors.card }]}
+        style={[styles.reasonField, { color: ink, borderColor: light ? 'rgba(143,44,11,0.22)' : colors.line, backgroundColor: light ? 'rgba(255,255,255,0.7)' : colors.card }]}
       />
       {changed ? (
         <Pressable
@@ -94,7 +94,7 @@ export function ReasonBox({ saved, onSend, sending, light }: { saved: string | n
 
 const useStyles = makeStyles((colors) => ({
   seg: { flexDirection: 'row', gap: 6, backgroundColor: colors.sand, borderRadius: 12, padding: 4 },
-  segLight: { backgroundColor: 'rgba(255,255,255,0.16)' },
+  segLight: { backgroundColor: 'rgba(255,255,255,0.55)' },
   segBtn: { flex: 1, minHeight: 42, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   segOn: { backgroundColor: colors.ink },
   segOnLight: { backgroundColor: colors.onHero },

@@ -129,11 +129,11 @@ export function SongTile({ song, badge }: { song: TileSong; badge?: 'known' }) {
             <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
               <Defs>
                 <RadialGradient id={glow} cx="85" cy="5" r="90" gradientUnits="userSpaceOnUse">
-                  <Stop offset="0" stopColor={colors.heroGlow} stopOpacity={0.35} />
-                  <Stop offset="1" stopColor={colors.heroGlow} stopOpacity={0} />
+                  <Stop offset="0" stopColor={colors.stageGlow} stopOpacity={0.35} />
+                  <Stop offset="1" stopColor={colors.stageGlow} stopOpacity={0} />
                 </RadialGradient>
               </Defs>
-              <Rect width="100" height="100" fill={colors.hero} />
+              <Rect width="100" height="100" fill={colors.stage} />
               <Rect width="100" height="100" fill={`url(#${glow})`} />
             </Svg>
           </View>
@@ -222,9 +222,9 @@ function BarView({ bar, active }: { bar: TileBar; active: number | null }) {
                 <Text
                   style={[
                     styles.beat,
-                    { fontSize: size, lineHeight: size * 1.3, width: ch * w + 4, color: faint ? colors.onHeroSoft : partInk(r.part, true) },
+                    { fontSize: size, lineHeight: size * 1.3, width: ch * w + 4, color: faint ? colors.onStageSoft : partInk(r.part, true) },
                     faint && styles.faint,
-                    active === j && { backgroundColor: `${colors.onHero}30` },
+                    active === j && { backgroundColor: `${colors.onStage}30` },
                   ]}
                 >
                   {text}
@@ -257,21 +257,21 @@ const useStyles = makeStyles((colors) => ({
   scroller: { marginHorizontal: -16 },
   row: { gap: 14, paddingHorizontal: 16 },
   tile: { width: TILE, gap: 6 },
-  art: { width: TILE, height: TILE, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.hero, paddingTop: 12, paddingHorizontal: 11, paddingBottom: 10 },
+  art: { width: TILE, height: TILE, borderRadius: 18, overflow: 'hidden', backgroundColor: colors.stage, paddingTop: 12, paddingHorizontal: 11, paddingBottom: 10 },
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  dim: { backgroundColor: `${colors.hero}C7` },
+  dim: { backgroundColor: `${colors.stage}C7` },
   // Clear of the play button in the corner.
-  label: { fontFamily: fonts.heavy, fontSize: 10.5, letterSpacing: 0.3, color: colors.heroKicker, paddingRight: PLAY + 4, minHeight: PLAY - 6 },
+  label: { fontFamily: fonts.heavy, fontSize: 10.5, letterSpacing: 0.3, color: colors.stageKicker, paddingRight: PLAY + 4, minHeight: PLAY - 6 },
   bar: { flex: 1, justifyContent: 'center', gap: 3 },
   barRow: { flexDirection: 'row', alignItems: 'center' },
   tick: { width: 3, alignSelf: 'stretch', borderRadius: 1.5, marginRight: 5 },
   beat: { fontFamily: fonts.monoBold, textAlign: 'center', borderRadius: 4, overflow: 'hidden' },
   faint: { opacity: 0.55 },
-  colon: { fontFamily: fonts.mono, textAlign: 'center', color: colors.onHeroSoft, opacity: 0.5 },
-  words: { fontFamily: fonts.bold, fontSize: 11, color: colors.onHeroSoft, marginTop: 3, paddingLeft: 8, paddingRight: 22 },
+  colon: { fontFamily: fonts.mono, textAlign: 'center', color: colors.onStageSoft, opacity: 0.5 },
+  words: { fontFamily: fonts.bold, fontSize: 11, color: colors.onStageSoft, marginTop: 3, paddingLeft: 8, paddingRight: 22 },
   known: { position: 'absolute', top: TILE - 30, right: 9, width: 21, height: 21, borderRadius: 10.5, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
-  knownText: { fontFamily: fonts.heavy, fontSize: 12, color: colors.hero },
-  play: { position: 'absolute', top: 8, right: 8, width: PLAY, height: PLAY, borderRadius: PLAY / 2, backgroundColor: colors.onHero, opacity: 0.94, alignItems: 'center', justifyContent: 'center' },
+  knownText: { fontFamily: fonts.heavy, fontSize: 12, color: colors.stage },
+  play: { position: 'absolute', top: 8, right: 8, width: PLAY, height: PLAY, borderRadius: PLAY / 2, backgroundColor: colors.onStage, opacity: 0.94, alignItems: 'center', justifyContent: 'center' },
   triangle: {
     marginLeft: 3,
     width: 0,
@@ -281,10 +281,10 @@ const useStyles = makeStyles((colors) => ({
     borderLeftWidth: 11,
     borderTopColor: 'transparent',
     borderBottomColor: 'transparent',
-    borderLeftColor: colors.hero,
+    borderLeftColor: colors.stage,
   },
   pause: { flexDirection: 'row', gap: 3.5 },
-  pauseBar: { width: 3.5, height: 13, borderRadius: 1.5, backgroundColor: colors.hero },
+  pauseBar: { width: 3.5, height: 13, borderRadius: 1.5, backgroundColor: colors.stage },
   name: { fontFamily: fonts.bold, fontSize: 14.5, lineHeight: 19, color: colors.ink, marginTop: 2 },
   sub: { fontFamily: fonts.body, fontSize: 12.5, color: colors.muted, marginTop: -3 },
 }));

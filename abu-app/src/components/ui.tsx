@@ -13,7 +13,7 @@ import { partName } from '@/solfa';
 import { makeStyles, useColors, usePartInk } from '@/theme/theme';
 import { brand, fonts, type Palette, partColor } from '@/theme/tokens';
 
-import { MainFill } from './brand';
+import { ButtonGlow, DriftFill } from './glow';
 import { BackIcon } from './icons';
 
 export const MAX_WIDTH = 560;
@@ -102,6 +102,10 @@ export function Button({
   const styles = useStyles();
   const colors = useColors();
   const k = buttonsFor(colors)[kind];
+  // The main buttons (and the main action on a Sunrise card): the orange and pink drifting across, and a soft glow
+  // that swells and fades (the owner's "Glow 2", 30 November 2026). Still while it can't be pressed.
+  const main = kind === 'primary' || kind === 'light';
+  const live = main && !disabled && !busy;
   return (
     <Pressable
       onPress={onPress}
@@ -111,18 +115,22 @@ export function Button({
       accessibilityState={{ disabled: disabled || busy, busy }}
       style={({ pressed }) => [styles.button, small && styles.buttonSmall, k.box, pressed && { opacity: 0.85 }, (disabled || busy) && { opacity: 0.55 }, style]}
     >
-      {kind === 'primary' ? <MainFill from={colors.primary} to={colors.primary2} /> : null}
+      {live ? <ButtonGlow small={small} /> : null}
+      {main ? <DriftFill from={colors.primary} to={colors.primary2} still={!live} /> : null}
       {busy ? <ActivityIndicator color={k.text.color} /> : <Text style={[styles.buttonText, small && styles.buttonTextSmall, k.text]}>{label}</Text>}
     </Pressable>
   );
 }
 
-/** Each kind of button in a palette. "light" and "outlineLight" sit on the feature cards (`hero`). */
+/**
+ * Each kind of button in a palette. "light" and "outlineLight" sit on the Sunrise (the feature cards, the welcome
+ * screen): the main action as a main button, the others as soft white pills.
+ */
 const buttonsFor = (colors: Palette): Record<ButtonKind, { box: ViewStyle; text: { color: string } }> => ({
-  primary: { box: { backgroundColor: colors.primary, overflow: 'hidden' }, text: { color: colors.onPrimary } },
+  primary: { box: { backgroundColor: colors.primary }, text: { color: colors.onPrimary } },
   ghost: { box: { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.line }, text: { color: colors.ink } },
-  light: { box: { backgroundColor: colors.onHero }, text: { color: colors.hero } },
-  outlineLight: { box: { borderWidth: 1.5, borderColor: colors.onHeroSoft }, text: { color: colors.onHero } },
+  light: { box: { backgroundColor: colors.primary }, text: { color: colors.onPrimary } },
+  outlineLight: { box: { backgroundColor: 'rgba(255,255,255,0.72)', borderWidth: 1.5, borderColor: 'rgba(143,44,11,0.22)' }, text: { color: colors.onHero } },
   danger: { box: { backgroundColor: colors.card, borderWidth: 1.5, borderColor: colors.dangerLine }, text: { color: colors.danger } },
   /** Sharing to WhatsApp, in its own green with white text in every look. */
   whatsapp: { box: { backgroundColor: brand.whatsapp }, text: { color: brand.white } },

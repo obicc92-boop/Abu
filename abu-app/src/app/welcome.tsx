@@ -6,15 +6,14 @@ import { Redirect, router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { BrandMark, Motif } from '@/components/brand';
+import { BrandTile, HeroFill } from '@/components/brand';
 import { Button, MAX_WIDTH } from '@/components/ui';
 import { useSession } from '@/state/session';
-import { makeStyles, useColors } from '@/theme/theme';
+import { makeStyles } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
 export default function Welcome() {
   const styles = useStyles();
-  const colors = useColors();
   const { status, setLookingAround } = useSession();
   if (status === 'signedIn') return <Redirect href="/" />;
 
@@ -22,10 +21,10 @@ export default function Welcome() {
 
   return (
     <SafeAreaView style={styles.page}>
-      <Motif color={colors.onHero} opacity={0.12} focus={{ x: 0.5, y: 0.32 }} glow={colors.heroGlow} glow2={colors.heroGlow2} />
+      <HeroFill focus={{ x: 0.5, y: 0.32 }} />
       <View style={styles.body}>
         <View style={styles.hero}>
-          <BrandMark size={128} />
+          <BrandTile size={112} />
           <Text style={styles.name}>SolfaScores</Text>
           <Text style={styles.tagline}>Learn your part. Keep your choir together.</Text>
         </View>
@@ -52,7 +51,7 @@ export default function Welcome() {
 }
 
 const useStyles = makeStyles((colors) => ({
-  page: { flex: 1, backgroundColor: colors.hero },
+  page: { flex: 1, backgroundColor: colors.hero, overflow: 'hidden' },
   body: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center', padding: 24, justifyContent: 'space-between', gap: 24 },
   hero: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 260 },
   name: { fontFamily: fonts.display, fontSize: 56, lineHeight: 70, color: colors.onHero, marginTop: 10 },

@@ -61,7 +61,7 @@ export function CoverSheet({ open, onClose, song }: { open: boolean; onClose: ()
         <CoverArt song={{ id: song.id, title: song.title, cover: song.cover_key, solfa: song.solfa }} size={168} radius={20} />
         {busy ? (
           <View style={styles.busy}>
-            <ActivityIndicator color={colors.onHero} />
+            <ActivityIndicator color={colors.onStage} />
             <Text style={styles.busyText}>{make.isPending ? 'Making your cover…' : upload.isPending ? 'Saving the picture…' : 'Removing…'}</Text>
           </View>
         ) : null}
@@ -116,8 +116,8 @@ export function CoverSheet({ open, onClose, song }: { open: boolean; onClose: ()
 
 const useStyles = makeStyles((colors) => ({
   preview: { alignSelf: 'center', marginTop: 4 },
-  busy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 20, backgroundColor: `${colors.hero}B3`, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  busyText: { fontFamily: fonts.bold, fontSize: 13, color: colors.onHero },
+  busy: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 20, backgroundColor: `${colors.stage}B3`, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  busyText: { fontFamily: fonts.bold, fontSize: 13, color: colors.onStage },
   note: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, textAlign: 'center' },
   ask: { gap: 10 },
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },

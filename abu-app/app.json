@@ -30,9 +30,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#18181B",
+          "backgroundColor": "#FFBBB4",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 140
+          "imageWidth": 120
         }
       ],
       "react-native-audio-api",

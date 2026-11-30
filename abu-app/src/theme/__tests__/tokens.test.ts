@@ -31,7 +31,9 @@ describe.each([
     expect(contrast(c.onPrimarySoft, c.primary)).toBeGreaterThanOrEqual(3);
     expect(contrast(c.onDanger, c.danger)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(c.onInk, c.ink)).toBeGreaterThanOrEqual(4.5);
-    for (const text of [c.onHero, c.onHeroSoft, c.heroKicker]) expect(contrast(text, c.hero)).toBeGreaterThanOrEqual(4.5);
+    // The Sunrise runs from one colour to another: its text reads on both ends.
+    for (const bg of [c.hero, c.heroFrom, c.heroTo]) for (const text of [c.onHero, c.onHeroSoft, c.heroKicker]) expect(contrast(text, bg)).toBeGreaterThanOrEqual(4.5);
+    for (const text of [c.onStage, c.onStageSoft, c.stageKicker]) expect(contrast(text, c.stage)).toBeGreaterThanOrEqual(4.5);
   });
 
   it('sets the main colour apart from the page, so buttons and switches stand out (3:1, as for shapes)', () => {

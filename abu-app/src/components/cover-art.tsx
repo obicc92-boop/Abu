@@ -60,7 +60,7 @@ export function CoverArt({
       {picture ? <Picture uri={uri} onError={() => setFailed(uri)} /> : null}
       {playing || paused ? (
         <View style={[styles.playing, { left: size * 0.07, bottom: size * 0.07, padding: Math.max(4, size * 0.05), borderRadius: Math.max(6, size * 0.08) }]}>
-          <Equalizer playing={!!playing} color={colors.onHero} height={Math.max(10, Math.min(18, size * 0.14))} />
+          <Equalizer playing={!!playing} color={colors.onStage} height={Math.max(10, Math.min(18, size * 0.14))} />
         </View>
       ) : null}
     </View>
@@ -106,8 +106,8 @@ function DrawnCover({ song, size, title }: { song: CoverSong; size: number; titl
             <Stop offset="1" stopColor={look.from} />
           </LinearGradient>
           <RadialGradient id={`cg${id}`} cx="85" cy="10" r="75" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={colors.onHero} stopOpacity={0.3} />
-            <Stop offset="1" stopColor={colors.onHero} stopOpacity={0} />
+            <Stop offset="0" stopColor={colors.onStage} stopOpacity={0.3} />
+            <Stop offset="1" stopColor={colors.onStage} stopOpacity={0} />
           </RadialGradient>
         </Defs>
         <Rect width="100" height="100" fill={`url(#cf${id})`} />
@@ -128,8 +128,8 @@ function DrawnCover({ song, size, title }: { song: CoverSong; size: number; titl
 
 // Covers are dark in light and dark alike, as the feature cards are: their text is the feature cards' light text.
 const useStyles = makeStyles((colors) => ({
-  box: { overflow: 'hidden', backgroundColor: colors.hero, alignItems: 'center', justifyContent: 'center' },
-  title: { position: 'absolute', fontFamily: fonts.display, color: colors.onHero, textShadowColor: `${colors.hero}80`, textShadowRadius: 6 },
-  initial: { fontFamily: fonts.display, color: colors.onHero, opacity: 0.92, textAlign: 'center' },
-  playing: { position: 'absolute', backgroundColor: `${colors.hero}B3` },
+  box: { overflow: 'hidden', backgroundColor: colors.stage, alignItems: 'center', justifyContent: 'center' },
+  title: { position: 'absolute', fontFamily: fonts.display, color: colors.onStage, textShadowColor: `${colors.stage}80`, textShadowRadius: 6 },
+  initial: { fontFamily: fonts.display, color: colors.onStage, opacity: 0.92, textAlign: 'center' },
+  playing: { position: 'absolute', backgroundColor: `${colors.stage}B3` },
 }));

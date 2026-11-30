@@ -8,16 +8,16 @@
  * Pure module: no React.
  */
 
-/** The scale from doh to the doh above, each with a soft colour that shows on red (both dohs share white). */
+/** The scale from doh to the doh above, each in a colour that shows on the light Sunrise (both dohs the main colour). */
 export const SCALE: readonly { text: string; color: string }[] = [
-  { text: 'd', color: '#FFFFFF' },
-  { text: 'r', color: '#FFD98A' },
-  { text: 'm', color: '#9FE5D8' },
-  { text: 'f', color: '#FFB9A8' },
-  { text: 's', color: '#F2B544' },
-  { text: 'l', color: '#BFC9FF' },
-  { text: 't', color: '#FFE7C2' },
-  { text: "d'", color: '#FFFFFF' },
+  { text: 'd', color: '#D14617' },
+  { text: 'r', color: '#B7740C' },
+  { text: 'm', color: '#1C8173' },
+  { text: 'f', color: '#DA2F6E' },
+  { text: 's', color: '#C98410' },
+  { text: 'l', color: '#3A4AA6' },
+  { text: 't', color: '#A8360F' },
+  { text: "d'", color: '#D14617' },
 ];
 
 /** A syllable that bursts out of the mark and flies across the screen. */

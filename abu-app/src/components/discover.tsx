@@ -413,8 +413,8 @@ function Banner({ text, size }: { text: string; size: number }) {
       <Svg width="100%" height="100%" viewBox="0 0 10 10" preserveAspectRatio="none" style={{ position: 'absolute' }}>
         <Defs>
           <LinearGradient id={id} x1="0" y1="0" x2="0" y2="10" gradientUnits="userSpaceOnUse">
-            <Stop offset="0" stopColor={colors.hero} stopOpacity={0} />
-            <Stop offset="1" stopColor={colors.hero} stopOpacity={0.88} />
+            <Stop offset="0" stopColor={colors.stage} stopOpacity={0} />
+            <Stop offset="1" stopColor={colors.stage} stopOpacity={0.88} />
           </LinearGradient>
         </Defs>
         <Rect width="10" height="10" fill={`url(#${id})`} />
@@ -551,7 +551,7 @@ const useStyles = makeStyles((colors) => ({
   stack1: { position: 'absolute', top: 5, height: 12, borderRadius: 8, backgroundColor: colors.barline, opacity: 0.8 },
   stack2: { position: 'absolute', top: 0, height: 12, borderRadius: 8, backgroundColor: colors.barline, opacity: 0.45 },
   banner: { position: 'absolute', left: 0, right: 0, bottom: 0, justifyContent: 'flex-end', paddingHorizontal: 12, paddingBottom: 10 },
-  bannerText: { fontFamily: fonts.heavy, color: colors.onHero, letterSpacing: 0.6 },
+  bannerText: { fontFamily: fonts.heavy, color: colors.onStage, letterSpacing: 0.6 },
   gridTitle: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink, marginTop: 8 },
   gridSub: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 1 },
   composers: { gap: 16, paddingHorizontal: 16 },
