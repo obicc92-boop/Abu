@@ -7,11 +7,11 @@ import { JetBrainsMono_700Bold } from '@expo-google-fonts/jetbrains-mono/700Bold
 import { Marcellus_400Regular } from '@expo-google-fonts/marcellus/400Regular';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 
 import { NowPlayingProvider } from '@/audio/now-playing';
 import { BrandSunrise, BrandTile } from '@/components/brand';
@@ -19,6 +19,7 @@ import { ConnectionBars } from '@/components/connection-bars';
 import { useKeepOffline } from '@/lib/keep-offline';
 import { persistOptions, queryClient } from '@/lib/offline';
 import { startPwa } from '@/lib/pwa';
+import { isMissingAppFile, reloadForUpdate } from '@/lib/stale-app';
 import { AnimatedSplash, MARK_WIDTH } from '@/splash/animated-splash';
 import { SessionProvider } from '@/state/session';
 import { ThemeProvider, useTheme } from '@/theme/theme';
@@ -30,6 +31,42 @@ SplashScreen.preventAutoHideAsync();
 function KeepOffline() {
   useKeepOffline();
   return null;
+}
+
+/**
+ * A page that couldn't open. A page's file gone in an update (a phone still running the app from before): the app
+ * loads itself as it is now, once (src/lib/stale-app.ts). Anything else: what happened, with Try again and Reload,
+ * never a blank page.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const missing = isMissingAppFile(error);
+  const [reloading] = useState(() => missing && reloadForUpdate());
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 14, backgroundColor: '#ffffff' }}>
+      <Text style={{ fontSize: 18, fontWeight: '800', color: '#141414', textAlign: 'center' }}>
+        {reloading ? 'Updating SolfaScores…' : missing ? 'SolfaScores has been updated' : 'This page couldn’t open'}
+      </Text>
+      {reloading ? null : (
+        <>
+          <Text style={{ fontSize: 15, color: '#5b5b5b', textAlign: 'center', maxWidth: 360 }}>
+            {missing ? 'Reload to open the new version.' : 'Try again, or reload the app.'}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {missing ? null : (
+              <Pressable onPress={() => void retry()} accessibilityRole="button" style={{ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, borderWidth: 1, borderColor: '#d9d9d9' }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#141414' }}>Try again</Text>
+              </Pressable>
+            )}
+            {Platform.OS === 'web' ? (
+              <Pressable onPress={() => window.location.reload()} accessibilityRole="button" style={{ paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: brand.orange }}>
+                <Text style={{ fontSize: 15, fontWeight: '700', color: '#ffffff' }}>Reload</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </>
+      )}
+    </View>
+  );
 }
 
 export default function RootLayout() {
