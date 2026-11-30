@@ -49,8 +49,9 @@ export function keepOffline(query: Pick<Query, 'queryKey' | 'state'>): boolean {
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,
   maxAge: KEEP,
-  // Change this when saved data could confuse a new version of the app.
-  buster: 'abu-1',
+  // Change this when saved data could confuse a new version of the app. 'abu-2' (30 November 2026): the admin page's
+  // lists saved before Changes was one of them stopped the page on the owner's phone.
+  buster: 'abu-2',
   dehydrateOptions: { shouldDehydrateQuery: keepOffline },
 };
 

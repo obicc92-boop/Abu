@@ -57,7 +57,8 @@ export default function AdminScreen() {
       <TopBar back title="Admin" subtitle="Songs for everyone" right={<Button small label="Add a song" onPress={() => setAdding(true)} />} />
       <View style={styles.chips}>
         {LISTS.map((l) => (
-          <Chip key={l.key} label={`${l.label}${queue.data ? ` · ${queue.data[l.key].length}` : ''}`} on={list === l.key} onPress={() => setList(l.key)} />
+          // A list the answer lacks (data saved by an older version, before Changes) counts none, never stops the page.
+          <Chip key={l.key} label={`${l.label}${queue.data ? ` · ${queue.data[l.key]?.length ?? 0}` : ''}`} on={list === l.key} onPress={() => setList(l.key)} />
         ))}
       </View>
       <Body muted>{about.about}</Body>
