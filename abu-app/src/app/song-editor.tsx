@@ -441,6 +441,15 @@ function Editor({
       if (!editing) made.current = saved.id;
       if (removeSheet && !picked) await api.removeSheet(saved.id);
       if (picked) await api.attachSheet(saved.id, picked);
+      // A scanned song's lines' pictures, each with its line: the admin checks it line by line against them, and
+      // once checked they teach SolfaScores' readers (the owner, 30 November 2026). Only while every line of music
+      // still has its picture (a line added or taken out here would pair them wrongly); never stops the save.
+      const pictures = draft?.linePictures;
+      if (!editing && pictures?.length && songPieces(solfa).filter((p) => p.kind === 'music').length === pictures.length) {
+        for (const [i, picture] of pictures.entries()) {
+          await api.putSheetLine(saved.id, i + 1, picture, draft?.kind ?? null).catch((e: unknown) => console.warn('line picture:', e));
+        }
+      }
       if (!editing) {
         if (fromGroup && canAddToRep && addToRep) await api.addToRepertoire(fromGroup.id, saved.id);
         else if (!from && s.personal) await api.addToRepertoire(s.personal.id, saved.id);

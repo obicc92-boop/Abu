@@ -673,6 +673,12 @@ export const api = {
     return request<Song>(`/songs/${id}/sheet`, { method: 'PUT', body, headers: { 'Content-Type': picked.type } });
   },
   removeSheet: (id: string) => request<Song>(`/songs/${id}/sheet`, { method: 'DELETE' }),
+  /** A scanned song's line picture (line counted from 1, in the song's order), put as the song is saved. */
+  putSheetLine: (id: string, line: number, picture: { blob: Blob; width: number; height: number }, kind: 'hand' | 'typed' | 'staff' | null) =>
+    request<{ ok: true }>(
+      `/songs/${encodeURIComponent(id)}/lines/${line}?width=${Math.round(picture.width)}&height=${Math.round(picture.height)}${kind ? `&kind=${kind}` : ''}`,
+      { method: 'PUT', body: picture.blob, headers: { 'Content-Type': picture.blob.type || 'image/jpeg' } },
+    ),
   /** Home's feed, of every song or of one tag's (a chip at the top). */
   home: (tag?: string | null) => request<HomeFeed>(`/home${tag ? `?tag=${encodeURIComponent(tag)}` : ''}`),
   /** A song's cover: a square JPEG chosen from the phone (src/lib/avatar-photo.ts), one made by AI, or taken away. */

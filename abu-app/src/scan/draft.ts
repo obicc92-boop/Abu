@@ -17,6 +17,13 @@ export interface ScanDraft {
   scanId?: string;
   /** The scan's lines kept in the song, in order: the line of music each became, to go back and check one. */
   lineIds?: string[];
+  /**
+   * Those lines' pictures, in the same order, put with the song as it's saved (abu-api PUT /songs/:id/lines/:n): an
+   * admin checks the song line by line against them, and once checked they teach SolfaScores' readers.
+   */
+  linePictures?: { blob: Blob; width: number; height: number }[];
+  /** What the sheet was: handwritten or typed sol-fa, or staff notation. */
+  kind?: 'hand' | 'typed' | 'staff';
 }
 
 let current: ScanDraft | null = null;

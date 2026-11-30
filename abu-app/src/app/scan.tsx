@@ -772,6 +772,9 @@ function Scanner() {
       scanId: scanId ?? undefined,
       // Each kept line is a line of music of its own in the song (joinLines), so the editor can send a bar back to its line.
       lineIds: kept.map((k) => k.id),
+      // And its picture goes with it, for the admin's check line by line and, checked, to teach the readers.
+      linePictures: lines.filter((l) => !left(l)).map((l) => ({ blob: l.blob, width: l.width, height: l.height })),
+      ...(written ? { kind: written } : {}),
     });
     router.push({ pathname: '/song-editor', params: { from: 'scan' } });
   };

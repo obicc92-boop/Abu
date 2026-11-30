@@ -186,6 +186,34 @@ describe('Songs with their original sheet line by line', () => {
     expect(await env.SHEETS.get(lines[0].key)).toBeNull();
   });
 
+  it('come with a scanned song as it is saved, its lines’ pictures put by whoever can edit it, until it is live', async () => {
+    const { emeka, tobi, group, admin } = await choir();
+    await send('/me', 'GET', admin.cookie);
+    const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Scanned anthem', solfa: TWO_LINES, shared_from_group: group.id, audience: 'everyone' })).body;
+    const put = (line: number, cookie: string, q = 'width=1200&height=300&kind=hand', type = 'image/jpeg') =>
+      call(`/songs/${song.id}/lines/${line}?${q}`, { method: 'PUT', cookie, headers: { 'content-type': type }, body: new Uint8Array([255, 216, 255, 1]) });
+    expect((await put(1, emeka.cookie)).status).toBe(200);
+    expect((await put(2, emeka.cookie)).status).toBe(200);
+    expect((await put(1, emeka.cookie, 'width=1200&height=300&kind=nonsense')).status).toBe(400);
+    expect((await put(1, emeka.cookie, 'kind=hand')).status).toBe(400);
+    expect((await put(1, emeka.cookie, 'width=1200&height=300', 'text/plain')).status).toBe(400);
+    expect((await put(1, tobi.cookie)).status).toBe(404); // can't see it
+    // Put again, the picture is replaced (the old one deleted).
+    const first = (await send<{ lines: { key: string }[] }>(`/admin/songs/${song.id}/lines`, 'GET', admin.cookie)).body.lines[0].key;
+    expect((await put(1, emeka.cookie)).status).toBe(200);
+    expect(await env.SHEETS.get(first)).toBeNull();
+    const { lines } = (await send<{ lines: { line: number; key: string }[] }>(`/admin/songs/${song.id}/lines`, 'GET', admin.cookie)).body;
+    expect(lines.map((l) => l.line)).toEqual([1, 2]);
+    const kinds = await env.DB.prepare('select kind from song_line_sheets where song_id = ?').bind(song.id).all<{ kind: string }>();
+    expect(kinds.results.map((k) => k.kind)).toEqual(['hand', 'hand']);
+    // Checked and live: its pictures stay as they were checked.
+    await send(`/admin/songs/${song.id}/lines/1/check`, 'POST', admin.cookie, { text: LINE_1 });
+    await send(`/admin/songs/${song.id}/lines/2/check`, 'POST', admin.cookie, { text: LINE_2 });
+    await send(`/admin/songs/${song.id}/lines/0/check`, 'POST', admin.cookie, { text: VERSES });
+    expect((await send(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).status).toBe(200);
+    expect((await put(1, emeka.cookie)).status).toBe(409);
+  });
+
   it('are never put live by being saved, even by an admin whose song it is; nor shown on other admins’ Home meanwhile', async () => {
     const { admin, emeka, group } = await choir();
     await send('/me', 'GET', admin.cookie);
