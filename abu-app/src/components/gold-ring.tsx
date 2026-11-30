@@ -1,13 +1,12 @@
 /**
- * The gold ring round the tab bar's "+" (the owner, 30 November 2026: "the gold ring with a bright glint travelling
- * slowly around it", added round design D's gold edge and twinkle): deep and bright gold with one pale glint, turning
- * once every 3.2 s so the glint travels round (`Spin`, glow.tsx / glow.web.tsx; still for anyone whose phone asks for
- * less motion), with a thin gap of the bar's own colour between it and the button. Drawn in arcs, as an svg has no
- * colour-wheel fill.
+ * The gold edge of the tab bar's "+" (the owner, 30 November 2026: the ring "inside", the button's own edge, with
+ * B's "bright glint travelling slowly around it", and no ring outside): deep and bright gold with one pale glint,
+ * turning once every 3.2 s so the glint travels round (`Spin`, glow.tsx / glow.web.tsx; still for anyone whose phone
+ * asks for less motion). Drawn in arcs, as an svg has no colour-wheel fill.
  */
 import { useMemo } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { Spin } from './glow';
 
@@ -32,15 +31,11 @@ function colourAt(deg: number): string {
   return `rgb(${x.map((v, j) => Math.round(v + (y[j] - v) * t)).join(',')})`;
 }
 
-/**
- * Fills its parent's box plus `gap + width` all round: a button `size` across gets a ring `width` thick, `gap` away
- * from its edge, on a disc of `ground` (the bar's colour) so the gap reads as space.
- */
-export function GoldRing({ size, width = 3, gap = 3, ground }: { size: number; width?: number; gap?: number; ground: string }) {
-  const reach = gap + width;
-  const box = size + reach * 2;
+/** On the edge of a round button `size` across, `width` thick, inside it: put it over the button's fill. */
+export function GoldRing({ size, width = 3.5 }: { size: number; width?: number }) {
+  const box = size;
   const c = box / 2;
-  const r = size / 2 + gap + width / 2;
+  const r = size / 2 - width / 2;
   const arcs = useMemo(
     () =>
       Array.from({ length: SEGMENTS }, (_, k) => {
@@ -53,10 +48,7 @@ export function GoldRing({ size, width = 3, gap = 3, ground }: { size: number; w
     [c, r],
   );
   return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -reach, left: -reach, width: box, height: box }}>
-      <Svg width={box} height={box} style={{ position: 'absolute' }}>
-        <Circle cx={c} cy={c} r={size / 2 + gap} fill={ground} />
-      </Svg>
+    <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, width: box, height: box }}>
       <Spin duration={3200}>
         <Svg width={box} height={box}>
           {arcs.map((a, k) => (

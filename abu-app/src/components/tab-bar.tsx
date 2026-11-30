@@ -4,8 +4,9 @@
  * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
  * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
  * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
- * was, its colours drifting as the main buttons' do, with a gold edge, a gold star twinkling now and then where the +
- * crosses, and round it all a gold ring with a glint travelling round (gold-ring.tsx); no glow (the owner's word).
+ * was, its colours drifting as the main buttons' do, with a gold edge that has a glint travelling round it
+ * (gold-ring.tsx) and a gold star twinkling now and then where the + crosses; no ring outside it and no glow (the
+ * owner's word).
  */
 import type { Tabs } from 'expo-router';
 import { useState, type ComponentProps } from 'react';
@@ -71,11 +72,10 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         hitSlop={6}
         style={({ pressed }) => [styles.plus, { boxShadow: `0 10px 26px ${colors.primary}66` }, pressed && { transform: [{ scale: 0.94 }] }]}
       >
-        {/* A gold edge and a star twinkling where the + crosses (the owner's choice "D", 30 November 2026), and round it
-            all a gold ring with a glint travelling round (added the same day; D's gold glow then taken off). */}
-        <GoldRing size={56} ground={colors.sand} />
+        {/* A gold edge with a glint travelling round it, and a star twinkling where the + crosses (the owner's choices,
+            30 November 2026: design D, with B's travelling glint on its edge; no ring outside it, no glow). */}
         <DriftFill from={colors.primary} to={colors.primary2} />
-        <View pointerEvents="none" style={styles.goldEdge} />
+        <GoldRing size={56} />
         <View pointerEvents="none" style={styles.goldEdgeInner} />
         {/* In a view of its own, so it sits over the gradient (on the web an svg alone is drawn under it). */}
         <View>
@@ -108,8 +108,7 @@ const useStyles = makeStyles((colors) => ({
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
   // Round and raised a little over the bar, as the "+" that floated on the Songs tab was (the owner's wish).
   plus: { width: 56, height: 56, borderRadius: 28, marginTop: -20, alignItems: 'center', justifyContent: 'center' },
-  goldEdge: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 28, borderWidth: 2.5, borderColor: '#F7D27A' },
-  goldEdgeInner: { position: 'absolute', top: 2.5, right: 2.5, bottom: 2.5, left: 2.5, borderRadius: 25.5, borderWidth: 1.5, borderColor: 'rgba(176,118,18,0.55)' },
+  goldEdgeInner: { position: 'absolute', top: 3.5, right: 3.5, bottom: 3.5, left: 3.5, borderRadius: 24.5, borderWidth: 1, borderColor: 'rgba(176,118,18,0.5)' },
   badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.heavy, fontSize: 10, lineHeight: 12 },
 }));
