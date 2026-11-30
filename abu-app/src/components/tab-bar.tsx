@@ -80,7 +80,7 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
   );
   const shown = tabs.filter(Boolean);
   return (
-    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+    <View style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 5) }]}>
       <MiniPlayer />
       <View style={styles.bar} accessibilityRole="tablist">
         {[...shown.slice(0, 2), create, ...shown.slice(2)]}
@@ -91,15 +91,16 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
 }
 
 const useStyles = makeStyles((colors) => ({
-  wrap: { backgroundColor: colors.sand, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 8 },
+  wrap: { backgroundColor: colors.sand, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 5 },
   bar: { flexDirection: 'row', alignItems: 'center' },
-  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 52 },
-  pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  // The name right under its icon (the owner's report, 30 November 2026: too much space between them), so the bar is lower.
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 44 },
+  pill: { width: 50, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   pillOn: { backgroundColor: colors.ink },
-  label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 14, color: colors.muted },
+  label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.muted },
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
   // Round and raised a little over the bar, as the "+" that floated on the Songs tab was (the owner's wish).
-  plus: { width: 58, height: 58, borderRadius: 29, marginTop: -22, alignItems: 'center', justifyContent: 'center' },
+  plus: { width: 56, height: 56, borderRadius: 28, marginTop: -20, alignItems: 'center', justifyContent: 'center' },
   badge: { position: 'absolute', top: -5, right: 2, minWidth: 18, height: 18, borderRadius: 9, borderWidth: 2, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: fonts.heavy, fontSize: 10, lineHeight: 12 },
 }));
