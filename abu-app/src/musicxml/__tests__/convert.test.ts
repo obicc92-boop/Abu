@@ -5,8 +5,8 @@ import { findVoices, musicXmlToSolfa, readMusicXml, syllable, unzipMxl } from '.
 
 /**
  * A tiny MusicXML writer for tests. A voice is written as "F4/2 A4/1~ R/2",
- * durations in divisions: `~` starts a tie, `^` ends one, `R` is a rest, and
- * `C4+E4/4` is a chord.
+ * durations in divisions: `~` starts a tie, `^` ends one, `R` is a rest (`H`
+ * one the score doesn't print), and `C4+E4/4` is a chord.
  */
 interface VoiceSpec {
   voice: string;
@@ -26,7 +26,8 @@ function noteXml(token: string, voice: string, staff: number, word: string | nul
   return pitches
     .split('+')
     .map((p, i) => {
-      if (p === 'R') return `<note><rest/><duration>${dur}</duration><voice>${voice}</voice><staff>${staff}</staff></note>`;
+      if (p === 'R' || p === 'H')
+        return `<note${p === 'H' ? ' print-object="no"' : ''}><rest/><duration>${dur}</duration><voice>${voice}</voice><staff>${staff}</staff></note>`;
       const pm = p.match(/^([A-G])(#|b)?(\d)$/);
       if (!pm) throw new Error(`bad pitch ${p}`);
       const alter = pm[2] === '#' ? '<alter>1</alter>' : pm[2] === 'b' ? '<alter>-1</alter>' : '';
@@ -187,6 +188,42 @@ describe('four named parts', () => {
       'B  d : :s1 :- |',
     ]);
     expect(out.verified).toBe(true);
+  });
+});
+
+describe('a named part that splits', () => {
+  const part = (name: string, clef: string, voices: { voice: string; notes: string }[]): PartSpec => ({
+    name,
+    attributes: `<divisions>1</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef>${clef}</clef>`,
+    bars: [{ length: 2, voices }],
+  });
+  const G = '<sign>G</sign><line>2</line>';
+  const F = '<sign>F</sign><line>4</line>';
+  const xml = scoreXml([
+    part('Soprano', G, [{ voice: '1', notes: 'E5/1 C5+E5/1' }]),
+    part('Alto', G, [{ voice: '1', notes: 'C5/2' }]),
+    part('Tenor', `${G}<clef-octave-change>-1</clef-octave-change>`, [{ voice: '1', notes: 'G3/2' }]),
+    // The basses split: the upper ones on the alto's tune an octave down, the rest holding low doh.
+    part('Bass', F, [
+      { voice: '1', notes: 'C4/1 B3/1' },
+      { voice: '2', notes: 'C3/2' },
+    ]),
+  ]);
+
+  it('is still its voice: the bass its lower line, the others their upper', () => {
+    const { lines, layout } = findVoices(readMusicXml(xml));
+    expect(layout).toBe('named parts');
+    expect(lines.map((l) => [l.part, l.notes.map((n) => n.midi)])).toEqual([
+      ['S', [76, 76]],
+      ['A', [72]],
+      ['T', [55]],
+      ['B', [48]],
+    ]);
+  });
+
+  it('leaves out a part for instruments', () => {
+    const withBrass = scoreXml([part('Trombone', F, [{ voice: '1', notes: 'C3/2' }]), part('Soprano', G, [{ voice: '1', notes: 'C5/2' }])]);
+    expect(findVoices(readMusicXml(withBrass)).lines.map((l) => l.part)).toEqual(['S']);
   });
 });
 
@@ -351,6 +388,22 @@ describe('chords on one stem', () => {
     { name: 'Piano', attributes: '<divisions>1</divisions><clef><sign>G</sign><line>2</line></clef>', bars: [{ length: 2, voices: [{ voice: '1', notes: 'C6/2' }] }] },
   ]);
 
+  it('keeps a held note in its line while the other part moves on the stem', () => {
+    // As the Doxology's last bar is written: the bass holds D3 a beat while the tenor sings D4 then C4.
+    const held = scoreXml([
+      {
+        name: 'Choir',
+        attributes: '<divisions>2</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>F</sign><line>4</line></clef>',
+        bars: [{ length: 4, voices: [{ voice: '1', notes: 'D3/2 G2/2' }, { voice: '1', notes: 'D4/1 C4/1 B3/2' }] }],
+      },
+    ]);
+    const { lines } = findVoices(readMusicXml(held));
+    expect(lines.map((l) => [l.part, l.notes.map((n) => [n.start, n.midi])])).toEqual([
+      ['T', [[0, 62], [0.5, 60], [1, 59]]],
+      ['B', [[0, 50], [1, 43]]],
+    ]);
+  });
+
   it('splits each chord into an upper and a lower voice, leaving the piano out', () => {
     const { lines } = findVoices(readMusicXml(xml));
     expect(lines.map((l) => [l.part, l.notes.map((n) => n.midi)])).toEqual([
@@ -358,6 +411,31 @@ describe('chords on one stem', () => {
       ['A', [60, 59]],
       ['T', [55, 55]],
       ['B', [48, 43]],
+    ]);
+  });
+});
+
+describe('two voices on a staff that share a stem where they move together', () => {
+  // As many hymn uploads are written: the alto a chord note on the soprano's stem, and a voice of its own only
+  // where it moves on its own. Its own notes alone left it silent through most of 8 library hymns.
+  const xml = scoreXml([
+    {
+      name: 'Choir',
+      attributes: '<divisions>1</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>',
+      bars: [
+        { length: 2, voices: [{ voice: '1', notes: 'C5+E5/1 B4+D5/1' }] },
+        { length: 2, voices: [{ voice: '1', notes: 'E5/2' }, { voice: '2', notes: 'C5/1 B4/1' }] },
+        { length: 2, voices: [{ voice: '1', notes: 'D5/1 C5/1' }, { voice: '2', notes: 'R/2' }] },
+        { length: 2, voices: [{ voice: '1', notes: 'G4/2' }, { voice: '2', notes: 'H/2' }] },
+      ],
+    },
+  ]);
+
+  it("gives the lower voice the chord's bottom note, and a lone note, where it has nothing written; not where it rests", () => {
+    const { lines } = findVoices(readMusicXml(xml));
+    expect(lines.map((l) => [l.part, l.notes.map((n) => [n.start, n.midi])])).toEqual([
+      ['S', [[0, 76], [1, 74], [2, 76], [4, 74], [5, 72], [6, 67]]],
+      ['A', [[0, 72], [1, 71], [2, 72], [3, 71], [6, 67]]],
     ]);
   });
 });

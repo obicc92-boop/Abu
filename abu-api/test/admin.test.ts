@@ -1,6 +1,7 @@
 // The admin page (src/domain/admin.ts; owner's request, 29 November 2026): a song shared with everyone waits for an
 // admin; an admin's own song for everyone is live at once; admins see every song, approve, say no with a note, take
 // a live song down, and put their own kept songs live.
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 import { asAdmin, call, send, signUp } from './helpers';
@@ -123,5 +124,55 @@ describe('Songs others keep to themselves or their group', () => {
     const notAdmin = await signUp('Kelechi Eze');
     await send('/me', 'GET', notAdmin.cookie);
     expect((await call(`/songs/${mine.id}`, { cookie: notAdmin.cookie })).status).toBe(404);
+  });
+});
+
+describe('Songs with their original sheet line by line', () => {
+  // Library songs come with a picture of each line of their sheet: an admin checks every line against it before the
+  // song goes live (owner, 30 November 2026: "there has to be a human check").
+  const TWO_LINES = 'S  d :r /m :f | s :- /- :- |\nW  Sing to the Lord, sing\n\nS  m :r /d :- | r :- /- :- |\nW  Al-le-lu-ia, A-men';
+  const LINE_1 = 'S  d :r /m :f | s :- /- :- |\nW  Sing to the Lord, sing';
+  const LINE_2 = 'S  m :r /d :- | r :- /- :- |\nW  Al-le-lu-ia, A-men';
+
+  it('go live only once every line is checked as it is now', async () => {
+    const { emeka, group, admin } = await choir();
+    const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Sing to the Lord', solfa: TWO_LINES, shared_from_group: group.id, audience: 'everyone' })).body;
+    for (const line of [1, 2]) {
+      const key = `lines/${song.id}/${line}-abc.png`;
+      await env.SHEETS.put(key, new Uint8Array([137, 80, 78, 71]), { httpMetadata: { contentType: 'image/png' } });
+      await env.DB.prepare('insert into song_line_sheets (song_id, line, sheet_key, width, height) values (?, ?, ?, 1600, 400)').bind(song.id, line, key).run();
+    }
+    const queued = async () => (await send<{ waiting: (Song & { sheet_lines: number; lines_checked: number })[] }>('/admin/songs', 'GET', admin.cookie)).body.waiting.find((s) => s.id === song.id)!;
+    expect(await queued()).toMatchObject({ sheet_lines: 2, lines_checked: 0 });
+
+    // Its lines and their pictures (by key, as covers are).
+    const lines = (await send<{ line: number; key: string; checked: unknown }[]>(`/admin/songs/${song.id}/lines`, 'GET', admin.cookie)).body;
+    expect(lines.map((l) => [l.line, l.checked])).toEqual([
+      [1, null],
+      [2, null],
+    ]);
+    expect((await call(`/${lines[0].key}`)).headers.get('content-type')).toBe('image/png');
+    expect((await send(`/admin/songs/${song.id}/lines`, 'GET', emeka.cookie)).status).toBe(403);
+
+    // Not yet: a line unchecked, or checked as text the song no longer has.
+    expect((await send<{ error: string }>(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).body.error).toContain('0 of 2 checked');
+    expect((await send(`/admin/songs/${song.id}/lines/1/check`, 'POST', admin.cookie, { text: 'S  d :d |' })).status).toBe(409);
+    await send(`/admin/songs/${song.id}/lines/1/check`, 'POST', admin.cookie, { text: LINE_1 });
+    await send(`/admin/songs/${song.id}/lines/2/check`, 'POST', admin.cookie, { text: LINE_2 });
+    expect(await queued()).toMatchObject({ sheet_lines: 2, lines_checked: 2 });
+
+    // A line fixed afterwards is checked again.
+    await send(`/songs/${song.id}`, 'PATCH', emeka.cookie, { solfa: TWO_LINES.replace('r :- /- :- |\nW  Al', 'd :- /- :- |\nW  Al') });
+    expect(await queued()).toMatchObject({ lines_checked: 1 });
+    expect((await send(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).status).toBe(400);
+    await send(`/admin/songs/${song.id}/lines/2/check`, 'POST', admin.cookie, { text: LINE_2.replace('r :-', 'd :-') });
+    await send(`/admin/songs/${song.id}/lines/2/check`, 'DELETE', admin.cookie);
+    expect(await queued()).toMatchObject({ lines_checked: 1 });
+    await send(`/admin/songs/${song.id}/lines/2/check`, 'POST', admin.cookie, { text: LINE_2.replace('r :-', 'd :-') });
+    expect((await send(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).status).toBe(200);
+
+    // Deleted with the song.
+    await send(`/songs/${song.id}`, 'DELETE', emeka.cookie);
+    expect(await env.SHEETS.get(lines[0].key)).toBeNull();
   });
 });

@@ -385,6 +385,20 @@ export interface AdminSong {
   created_at: string;
   updated_at: string;
   reviewed_at: string | null;
+  /** Lines with the original sheet to check them against, and how many an admin has checked (abu-api/src/domain/line-checks.ts). */
+  sheet_lines: number;
+  lines_checked: number;
+}
+
+/** A line of a song's original sheet, for an admin to check the song's line of sol-fa against. */
+export interface SheetLine {
+  line: number;
+  /** The picture's key (lines/<song>/<file>.png): lineSheetUrl. */
+  key: string;
+  width: number;
+  height: number;
+  /** "Looks right": the line's text when it was checked (checked again if it has changed since), by whom, when. */
+  checked: { text: string; by: string | null; at: string } | null;
 }
 
 export interface AdminQueue {
@@ -588,6 +602,11 @@ export const api = {
   approveSong: (songId: string) => request<{ ok: true }>(`/admin/songs/${songId}/approve`, { method: 'POST' }),
   /** Not live: said no to, or taken down, with a note for whoever shared it. */
   declineSong: (songId: string, note: string | null) => request<{ ok: true }>(`/admin/songs/${songId}/decline`, json('POST', { note })),
+  /** A song's original sheet line by line, with the admin's checks (admins only). */
+  sheetLines: (songId: string) => request<SheetLine[]>(`/admin/songs/${songId}/lines`),
+  /** "Looks right" on a line, as its text is now. */
+  checkSheetLine: (songId: string, line: number, text: string) => request<{ ok: true }>(`/admin/songs/${songId}/lines/${line}/check`, json('POST', { text })),
+  uncheckSheetLine: (songId: string, line: number) => request<{ ok: true }>(`/admin/songs/${songId}/lines/${line}/check`, { method: 'DELETE' }),
   updateMe: (patch: { display_name: string }) => request<Profile>('/me', json('PATCH', patch)),
   /** Deletes your account for good, with your password (abu-api/src/domain/account.ts). */
   deleteAccount: (password: string) => request<{ ok: true }>('/me/delete', json('POST', { password })),
@@ -789,6 +808,9 @@ export function inviteMessage(groupName: string, code: string): string {
 
 /** A profile picture's address, from its key (avatars/<person>/<picture>.jpg); null without one. */
 export const avatarUrl = (key: string | null | undefined): string | null => (key ? `${API_URL}/api/${key}` : null);
+
+/** A line of a song's original sheet, from its key (lines/<song>/<picture>.png). */
+export const lineSheetUrl = (key: string): string => `${API_URL}/api/${key}`;
 
 /** A song's cover picture's address, from its key (covers/<song>/<picture>.jpg); null without one. */
 export const coverUrl = (key: string | null | undefined): string | null => (key ? `${API_URL}/api/${key}` : null);

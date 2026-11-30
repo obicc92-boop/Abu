@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { parseSolfa } from '../../abu-app/src/solfa';
 
-const songs = JSON.parse(readFileSync(join(__dirname, '..', 'data', 'library', 'final.json'), 'utf8')) as { work: string; time: string; doh: number; solfa: string; original: string }[];
+const songs = JSON.parse(readFileSync(join(__dirname, '..', 'data', 'library', process.argv.includes('--review') ? 'final-review.json' : 'final.json'), 'utf8')) as { work: string; time: string; doh: number; solfa: string; original: string }[];
 const letters = (s: string | undefined) => (s ?? '').toLowerCase().replace(/[^a-z]/g, '');
 let bad = 0;
 for (const s of songs) {

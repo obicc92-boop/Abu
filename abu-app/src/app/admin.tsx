@@ -25,7 +25,12 @@ import { fonts } from '@/theme/tokens';
 type List = keyof AdminQueue;
 
 const LISTS: { key: List; label: string; about: string }[] = [
-  { key: 'waiting', label: 'Waiting', about: 'Shared with everyone by others. Open one to read and play it, then put it live or say no (with a note they’ll see).' },
+  {
+    key: 'waiting',
+    label: 'Waiting',
+    about:
+      'Shared with everyone. Open one to read and play it, then put it live or say no (with a note they’ll see). A song with its original sheet is checked line by line first.',
+  },
   { key: 'yours', label: 'Your songs', about: 'Songs you saved for yourself or your group, or took down. Put one live when it’s right.' },
   { key: 'live', label: 'Live', about: 'Everyone on SolfaScores can find and sing these. Take one down if it needs fixing.' },
   { key: 'declined', label: 'Said no', about: 'Not put live: each is still its group’s (or whoever shared it). Changed and saved, it waits here again.' },
@@ -83,7 +88,11 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
     [song.composer, `Doh is ${KEY_NAMES[song.doh] ?? '?'}`, song.time_signature].filter(Boolean).join(' · '),
     [by ? `Shared by ${by}` : null, `${list === 'live' ? 'live' : 'saved'} ${sinceText(list === 'live' && song.reviewed_at ? song.reviewed_at : song.updated_at)}`].filter(Boolean).join(' · '),
   ];
-  const canApprove = list === 'waiting' || list === 'yours' || list === 'declined';
+  // A song with its original sheet line by line is checked line by line first (src/app/admin-check.tsx).
+  const lined = song.sheet_lines > 0;
+  const allChecked = song.lines_checked >= song.sheet_lines;
+  const canCheck = lined && (list === 'waiting' || list === 'yours' || list === 'declined');
+  const canApprove = (list === 'waiting' || list === 'yours' || list === 'declined') && (!lined || allChecked);
   const canDecline = list === 'waiting' || list === 'live';
   const busy = approve.isPending || decline.isPending;
   return (
@@ -100,6 +109,11 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
             </Text>
           ))}
           {song.review_note ? <Text style={styles.small}>You said: “{song.review_note}”</Text> : null}
+          {lined && list !== 'live' ? (
+            <Text style={[styles.small, allChecked && { color: colors.ok }]}>
+              Lines checked against the sheet: {song.lines_checked} of {song.sheet_lines}
+            </Text>
+          ) : null}
         </View>
         <Text style={[styles.open, { color: colors.link }]}>Open ›</Text>
       </Pressable>
@@ -121,8 +135,16 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
             <Button small kind="ghost" label="Cancel" onPress={() => setSaying(false)} />
           </View>
         </View>
-      ) : canApprove || canDecline ? (
+      ) : canApprove || canDecline || canCheck ? (
         <View style={styles.actions}>
+          {canCheck ? (
+            <Button
+              small
+              kind={allChecked ? 'ghost' : undefined}
+              label={allChecked ? 'Look again' : 'Check line by line'}
+              onPress={() => router.push({ pathname: '/admin-check', params: { id: song.id } })}
+            />
+          ) : null}
           {canApprove ? <Button small label="Put live" busy={approve.isPending} disabled={busy} onPress={() => approve.mutate()} /> : null}
           {canDecline ? <Button small kind="ghost" label={list === 'live' ? 'Take down' : 'Say no'} disabled={busy} onPress={() => setSaying(true)} /> : null}
         </View>

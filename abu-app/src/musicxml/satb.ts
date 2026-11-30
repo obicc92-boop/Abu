@@ -26,7 +26,10 @@ export interface VoiceLine {
 }
 
 const EPS = 1e-6;
-const INSTRUMENT = /piano|organ|keyboard|harmonium|accomp|guitar|drum|percussion|violin|viola|cello|flute|clarinet|trumpet|horn|sax|harp|strings|synth|bass guitar|reduction/i;
+const INSTRUMENT =
+  /piano|organ|keyboard|harmonium|accomp|guitar|drum|percussion|violin|viola|cello|contrabass|double bass|flute|piccolo|oboe|bassoon|clarinet|trumpet|cornet|horn|trombone|tuba|euphonium|sax|recorder|harp|strings|synth|bass guitar|ukulele|banjo|mandolin|bell|xylophone|marimba|vibraphone|timpani|reduction/i;
+/** Every voice a part's name names ("S A" or "Soprano/Alto" is a staff for two). */
+const VOICE_WORDS = /\b(soprano|sopran|treble|cantus|alto|contralto|tenor|bass|basso|bassus|baritone|s|a|t|b)\b/gi;
 const NAMED: [RegExp, string][] = [
   [/^\s*(soprano|sopran|s|treble|cantus|melody|tune)\b/i, 'S'],
   [/^\s*(alto|contralto|a)\b/i, 'A'],
@@ -62,9 +65,14 @@ function single(notes: XNote[], pick: 'top' | 'bottom'): LineNote[] {
     byStart.set(key, [...(byStart.get(key) ?? []), n]);
   }
   const out: LineNote[] = [];
+  const pitched = notes.filter((n) => n.midi !== null);
   for (const k of [...byStart.keys()].sort((a, b) => a - b)) {
     const group = byStart.get(k)!;
     const chosen = group.reduce((a, b) => (pick === 'top' ? (b.midi! > a.midi! ? b : a) : b.midi! < a.midi! ? b : a));
+    // A note still sounding beyond it (above it for the top line, below for the bottom) keeps the line: the other
+    // part moved on the stem while this one held (the Doxology's bass holding re while the tenor sings r.d).
+    const held = pitched.some((n) => n.start < chosen.start - EPS && n.start + n.dur > chosen.start + EPS && (pick === 'top' ? n.midi! > chosen.midi! : n.midi! < chosen.midi!));
+    if (held) continue;
     // The lyric usually sits on one note of the chord: keep it whichever note is chosen.
     const lyric = chosen.lyric ?? group.find((g) => g.lyric)?.lyric;
     const prev = out[out.length - 1];
@@ -74,6 +82,22 @@ function single(notes: XNote[], pick: 'top' | 'bottom'): LineNote[] {
     out.push({ ...toLine(chosen), lyric, ...slurs });
   }
   return out;
+}
+
+/**
+ * A voice's notes, and where it has nothing written (no note, no rest the score prints) the other voice's notes
+ * on the same staff: a hymn written in two voices a staff often puts both parts on one stem where they move
+ * together, a chord (or one note sung by both), and gives the second voice notes only where it moves on its own.
+ * Taking only each voice's own notes left the alto silent through most of 8 of the first 23 library hymns
+ * (owner, 30 November 2026). Hidden rests count as nothing written. The borrowed notes come without the other
+ * voice's syllables and slurs.
+ */
+function withStem(own: XNote[], other: XNote[]): XNote[] {
+  const written = own.filter((n) => n.midi !== null || !n.hidden);
+  const covered = (t: number) => written.some((n) => n.start <= t + EPS && t < n.start + n.dur - EPS);
+  // Borrowed without the other voice's syllables and slurs: the words stay where the score put them.
+  const borrowed = other.filter((n) => n.midi !== null && !covered(n.start)).map(({ lyric: _l, slurStart: _s, slurStop: _e, ...n }) => n);
+  return [...own.filter((n) => n.midi !== null), ...borrowed];
 }
 
 const hasChords = (notes: XNote[]) => {
@@ -94,7 +118,9 @@ const mean = (notes: XNote[]) => {
 
 /** One or two lanes per staff: two voices, or a voice in chords, give an upper and a lower line. */
 function lanesOf(part: XPart, index: number): Lane[] {
-  const named = NAMED.find(([re]) => re.test(part.name))?.[1];
+  // Named for one voice only: a part that splits (two voices or chords on its staff) is still that voice.
+  const words = new Set((part.name.match(VOICE_WORDS) ?? []).map((w) => NAMED.find(([re]) => re.test(w))?.[1]));
+  const named = words.size === 1 ? NAMED.find(([re]) => re.test(part.name))?.[1] : undefined;
   const lanes: Lane[] = [];
   for (let staff = 1; staff <= part.staves; staff++) {
     const from = { part: index, staff };
@@ -102,13 +128,19 @@ function lanesOf(part: XPart, index: number): Lane[] {
     if (!notes.some((n) => n.midi !== null)) continue;
     const clef = part.clefs[staff];
     const low = clef ? clef.sign === 'F' || (clef.sign === 'G' && clef.octave < 0) : mean(notes) < 57;
+    // The staff's two main voices (the most notes), higher first: a stray voice of a note or two (Guide Me's one
+    // note in voice 3) isn't the alto.
+    const sung = (ns: XNote[]) => ns.filter((n) => n.midi !== null).length;
     const voices = [...new Set(notes.filter((n) => n.midi !== null).map((n) => n.voice))]
       .map((v) => notes.filter((n) => n.voice === v))
+      .sort((a, b) => sung(b) - sung(a))
+      .slice(0, 2)
       .sort((a, b) => mean(b) - mean(a));
     if (voices.length >= 2) {
-      lanes.push({ low, from, notes: single(voices[0], 'top') }, { low, from, notes: single(voices[1], 'bottom') });
+      const [upper, lower] = voices;
+      lanes.push({ low, from, named, notes: single(withStem(upper, lower), 'top') }, { low, from, named, notes: single(withStem(lower, upper), 'bottom') });
     } else if (hasChords(voices[0])) {
-      lanes.push({ low, from, notes: single(voices[0], 'top') }, { low, from, notes: single(voices[0], 'bottom') });
+      lanes.push({ low, from, named, notes: single(voices[0], 'top') }, { low, from, named, notes: single(voices[0], 'bottom') });
     } else {
       lanes.push({ low, from, named, notes: single(voices[0], 'top') });
     }
@@ -128,10 +160,16 @@ export function findVoices(score: XScore): Voices {
   const parts = sung.length ? sung : score.parts;
   const lanes = parts.flatMap((p) => lanesOf(p, score.parts.indexOf(p)));
 
-  // Four parts named for their voices: trust the names.
-  const byName = new Map(lanes.filter((l) => l.named).map((l) => [l.named!, l]));
+  // Four parts named for their voices: trust the names. Where one splits, the bass sings its lower line and the
+  // others their upper (Hark the Herald's basses split for the last refrain, the upper ones on the alto's tune).
+  const byName = new Map<string, Lane[]>();
+  for (const l of lanes) if (l.named) byName.set(l.named, [...(byName.get(l.named) ?? []), l]);
   if (byName.size >= 2 && lanes.every((l) => l.named)) {
-    return { lines: ['S', 'A', 'T', 'B'].filter((p) => byName.has(p)).map((p) => ({ part: p, notes: byName.get(p)!.notes, from: byName.get(p)!.from })), layout: 'named parts' };
+    const pick = (p: string) => {
+      const own = byName.get(p)!;
+      return p === 'B' ? own[own.length - 1] : own[0];
+    };
+    return { lines: ['S', 'A', 'T', 'B'].filter((p) => byName.has(p)).map((p) => ({ part: p, notes: pick(p).notes, from: pick(p).from })), layout: 'named parts' };
   }
 
   const high = lanes.filter((l) => !l.low).slice(0, 2);
