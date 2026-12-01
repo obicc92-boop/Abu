@@ -179,6 +179,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
           accompaniment={p.accompaniment?.on && accData ? { label: accData.label, only: accOnly } : null}
+          tempo={p.tempo}
           chords={chords}
           lyricsFaint={!!section && section.verse > 1}
         />

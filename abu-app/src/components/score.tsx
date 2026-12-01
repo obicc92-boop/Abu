@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle, type ViewInstance } from 'react-native';
+import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle, type ViewInstance } from 'react-native';
 import Svg, { Line, Path } from 'react-native-svg';
 
 import { songBars, type BarSpan } from '@/score/bars';
@@ -117,9 +117,13 @@ interface ScoreProps {
   flagProblems?: boolean;
   /**
    * The song's accompaniment, when it plays (src/solfa/accompaniment.ts): named in the key to the colours, and where
-   * it plays alone (an introduction, an interlude, a close) a block over the parts' rests, "Piano · intro".
+   * it plays alone for a bar or more (an introduction, an interlude, a close) the parts' rows wait there as dashed
+   * lines in their colours, lit up as the music passes, with a count to the voices' entry (AccRest). A shorter gap
+   * is left as the sheet has it.
    */
   accompaniment?: { label: string; only: { from: number; to: number }[] } | null;
+  /** The pace played, in beats a minute, for the lines lit where only the accompaniment plays to move with it. */
+  tempo?: number;
   /** Chord names over the sol-fa, from the beat each starts (src/solfa/made-accompaniment.ts). */
   chords?: { beat: number; name: string }[] | null;
   /** The words under the notes drawn faint: a later verse is being sung (its words are shown apart). */
@@ -149,6 +153,7 @@ export function Score({
   accompaniment = null,
   chords = null,
   lyricsFaint = false,
+  tempo = 84,
 }: ScoreProps) {
   const { scheme, colors } = useTheme();
   const big = theme !== 'player';
@@ -248,19 +253,26 @@ export function Score({
   };
   // Where only the accompaniment plays, on each line: the beats there, and whether it's the song's start, end or
   // in between.
+  // A bar or more of it: a beat's gap between the voices' phrases is left as the sheet has it (owner, 1 December
+  // 2026: the Hallelujah's one-beat "St… plays" boxes).
+  const bpb = song.beatsPerBar || 4;
+  const alone = useMemo(() => (accompaniment?.only ?? []).filter((r) => r.to - r.from >= bpb - 1e-6), [accompaniment, bpb]);
   const aloneOf = (s: { start: number; beats: number }): AccAlone[] | undefined => {
-    if (!accompaniment?.only.length) return undefined;
+    if (!accompaniment || !alone.length) return undefined;
     const end = s.start + s.beats;
-    const here = accompaniment.only
+    const here = alone
       .filter((r) => r.from < end && r.to > s.start)
       .map((r) => ({
         from: Math.max(r.from, s.start),
         to: Math.min(r.to, end),
+        whole: r,
         label: accompaniment.label,
         kind: (r.from <= 0 ? 'intro' : r.to >= song.total ? 'close' : 'interlude') as AccAlone['kind'],
       }));
     return here.length ? here : undefined;
   };
+  // The accompaniment's name in the key lights up while it plays alone.
+  const accNow = activeBeat >= 0 && alone.some((r) => activeBeat >= r.from && activeBeat < r.to);
   return (
     <View
       style={[styles.score, big && { gap: 14 }]}
@@ -281,7 +293,7 @@ export function Score({
             </View>
           ))}
           {accompaniment ? (
-            <View style={styles.legendItem}>
+            <View style={[styles.legendItem, accNow && [styles.legendLit, { backgroundColor: palette.dark ? 'rgba(226,220,207,0.16)' : 'rgba(110,103,92,0.12)' }]]}>
               <View style={[styles.legendDot, styles.accDot, { backgroundColor: palette.dark ? ACC_INK.dark : ACC_INK.light }]} />
               <Text style={[styles.legendText, { color: palette.dark ? ACC_INK.dark : ACC_INK.light, fontSize: big ? 13 : 12 }]}>{accompaniment.label}</Text>
             </View>
@@ -310,6 +322,9 @@ export function Score({
                 onBar={onBar}
                 flags={flagsOf?.[s.id]}
                 alone={aloneOf(s)}
+                playedTo={aloneOf(s) ? activeBeat : undefined}
+                beatSeconds={60 / Math.max(20, tempo)}
+                beatsPerBar={bpb}
                 chords={chordsOf(s)}
                 lyricsFaint={lyricsFaint}
               />
@@ -426,20 +441,156 @@ const useToolStyles = makeStyles((colors) => ({
   numberPlain: { paddingLeft: 2 },
 }));
 
-/** Where only the accompaniment plays on a line (see ScoreProps.accompaniment). */
+/** Where only the accompaniment plays on a line (see ScoreProps.accompaniment): its beats here, and all of it. */
 interface AccAlone {
   from: number;
   to: number;
+  whole: { from: number; to: number };
   label: string;
   kind: 'intro' | 'interlude' | 'close';
 }
 
 /** The accompaniment's colour in the key and its blocks: a warm grey, apart from the parts'. */
 const ACC_INK = { dark: '#E2DCCF', light: '#6E675C' };
+/** The dashes of a part's line where only the accompaniment plays, and the space between them. */
+const REST_DASH = 5;
+const REST_GAP = 4;
+
+/** A row of dashes `width` long. */
+function Dashes({ width, color, opacity, glow }: { width: number; color: string; opacity: number; glow?: boolean }) {
+  const n = Math.max(1, Math.floor((width + REST_GAP) / (REST_DASH + REST_GAP)));
+  return (
+    <View style={[styles.restDashes, { width }]}>
+      {Array.from({ length: n }, (_, i) => (
+        <View key={i} style={[styles.restDash, { backgroundColor: color, opacity }, glow && { boxShadow: `0 0 4px ${color}` }]} />
+      ))}
+    </View>
+  );
+}
+
+/**
+ * Where only the accompaniment plays for a bar or more (an introduction, an interlude, a close; the owner's choice of
+ * the mock-up's "A", 1 December 2026): each part's row waits as a dashed line in its colour, lit up to where the music
+ * is as it plays, a point there swelling on each beat; under them the accompaniment's name and, in the bar before the
+ * voices come in, a count to their entry ("Choir in 3", or "Soprano in 3" for a solo).
+ */
+function AccRest({
+  a,
+  flex,
+  rows,
+  who,
+  activeBeat,
+  playedTo,
+  beatSeconds,
+  beatsPerBar,
+  palette,
+  big,
+}: {
+  a: AccAlone;
+  flex: number;
+  rows: { y: number; color: string }[];
+  /** Who comes in after it: "Choir", or the one part's name (a solo). */
+  who: string;
+  activeBeat: number;
+  playedTo: number;
+  beatSeconds: number;
+  beatsPerBar: number;
+  palette: Look;
+  big: boolean;
+}) {
+  const [width, setWidth] = useState(0);
+  // Kept for the component's life (in state, not a ref read while drawing).
+  const [lit] = useState(() => new Animated.Value(0));
+  const [swell] = useState(() => new Animated.Value(1));
+  const span = a.to - a.from;
+  const here = activeBeat >= a.from && activeBeat < a.to;
+  const past = playedTo >= a.to;
+  useEffect(() => {
+    if (!width) return;
+    const at = (b: number) => (Math.max(0, Math.min(span, b - a.from)) / span) * width;
+    if (here) {
+      // To the next beat in a beat's time, so the light moves on with the music between the beats the player reports.
+      lit.setValue(at(activeBeat));
+      Animated.timing(lit, { toValue: at(activeBeat + 1), duration: beatSeconds * 1000, easing: Easing.linear, useNativeDriver: false }).start();
+      swell.setValue(1.7);
+      Animated.timing(swell, { toValue: 1, duration: Math.min(450, beatSeconds * 800), easing: Easing.out(Easing.quad), useNativeDriver: false }).start();
+    } else {
+      lit.stopAnimation();
+      lit.setValue(past ? width : 0);
+    }
+  }, [activeBeat, width, here, past, span, a.from, beatSeconds, lit, swell]);
+  const dark = palette.dark;
+  const ink = dark ? ACC_INK.dark : ACC_INK.light;
+  const kind = a.kind === 'intro' ? 'introduction' : a.kind === 'close' ? 'ending' : 'interlude';
+  // Beats left before the voices come in, counted in the bar before (four at most).
+  const left = a.kind !== 'close' && here ? Math.round(a.whole.to - activeBeat) : 0;
+  const counting = left >= 1 && left <= Math.min(4, beatsPerBar);
+  const named = a.from === a.whole.from;
+  const fontSize = big ? 12.5 : 11;
+  const textHeight = Math.round(fontSize * 1.45);
+  // Under the last part's line if there's room (its words' row), else on the first part's line, as a label on it.
+  const [height, setHeight] = useState(0);
+  const below = rows.length ? height - rows[rows.length - 1].y - 2 >= textHeight + 2 : false;
+  const footAt = below ? { bottom: 0 } : { top: Math.max(0, (rows[0]?.y ?? 0) - Math.round(textHeight / 2)) };
+  return (
+    <View
+      style={[styles.rest, { flex, backgroundColor: palette.system }]}
+      onLayout={(e) => {
+        setWidth(Math.max(0, Math.round(e.nativeEvent.layout.width) - 4));
+        setHeight(Math.round(e.nativeEvent.layout.height));
+      }}
+      accessible
+      accessibilityLabel={`${a.label} ${kind}: the voices rest${counting ? `, ${who} in ${left}` : ''}`}
+    >
+      {width
+        ? rows.map((r, i) => (
+            <View key={i} style={[styles.restLine, { top: r.y - 1 }]}>
+              <Dashes width={width} color={r.color} opacity={dark ? 0.3 : 0.35} />
+              <Animated.View style={[styles.restLit, { width: lit }]}>
+                <Dashes width={width} color={r.color} opacity={1} glow />
+              </Animated.View>
+              {here ? (
+                <Animated.View
+                  style={[
+                    styles.restDot,
+                    { backgroundColor: r.color, boxShadow: `0 0 10px ${r.color}`, transform: [{ translateX: Animated.subtract(lit, 4) }, { scale: swell }] },
+                  ]}
+                />
+              ) : null}
+            </View>
+          ))
+        : null}
+      {named || counting ? (
+        <View style={[styles.restFoot, footAt]}>
+          {named ? (
+            <Text style={[styles.restName, { color: ink, fontSize, lineHeight: textHeight, backgroundColor: palette.system, paddingRight: 6 }]} numberOfLines={1}>
+              {`${a.label} · ${kind}`}
+            </Text>
+          ) : (
+            <View />
+          )}
+          {counting ? (
+            <View style={[styles.restCount, { backgroundColor: dark ? '#2E2E33' : '#F0EEEA' }]}>
+              <Text style={[styles.restCountText, { color: dark ? '#F4F4F5' : '#22160F', fontSize }]}>{`${who} in`}</Text>
+              <View style={[styles.restCountNumber, { backgroundColor: '#D14617' }]}>
+                <Text style={[styles.restCountDigit, { fontSize }]}>{left}</Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
 
 interface SystemProps {
   /** Stretches where only the accompaniment plays, drawn over the parts' rests. */
   alone?: AccAlone[];
+  /** A beat's length in seconds as played, and the beats in a bar, for those stretches' lines and count. */
+  beatSeconds?: number;
+  /** The beat playing anywhere in the song (only for a line with such stretches): those played stay lit. */
+  playedTo?: number;
+  beatsPerBar?: number;
   /** The line's chord names, over its notes. */
   chords?: { beat: number; name: string }[];
   /** Its words drawn faint (a later verse is being sung). */
@@ -494,6 +645,28 @@ const BAR_ACTIONS = [
 /** One line of the score. Memoised: only the line being played re-renders each beat. */
 const System = memo(function System(props: SystemProps) {
   const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone, chords, lyricsFaint } = props;
+  const { beatSeconds = 0.7, beatsPerBar = 4, playedTo } = props;
+  // Where each part's row and its notes sit, for the lines drawn on them where only the accompaniment plays.
+  const rowTop = useRef<Record<number, { y: number; h: number }>>({});
+  const noteAt = useRef<Record<number, { y: number; h: number }>>({});
+  const [rowBox, setRowBox] = useState<{ y: number; h: number; mid: number }[] | null>(null);
+  const measure = () => {
+    const boxes = system.rows.map((_, ri) => {
+      const r = rowTop.current[ri];
+      const n = noteAt.current[ri];
+      return r && n ? { y: r.y, h: r.h, mid: Math.round(r.y + n.y + n.h / 2) } : null;
+    });
+    if (boxes.some((b) => !b)) return;
+    const next = boxes as { y: number; h: number; mid: number }[];
+    setRowBox((was) => (was && was.length === next.length && was.every((b, i) => b.y === next[i].y && b.h === next[i].h && b.mid === next[i].mid) ? was : next));
+  };
+  // The rows' places are always noted (the accompaniment may come after the line is drawn), and drawn on once it has
+  // stretches to show.
+  const watch = !!alone?.length;
+  useEffect(() => {
+    if (watch) measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watch]);
   const { onCell, onEdge, placeholders, flags, numbers, label } = props;
   const toolStyles = useToolStyles();
   const colors = useColors();
@@ -579,7 +752,14 @@ const System = memo(function System(props: SystemProps) {
         const twin = shared.includes(partColor(row.part));
         const slurs = row.slurs.length ? slurCells(row.slurs) : null;
         return (
-          <View key={`${row.part}:${ri}`} style={[styles.partRow, faint && styles.faint]}>
+          <View
+            key={`${row.part}:${ri}`}
+            style={[styles.partRow, faint && styles.faint]}
+            onLayout={(e) => {
+              rowTop.current[ri] = { y: Math.round(e.nativeEvent.layout.y), h: Math.round(e.nativeEvent.layout.height) };
+              if (watch) measure();
+            }}
+          >
             {onEdge ? (
               <Pressable
                 onPress={() => onEdge(ri)}
@@ -611,7 +791,13 @@ const System = memo(function System(props: SystemProps) {
                   }
                 />
               ) : null}
-              <View style={[styles.line, flag?.whole && [styles.wholeFlag, { borderBottomColor: palette.warnLine }]]}>
+              <View
+                style={[styles.line, flag?.whole && [styles.wholeFlag, { borderBottomColor: palette.warnLine }]]}
+                onLayout={(e) => {
+                  noteAt.current[ri] = { y: Math.round(e.nativeEvent.layout.y), h: Math.round(e.nativeEvent.layout.height) };
+                  if (watch) measure();
+                }}
+              >
                 {flag?.bars.length ? <BarFlags row={row} flag={flag} widths={widths} palette={palette} /> : null}
                 {twin ? <Text style={[styles.twin, { color: ink, fontSize: big ? 11 : 9 }]}>{partLetter(row.part)}</Text> : null}
                 {row.cells.map((cell, i) => (
@@ -717,34 +903,37 @@ const System = memo(function System(props: SystemProps) {
       </>
     );
   };
-  // Where only the accompaniment plays: a block over the parts' rests, under the bars to tap.
-  const accBlocks = alone?.length ? (
-    <View style={[StyleSheet.absoluteFill, styles.line, styles.accLayer]} pointerEvents="none">
-      <View style={{ width: edge.width + edge.gap }} />
-      {alone.map((a, k) => {
-        const before = widthsSpan(widths, k === 0 ? 0 : Math.round(alone[k - 1].to - start), Math.round(a.from - start));
-        const flex = widthsSpan(widths, Math.round(a.from - start), Math.round(a.to - start));
-        const dark = palette.dark;
-        return [
-          before > 0 ? <View key={`gap${k}`} style={{ flex: before }} /> : null,
-          <View
-            key={`acc${k}`}
-            style={[styles.accBlock, { flex, backgroundColor: dark ? '#2B1D16' : '#FFF1EA', borderColor: dark ? 'rgba(255,138,91,0.55)' : '#F3B79C' }]}
-            accessible
-            accessibilityLabel={`${a.label} ${a.kind === 'intro' ? 'introduction' : a.kind === 'close' ? 'ending' : 'interlude'}: the voices rest`}
-          >
-            <Text style={[styles.accName, { color: dark ? '#FFD2BF' : '#A8360F', fontSize: big ? 15 : 12.5 }]} numberOfLines={1}>
-              {a.label}
-            </Text>
-            <Text style={[styles.accKind, { color: dark ? '#FFB08F' : '#C2552B', fontSize: big ? 13 : 11 }]} numberOfLines={1}>
-              {a.kind === 'intro' ? 'intro' : a.kind === 'close' ? 'ending' : 'plays'}
-            </Text>
-          </View>,
-        ];
-      })}
-      <View style={{ flex: widthsSpan(widths, Math.round(alone[alone.length - 1].to - start), widths.length) || 0.0001 }} />
-    </View>
-  ) : null;
+  // Where only the accompaniment plays: the parts' rows wait there as dashed lines (AccRest), over their rests, from
+  // the first row's top to the last's bottom (the bars' numbers and the line's markings stay in sight).
+  const top = rowBox?.length ? Math.min(...rowBox.map((b) => b.y)) : 0;
+  const bottom = rowBox?.length ? Math.max(...rowBox.map((b) => b.y + b.h)) : 0;
+  const accBlocks =
+    alone?.length && rowBox && rowBox.length === system.rows.length ? (
+      <View style={[styles.line, styles.accLayer, { position: 'absolute', left: 0, right: 0, top, height: bottom - top }]} pointerEvents="none">
+        <View style={{ width: edge.width + edge.gap }} />
+        {alone.map((a, k) => {
+          const before = widthsSpan(widths, k === 0 ? 0 : Math.round(alone[k - 1].to - start), Math.round(a.from - start));
+          const flex = widthsSpan(widths, Math.round(a.from - start), Math.round(a.to - start));
+          return [
+            before > 0 ? <View key={`gap${k}`} style={{ flex: before }} /> : null,
+            <AccRest
+              key={`acc${k}`}
+              a={a}
+              flex={flex}
+              rows={system.rows.map((row, ri) => ({ y: rowBox[ri].mid - top, color: partInk(row.part, palette.dark) }))}
+              who={system.rows.length === 1 ? partName(system.rows[0].part) : 'Choir'}
+              activeBeat={activeBeat}
+              playedTo={playedTo ?? activeBeat}
+              beatSeconds={beatSeconds}
+              beatsPerBar={beatsPerBar}
+              palette={palette}
+              big={big}
+            />,
+          ];
+        })}
+        <View style={{ flex: widthsSpan(widths, Math.round(alone[alone.length - 1].to - start), widths.length) || 0.0001 }} />
+      </View>
+    ) : null;
   const body = bars?.length ? (
     <View style={[styles.lines, big && styles.linesBig]}>
       {/* Behind the notes: the bar tapped, lit across the line. */}
@@ -1181,11 +1370,21 @@ const styles = StyleSheet.create({
   legendMine: { fontFamily: fonts.heavy },
   accDot: { borderRadius: 3 },
   accLayer: { zIndex: 1 },
-  accBlock: { minWidth: 0, borderWidth: 1, borderRadius: 10, marginVertical: 2, marginHorizontal: 2, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
-  accName: { fontFamily: fonts.heavy },
+  legendLit: { borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2, marginHorizontal: -7, marginVertical: -2 },
+  rest: { minWidth: 0, overflow: 'hidden' },
+  restLine: { position: 'absolute', left: 2, right: 2, height: 2 },
+  restDashes: { flexDirection: 'row', height: 2, gap: REST_GAP },
+  restDash: { width: REST_DASH, height: 2, borderRadius: 1 },
+  restLit: { position: 'absolute', left: 0, top: 0, height: 2, overflow: 'hidden' },
+  restDot: { position: 'absolute', left: 0, top: -3, width: 8, height: 8, borderRadius: 4 },
+  restFoot: { position: 'absolute', left: 2, right: 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  restName: { fontFamily: fonts.bold, flexShrink: 1 },
+  restCount: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 12, paddingLeft: 8, paddingRight: 2, paddingVertical: 2 },
+  restCountText: { fontFamily: fonts.bold },
+  restCountNumber: { width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  restCountDigit: { fontFamily: fonts.heavy, color: '#FFFFFF' },
   chordMark: { fontFamily: fonts.monoBold, fontStyle: 'normal', letterSpacing: -0.3 },
   lyricFaint: { opacity: 0.35 },
-  accKind: { fontFamily: fonts.bold },
   heading: {
     fontFamily: fonts.heavy,
     fontSize: 11,
