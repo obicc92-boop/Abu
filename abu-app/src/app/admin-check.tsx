@@ -33,7 +33,7 @@ import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
 import { barsBefore, musicPiece, musicText, songPieces, withRow, type Piece } from '@/lib/song-pieces';
 import { useUndo } from '@/lib/undo';
 import { tidyNotes } from '@/scan/line-text';
-import { ACC_PART, KEY_NAMES, parseKey, parseSolfa } from '@/solfa';
+import { ACC_PART, accompanimentOnly, KEY_NAMES, parseKey, parseSolfa, type Accompaniment } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -120,7 +120,25 @@ export default function AdminCheckScreen() {
     return p?.kind === 'music' ? musicText(draft, p) : '';
   }, [draft, draftPieces, at, text]);
   const parsed = useMemo(() => parseSolfa(shownText, { time: song.data?.time_signature ?? '4/4', key }), [shownText, key, song.data?.time_signature]);
-  const player = useSongPlayer(shownText ? parsed : null, key);
+  // The song's written accompaniment for this line alone (from where the line starts in the song), so the line plays
+  // as the song does, and shows it in the key to the colours; none while the line is being fixed (its beats may
+  // change). Never an introduction or one SolfaScores makes: only what's checked here plays.
+  const lineFrom = useMemo(() => {
+    let n = 0;
+    for (const p of pieces.slice(0, here?.at ?? 0)) if (p.kind === 'music') n += parseSolfa(musicText(solfa, p), { time: song.data?.time_signature ?? '4/4' }).total;
+    return n;
+  }, [pieces, here, solfa, song.data?.time_signature]);
+  const lineAcc = useMemo((): Accompaniment | null => {
+    if (!accData || draft !== null || !parsed.total) return null;
+    const to = lineFrom + parsed.total;
+    const notes = accData.notes
+      .filter(([start]) => start > lineFrom - 1e-6 && start < to - 1e-6)
+      .map(([start, dur, fromDoh]) => [start - lineFrom, Math.min(dur, to - start), fromDoh] as [number, number, number]);
+    return notes.length ? { source: accData.source, label: accData.label, instrument: accData.instrument, notes } : null;
+  }, [accData, draft, parsed.total, lineFrom]);
+  const lineAccOnly = useMemo(() => (lineAcc ? accompanimentOnly(parsed, lineAcc) : []), [parsed, lineAcc]);
+  const player = useSongPlayer(shownText ? parsed : null, key, null, undefined, lineAcc, { plain: true });
+  const lineAccOn = !!lineAcc && !!player.accompaniment?.on;
   const draftProblems = useMemo(() => (draft === null ? false : parseSolfa(draft, { time: song.data?.time_signature ?? '4/4', key: song.data?.doh ?? 0 }).errors.length > 0), [draft, song.data?.time_signature, song.data?.doh]);
 
   const done = async () => {
@@ -504,7 +522,23 @@ export default function AdminCheckScreen() {
                 {saveFix.error ? <ErrorText message={saveFix.error.message} /> : null}
               </>
             ) : (
-              <Score song={parsed} activeBeat={player.playing ? player.beat : -1} flagProblems barActions={lineBarActions} />
+              <>
+                <Score
+                  song={parsed}
+                  activeBeat={player.playing ? player.beat : -1}
+                  flagProblems
+                  barActions={lineBarActions}
+                  accompaniment={lineAccOn && lineAcc ? { label: lineAcc.label, only: lineAccOnly } : null}
+                />
+                {lineAcc ? (
+                  <Pressable onPress={() => player.setAccOn(!lineAccOn)} accessibilityRole="switch" accessibilityState={{ checked: lineAccOn }} hitSlop={6}>
+                    <Text style={styles.small}>
+                      {lineAccOn ? `Plays with the ${lineAcc.label.toLowerCase()}. ` : `Plays without the ${lineAcc.label.toLowerCase()}. `}
+                      <Text style={[styles.link, { color: colors.link }]}>{lineAccOn ? 'Turn it off' : 'Turn it on'}</Text>
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
             )}
           </Card>
           </>

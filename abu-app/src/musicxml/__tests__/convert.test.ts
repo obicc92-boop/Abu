@@ -160,6 +160,32 @@ describe('a hymn on two staves', () => {
   });
 });
 
+describe('a pickup the file doesn’t mark', () => {
+  // MuseScore marks a short first bar only when it's left out of the bars' count; O Come, All Ye Faithful's "O"
+  // filled a whole bar of rests in sol-fa (1 December 2026).
+  const unmarked = HYMN.replace(' implicit="yes"', '');
+
+  it('is still a pickup: the same sol-fa as when it is marked', () => {
+    expect(unmarked).not.toContain('implicit');
+    expect(musicXmlToSolfa(unmarked).text).toBe(musicXmlToSolfa(HYMN).text);
+  });
+
+  it('only the first bar: a short bar later on is still a whole bar', () => {
+    const later = scoreXml([
+      {
+        name: 'Voice',
+        attributes: '<divisions>1</divisions><key><fifths>0</fifths></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef>',
+        bars: [
+          { length: 4, voices: [{ voice: '1', notes: 'C5/4' }] },
+          { length: 1, voices: [{ voice: '1', notes: 'D5/1' }] },
+          { length: 4, voices: [{ voice: '1', notes: 'E5/4' }] },
+        ],
+      },
+    ]);
+    expect(musicXmlToSolfa(later).text.split('\n').filter((l) => l.startsWith('S '))).toEqual(["S  d' :- :- :- | r' : : : | m' :- :- :- |"]);
+  });
+});
+
 describe('four named parts', () => {
   const part = (name: string, clef: string, notes: string): PartSpec => ({
     name,
