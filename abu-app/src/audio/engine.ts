@@ -120,9 +120,31 @@ export function defaultTempo(song: ParsedSong): number {
   return clamp(Math.round(startingTempo(song)), MIN_TEMPO, MAX_TEMPO);
 }
 
+/**
+ * How a play of the whole song goes, from its start (the owner, 1 December 2026: an introduction before it, an
+ * interlude between verses, every verse sung): `intro` and `interlude` are stretches of the song as written that
+ * the accompaniment plays on its own, before it and before each verse after the first; `verses` how many times
+ * the song is sung through (its first verse and those after it).
+ */
+export interface Performance {
+  intro: Segment | null;
+  interlude: Segment | null;
+  verses: number;
+}
+
+/** A stretch of a play: of the song as written, and which: the introduction, an interlude, or a verse (from 1). */
+export interface PlanSegment extends Segment {
+  kind?: 'intro' | 'interlude' | 'verse';
+  verse?: number;
+  /** The accompaniment plays on its own: no voices. */
+  keys?: boolean;
+}
+
 export interface PlayerCallbacks {
   /** The beat now sounding (the written beat: where it is in the song as written), or -1 when stopped. */
   onBeat?(beat: number): void;
+  /** A play of the song moving on to its introduction, an interlude or a verse (and the verse it's for). */
+  onSection?(section: { kind: 'intro' | 'interlude' | 'verse'; verse: number; verses: number; from: number; to: number } | null): void;
   /**
    * Reached the end of the song (its last stretch in the order of play, at a Fine or the end as written): a
    * play-through, counted once however many repeats it went round. Each time round a loop counts. Not for a
@@ -193,7 +215,10 @@ export class SongPlayer {
    * The stretches of the song as written that this play goes through, one after another, and the one sounding: the
    * song's order of play (repeats, D.S., D.C.) from where it started, or the one stretch asked for.
    */
-  private order: Segment[] = [];
+  private order: PlanSegment[] = [];
+  private perf: Performance = { intro: null, interlude: null, verses: 1 };
+  /** The stretch last told to onSection, to tell only when it changes. */
+  private told = '';
   private index = 0;
   /** How many beats the whole song takes in its order of play from the start, for how far a play has got. */
   private fullLength = 0;
@@ -284,6 +309,39 @@ export class SongPlayer {
     this.applyLevels();
   }
 
+  /** The introduction, interludes and verses of a play of the whole song, from its next play. */
+  setPerformance(perf: Performance): void {
+    this.perf = { ...perf, verses: Math.max(1, Math.floor(perf.verses)) };
+  }
+
+  /**
+   * A play of the whole song: the introduction (the accompaniment alone), the song for its first verse, and for each
+   * verse after it an interlude (the accompaniment alone) and the song again. Without the accompaniment playing, no
+   * introduction or interludes.
+   */
+  private plan(): PlanSegment[] {
+    if (!this.song) return [];
+    const pass = playOrder(this.song);
+    const keys = this.acc.length > 0 && this.accompaniment.on;
+    const out: PlanSegment[] = [];
+    const { intro, interlude, verses } = this.perf;
+    if (keys && intro && intro.to > intro.from) out.push({ ...intro, kind: 'intro', verse: 1, keys: true });
+    for (let v = 1; v <= verses; v++) {
+      if (v > 1 && keys && interlude && interlude.to > interlude.from) out.push({ ...interlude, kind: 'interlude', verse: v, keys: true });
+      out.push(...pass.map((seg) => ({ ...seg, kind: 'verse' as const, verse: v })));
+    }
+    return out;
+  }
+
+  /** Tells onSection where a play has got to, when that's a new stretch kind or verse. */
+  private tell(seg: PlanSegment | undefined): void {
+    const verses = this.perf.verses;
+    const now = seg?.kind ? `${seg.kind}:${seg.verse}` : '';
+    if (now === this.told) return;
+    this.told = now;
+    this.callbacks.onSection?.(seg?.kind ? { kind: seg.kind, verse: seg.verse ?? 1, verses, from: seg.from, to: seg.to } : null);
+  }
+
   /** Whether the song loaded has an accompaniment. */
   get hasAccompaniment(): boolean {
     return this.acc.length > 0;
@@ -354,7 +412,7 @@ export class SongPlayer {
     let start = looping && !(fromBeat >= looping.from && fromBeat < looping.to) ? looping.from : fromBeat;
     // The stretches to play: round the loop, up to `until` as written, on in the order a pause left, or the song's
     // order of play from here (following its repeats and jumps).
-    let order: Segment[];
+    let order: PlanSegment[];
     let index = 0;
     if (looping) order = [looping];
     else if (opts.until !== undefined) order = [{ from: start, to: Math.min(total, opts.until) }];
@@ -362,7 +420,7 @@ export class SongPlayer {
       order = [...opts.resume.order];
       index = Math.max(0, Math.min(order.length - 1, opts.resume.index));
       start = Math.max(order[index].from, Math.min(start, order[index].to));
-    } else order = playOrder(this.song, start);
+    } else order = start <= 1e-9 ? this.plan() : playOrder(this.song, start);
     if (!order.length) order = [{ from: start, to: start }];
     const token = ++this.playToken;
     if (!this.ctx) {
@@ -400,6 +458,14 @@ export class SongPlayer {
     this.counting = !looping && this.until === null && (opts.counts ?? true);
     this.order = order;
     this.index = index;
+    // A play from the start begins with its first stretch (the introduction, when there is one).
+    const whole = start <= 1e-9 && !looping && opts.until === undefined && !opts.resume;
+    if (whole) start = order[0]?.from ?? 0;
+    // How far a play has got is measured against all of it from the start (a play from a bar part way starts as far
+    // on as what's left of the song).
+    this.fullLength = whole ? orderLength(order) : opts.resume ? this.fullLength : orderLength(playOrder(this.song));
+    this.told = '';
+    this.tell(order[index]);
     this.anchorTime = ctx.currentTime + START_DELAY_S;
     this.anchorBeat = start;
     this.passStart = start;
@@ -420,6 +486,8 @@ export class SongPlayer {
     this.stopVoices();
     this.lastBeat = -1;
     if (was) {
+      this.told = '';
+      this.callbacks.onSection?.(null);
       this.callbacks.onBeat?.(-1);
       this.callbacks.onStop?.();
     }
@@ -443,11 +511,12 @@ export class SongPlayer {
       this.index = this.range ? 0 : this.index + 1;
       this.lastBeat = -1;
       now = this.beatNow();
+      this.tell(this.order[this.index]);
     }
     const end = this.order[this.index].to;
     const horizon = this.pace.beatAfter(now, LOOKAHEAD_S / spb);
     const recorded = this.library.loaded(ctx, this.instrument);
-    this.schedule(this.ptr, this.anchorBeat, this.anchorTime, this.passStart, end, horizon, spb, recorded);
+    this.schedule(this.ptr, this.anchorBeat, this.anchorTime, this.passStart, end, horizon, spb, recorded, !!this.order[this.index].keys);
     // The stretches after it, as much of them as falls within the lookahead.
     let at = this.timeOf(end, spb);
     for (let k = 1; at < ctx.currentTime + LOOKAHEAD_S; k++) {
@@ -455,7 +524,7 @@ export class SongPlayer {
       if (!next) break;
       const ptr = (this.ahead[k - 1] ??= this.pointersFrom(next.from));
       const reach = this.pace.beatAfter(next.from, (ctx.currentTime + LOOKAHEAD_S - at) / spb);
-      this.schedule(ptr, next.from, at, next.from, next.to, reach, spb, recorded);
+      this.schedule(ptr, next.from, at, next.from, next.to, reach, spb, recorded, !!(next as PlanSegment).keys);
       at += this.pace.span(next.from, next.to - next.from) * spb;
     }
 
@@ -474,11 +543,12 @@ export class SongPlayer {
       if (this.counting) this.callbacks.onFinish?.();
       if (this.loop) {
         // Round again from the start: the whole song, whatever bar it was started from.
-        this.order = playOrder(song);
+        this.order = this.plan();
         this.index = 0;
-        this.anchorBeat = 0;
+        this.anchorBeat = this.passStart = this.order[0]?.from ?? 0;
         this.anchorTime = ctx.currentTime + 0.05;
-        this.passStart = 0;
+        this.told = '';
+        this.tell(this.order[0]);
         this.ptr = {};
         this.ahead = [];
         this.lastBeat = -1;
@@ -490,7 +560,7 @@ export class SongPlayer {
   };
 
   /** The stretch `k` after the one sounding: the next in the order, or the stretch again when going round a loop. */
-  private upcoming(k: number): Segment | null {
+  private upcoming(k: number): PlanSegment | null {
     if (this.range) return this.order[0] ?? null;
     return this.order[this.index + k] ?? null;
   }
@@ -514,12 +584,15 @@ export class SongPlayer {
     horizon: number,
     spb: number,
     recorded: LoadedInstrument | null,
+    /** The accompaniment alone (an introduction or interlude): the voices are left out. */
+    keys = false,
   ): void {
     const ctx = this.ctx!;
     const accSound = this.accompaniment.instrument === 'organ' ? null : this.library.loaded(ctx, this.accompaniment.instrument);
     for (const part of this.playedParts()) {
-      const events = this.eventsOf(part);
       const acc = part === ACC_PART;
+      if (keys && !acc) continue;
+      const events = this.eventsOf(part);
       let i = ptr[part] ?? 0;
       while (i < events.length && events[i].start < Math.min(horizon, end)) {
         const e = events[i];
@@ -561,6 +634,8 @@ export class SongPlayer {
     this.playing = false;
     this.clearTimer();
     this.lastBeat = -1;
+    this.told = '';
+    this.callbacks.onSection?.(null);
     this.callbacks.onBeat?.(-1);
     this.callbacks.onStop?.();
     this.callbacks.onEnd?.();

@@ -3,10 +3,10 @@
  * a row under the parts, on or off, with the instrument it plays on, and its options in a sheet: the instrument,
  * how loud, the accompaniment on its own (to sing a part over it), and For the pianist (the sheet, line by line).
  */
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
-import { ACC_INSTRUMENTS, type AccInstrument } from '@/solfa';
+import { ACC_INSTRUMENTS, ACC_STYLES, type AccInstrument, type AccStyle } from '@/solfa';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
@@ -19,7 +19,17 @@ export interface AccState {
   on: boolean;
   level: number;
   instrument: AccInstrument;
+  style: AccStyle;
+  intro: 'none' | 'last' | 'first';
+  introBars: number;
+  interlude: number;
+  allVerses: boolean;
+  chords: boolean;
+  /** The song's verses: its first and those after it. */
+  verses: number;
 }
+
+export type AccOptions = Partial<Pick<AccState, 'intro' | 'introBars' | 'interlude' | 'allVerses' | 'chords'>>;
 
 /** Loudness choices: softer, as made, louder (`level` in the player). */
 const LEVELS = [
@@ -50,7 +60,7 @@ export function AccompanimentRow({ acc, onToggle, onOptions }: { acc: AccState; 
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title}>Accompaniment</Text>
         <Text style={styles.small} numberOfLines={1}>
-          {acc.source === 'score' ? `${acc.label} · from the score` : `Made by SolfaScores · ${instrumentName(acc.instrument)}`}
+          {acc.source === 'score' ? `${acc.label} · from the score` : `Made by SolfaScores · ${ACC_STYLES.find((x) => x.name === acc.style)?.label ?? 'Hymn'}`}
         </Text>
       </View>
       <Pressable onPress={onOptions} accessibilityRole="button" accessibilityLabel={`Accompaniment options: ${instrumentName(acc.instrument)}`} style={styles.pill}>
@@ -67,13 +77,47 @@ export function AccompanimentSheet(props: {
   onClose(): void;
   acc: AccState;
   onInstrument(i: AccInstrument): void;
+  onStyle(s: AccStyle): void;
+  onOptions(change: AccOptions): void;
   onLevel(level: number): void;
   alone: boolean;
   onAlone(): void;
   /** For the pianist: the song's sheet, when it has one to show. */
   onPianist?: () => void;
 }) {
-  const { open, onClose, acc, onInstrument, onLevel, alone, onAlone, onPianist } = props;
+  const { open, onClose, acc, onInstrument, onStyle, onOptions, onLevel, alone, onAlone, onPianist } = props;
+  /** A row of choices, one picked. */
+  const choices = <T extends string | number>(label: string, items: { value: T; label: string; hint?: string }[], value: T, pick: (v: T) => void) => (
+    <View style={{ gap: 8 }}>
+      {label ? <Text style={styles.kicker}>{label}</Text> : null}
+      <View style={styles.choices} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {items.map((it) => {
+          const on = it.value === value;
+          return (
+            <Pressable
+              key={String(it.value)}
+              onPress={() => pick(it.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={[styles.choice, on && { borderColor: colors.link, backgroundColor: colors.accentTint }]}
+            >
+              <Text style={[styles.choiceText, on && { color: colors.link }]}>{it.label}</Text>
+              {it.hint ? <Text style={[styles.hint, on && { color: colors.link }]}>{it.hint}</Text> : null}
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+  const toggle = (title: string, hint: string, value: boolean, change: (v: boolean) => void) => (
+    <View style={styles.toggle}>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.toggleTitle}>{title}</Text>
+        <Text style={styles.small}>{hint}</Text>
+      </View>
+      <Switch value={value} onValueChange={change} accessibilityLabel={title} trackColor={{ true: colors.primary, false: colors.line }} />
+    </View>
+  );
   const styles = useStyles();
   const colors = useColors();
   const level = LEVELS.reduce((a, b) => (Math.abs(b.level - acc.level) < Math.abs(a.level - acc.level) ? b : a));
@@ -88,55 +132,61 @@ export function AccompanimentSheet(props: {
           : 'None is written for this song, so SolfaScores plays one from its own parts.'
       }
     >
-      <View style={{ gap: 16 }}>
-        <View style={{ gap: 8 }}>
-          <Text style={styles.kicker}>PLAY IT ON</Text>
-          <View style={styles.choices} accessibilityRole="radiogroup">
-            {ACC_INSTRUMENTS.map((i) => {
-              const on = acc.instrument === i.name;
-              return (
-                <Pressable
-                  key={i.name}
-                  onPress={() => onInstrument(i.name)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  style={[styles.choice, on && { borderColor: colors.link, backgroundColor: colors.accentTint }]}
-                >
-                  <Text style={[styles.choiceText, on && { color: colors.link }]}>{i.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-        <View style={{ gap: 8 }}>
-          <Text style={styles.kicker}>LOUDNESS</Text>
-          <View style={styles.choices} accessibilityRole="radiogroup">
-            {LEVELS.map((l) => {
-              const on = l === level;
-              return (
-                <Pressable
-                  key={l.label}
-                  onPress={() => onLevel(l.level)}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  style={[styles.choice, on && { borderColor: colors.link, backgroundColor: colors.accentTint }]}
-                >
-                  <Text style={[styles.choiceText, on && { color: colors.link }]}>{l.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text style={styles.small}>Under the voices: soft enough to hear your part.</Text>
-        </View>
-        <View style={styles.toggle}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.toggleTitle}>Accompaniment only</Text>
-            <Text style={styles.small}>Sing your part over it, with no voices playing</Text>
-          </View>
-          <Switch value={alone} onValueChange={onAlone} accessibilityLabel="Accompaniment only" trackColor={{ true: colors.primary, false: colors.line }} />
-        </View>
+      <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 16, paddingBottom: 8 }}>
+        {acc.source === 'made'
+          ? choices(
+              'STYLE',
+              ACC_STYLES.map((x) => ({ value: x.name, label: x.label, hint: x.hint })),
+              acc.style,
+              onStyle,
+            )
+          : choices(
+              'PLAY IT ON',
+              ACC_INSTRUMENTS.map((x) => ({ value: x.name, label: x.label })),
+              acc.instrument,
+              onInstrument,
+            )}
+        {choices(
+          'LOUDNESS',
+          LEVELS.map((l) => ({ value: l.level, label: l.label })),
+          level.level,
+          onLevel,
+        )}
+        {choices(
+          'INTRODUCTION',
+          [
+            { value: 'none', label: 'None' },
+            { value: 'last', label: 'Last line' },
+            { value: 'first', label: 'First line' },
+          ],
+          acc.intro,
+          (intro) => onOptions({ intro }),
+        )}
+        {acc.intro !== 'none'
+          ? choices(
+              '',
+              [2, 4, 8].map((n) => ({ value: n, label: `${n} bars` })),
+              acc.introBars,
+              (introBars) => onOptions({ introBars }),
+            )
+          : null}
+        {acc.verses > 1 ? (
+          <>
+            {toggle('Sing all verses', `The song again for each of its ${acc.verses} verses, the words shown as it goes`, acc.allVerses, (allVerses) => onOptions({ allVerses }))}
+            {acc.allVerses
+              ? choices(
+                  'INTERLUDE BETWEEN VERSES',
+                  [0, 2, 4, 8].map((n) => ({ value: n, label: n ? `${n} bars` : 'None' })),
+                  acc.interlude,
+                  (interlude) => onOptions({ interlude }),
+                )
+              : null}
+          </>
+        ) : null}
+        {toggle('Chord names', 'Over the sol-fa, for keyboardists who play from chords', acc.chords, (chords) => onOptions({ chords }))}
+        {toggle('Accompaniment only', 'Sing your part over it, with no voices playing', alone, () => onAlone())}
         {onPianist ? <Button label="For the pianist: the sheet ›" kind="ghost" onPress={onPianist} /> : null}
-      </View>
+      </ScrollView>
     </BottomSheet>
   );
 }
@@ -150,8 +200,9 @@ const useStyles = makeStyles((colors) => ({
   pillText: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },
   kicker: { fontFamily: fonts.heavy, fontSize: 11, letterSpacing: 1.2, color: colors.muted },
   choices: { flexDirection: 'row', gap: 8 },
-  choice: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  choice: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
   choiceText: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.ink },
+  hint: { fontFamily: fonts.body, fontSize: 11.5, color: colors.muted },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12 },
   toggleTitle: { fontFamily: fonts.bold, fontSize: 15.5, color: colors.ink },
 }));

@@ -9,7 +9,7 @@ import { partLevel } from '@/audio/engine';
 import { useSongPage } from '@/audio/now-playing';
 import { DEMO_SONGS, type DemoSong } from '@/data/demo-songs';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
-import { ACC_PART, accompanimentOnly, KEY_NAMES, mod12, parseSolfa } from '@/solfa';
+import { ACC_PART, accompanimentEvents, accompanimentOnly, chordNames, KEY_NAMES, mod12, parseSolfa, songChords } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -21,7 +21,7 @@ import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
 import { Button } from './ui';
 import { Score, type BarActions } from './score';
 import { SongActions } from './song-actions';
-import { Verses } from './verses';
+import { numberedVerses, Verses } from './verses';
 
 /**
  * A song: the player with its score, mixer and transport, or, for a sheet-only
@@ -119,6 +119,44 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   const keyName = KEY_NAMES[mod12(song.key + p.transpose)];
   const silent = useMemo(() => Object.fromEntries(parsed.parts.map((part) => [part, partLevel(part, p.mix) === 0])), [parsed, p.mix]);
 
+  // A play of the whole song with its introduction, interludes and verses (the accompaniment's options): where it is.
+  const section = p.playing || p.pausedAt !== null ? p.section : null;
+  const sectionLabel = useMemo(() => {
+    if (!section) return null;
+    if (section.kind === 'intro') {
+      const inIntro = bars.filter((b) => b.from >= section.from - 1e-6 && b.to <= section.to + 1e-6);
+      const at = inIntro.findIndex((b) => p.beat >= b.from - 1e-6 && p.beat < b.to - 1e-6);
+      return inIntro.length ? `Introduction · bar ${Math.max(1, at + 1)} of ${inIntro.length}` : 'Introduction';
+    }
+    if (section.kind === 'interlude') return `Interlude · verse ${section.verse} next`;
+    return section.verses > 1 ? `Verse ${section.verse} of ${section.verses}` : null;
+  }, [section, bars, p.beat]);
+  // The words of the verse being sung (or coming next, in its interlude), after the first: under the score faintly
+  // are the first verse's.
+  const stanza = useMemo(() => {
+    if (!section || section.verse < 2 || section.kind === 'intro') return null;
+    return numberedVerses(parsed.extraVerses)[section.verse - 2] ?? null;
+  }, [section, parsed.extraVerses]);
+  const keysAlone = !!section && section.kind !== 'verse';
+
+  // Chord names over the sol-fa, at the start and middle of each bar where the chord changes, in the key played.
+  const chords = useMemo(() => {
+    if (!p.accompaniment?.chords) return null;
+    // A tune with a written accompaniment: the harmony is the accompaniment's.
+    const withAcc =
+      accData && accData.source === 'score' && parsed.parts.length < 3
+        ? { ...parsed, parts: [...parsed.parts, ACC_PART], events: { ...parsed.events, [ACC_PART]: accompanimentEvents(accData) } }
+        : parsed;
+    const strong = new Set<number>();
+    for (const b of bars) {
+      strong.add(Math.round(b.from));
+      const len = b.to - b.from;
+      if (len >= 4 && len % 2 === 0) strong.add(Math.round(b.from + len / 2));
+    }
+    const at = songChords(withAcc).filter((c) => strong.has(c.beat));
+    return chordNames(at, mod12(song.key + p.transpose));
+  }, [p.accompaniment?.chords, accData, parsed, bars, song.key, p.transpose]);
+
   // Keep the line being played in view.
   const following = useFollowLine();
 
@@ -134,13 +172,15 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
       <ScrollView {...following.scroll} contentContainerStyle={styles.body}>
         <Score
           song={parsed}
-          activeBeat={p.beat}
+          activeBeat={keysAlone ? -1 : p.beat}
           silent={silent}
           onActiveLine={following.follow}
           transpose={p.transpose}
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
           accompaniment={p.accompaniment?.on && accData ? { label: accData.label, only: accOnly } : null}
+          chords={chords}
+          lyricsFaint={!!section && section.verse > 1}
         />
         <Verses verses={parsed.extraVerses} ink={colors.ink} muted={colors.muted} />
 
@@ -153,6 +193,8 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
               onClose={() => setAccOpen(false)}
               acc={p.accompaniment}
               onInstrument={p.setAccInstrument}
+              onStyle={p.setAccStyle}
+              onOptions={p.setAccOptions}
               onLevel={p.setAccLevel}
               alone={p.mix.solo === ACC_PART}
               onAlone={() => p.toggleSolo(ACC_PART)}
@@ -177,9 +219,22 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
         <SongActions songId={song.id} song={apiSong} />
       </ScrollView>
 
-      {playingPart ? (
+      {stanza ? (
+        <View style={styles.stanza} accessibilityLiveRegion="polite" accessibilityLabel={`Verse ${stanza.n}`}>
+          <Text style={styles.stanzaN}>{stanza.n}</Text>
+          <ScrollView style={styles.stanzaLines} contentContainerStyle={{ paddingRight: 4 }}>
+            {stanza.lines.map((l, k) => (
+              <Text key={k} style={styles.stanzaLine}>
+                {l}
+              </Text>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
+      {sectionLabel || playingPart ? (
         <View style={styles.playingPart} accessibilityLiveRegion="polite">
-          <Text style={styles.playingText}>{playingPart}</Text>
+          {sectionLabel ? <View style={[styles.sectionDot, keysAlone && { backgroundColor: colors.accent }]} /> : null}
+          <Text style={styles.playingText}>{sectionLabel ?? playingPart}</Text>
           <Pressable onPress={p.stop} accessibilityRole="button" hitSlop={8} style={styles.stopPill}>
             <Text style={styles.stopText}>Stop</Text>
           </Pressable>
@@ -287,4 +342,18 @@ const useStyles = makeStyles((colors) => ({
   playingText: { fontFamily: fonts.bold, fontSize: 13, color: colors.ink },
   stopPill: { borderRadius: 999, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 12, minHeight: 28, justifyContent: 'center' },
   stopText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.ink },
+  sectionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary, marginRight: -4 },
+  // The verse being sung, over the player, as the hymn book has it.
+  stanza: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    backgroundColor: colors.accentTint,
+  },
+  stanzaN: { fontFamily: fonts.heavy, fontSize: 15, lineHeight: 21, color: colors.accent },
+  stanzaLines: { flex: 1, maxHeight: 112 },
+  stanzaLine: { fontFamily: fonts.body, fontSize: 15, lineHeight: 21, color: colors.ink },
 }));
