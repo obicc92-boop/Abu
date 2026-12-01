@@ -3,7 +3,10 @@
  * "place the original sheets line by line with the transcribed software line by line so that the admin will check…
  * all of the lines… before any songs are approved… there has to be a human check"). As Check the reading shows a
  * scanned sheet: one line at a time, the sheet's line above, the line of sol-fa under it (drawn as singers will see
- * it, and played), then Looks right, or Fix this line in the song editor. Put live comes once every line is checked;
+ * it, and played), then Looks right, or Fix this line, right here under the sheet's line (the owner, 1 December 2026:
+ * "when they say fix the line, it stays on the same page and brings out all the editing features"): the line's rows
+ * open to write in with the sol-fa keys, the sheet's line kept in sight over the keys, then Save. Put live comes once
+ * every line is checked;
  * a line changed afterwards is checked again (abu-api/src/domain/line-checks.ts). From the admin page's Waiting list.
  * The song's verses after the first (its [Verses] block, shown under the score) are the last step, "V": the sheet's
  * lines one under another (where it prints its verses) and the verses as singers will see them, with where their
@@ -11,17 +14,25 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { Image, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 
 import { api, lineSheetUrl, sheetUrl, type SheetLine } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
 import { CheckIcon, ZoomIcon } from '@/components/icons';
 import { PlayButton } from '@/components/player-controls';
-import { Score } from '@/components/score';
+import { Score, type BarActions } from '@/components/score';
+import { SolfaCheck } from '@/components/solfa-check';
+import { PhoneKeyboardBar, SolfaKeypad } from '@/components/solfa-keypad';
+import { SongLine, type ActiveRow } from '@/components/song-rows';
+import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { Verses } from '@/components/verses';
 import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
-import { barsBefore, musicText, songPieces, type Piece } from '@/lib/song-pieces';
+import { placeCursor } from '@/lib/field-cursor';
+import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
+import { barsBefore, musicPiece, musicText, songPieces, withRow, type Piece } from '@/lib/song-pieces';
+import { useUndo } from '@/lib/undo';
+import { tidyNotes } from '@/scan/line-text';
 import { ACC_PART, KEY_NAMES, parseKey, parseSolfa } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
@@ -48,6 +59,20 @@ export default function AdminCheckScreen() {
   const [current, setCurrent] = useState(0);
   const [zoom, setZoom] = useState(false);
   const [width, setWidth] = useState(0);
+  // Fixing the line here: the song's text as it's being changed (null while not fixing), the bar it was opened at (a
+  // bar's Edit on the line), and the row being typed in with the sol-fa keys, as in the song editor.
+  const [draft, setDraft] = useState<string | null>(null);
+  const [fixAt, setFixAt] = useState<number | null>(null);
+  const [active, setActive] = useState<ActiveRow | null>(null);
+  const [keyboard, setKeyboard] = useState(false);
+  const [sel, setSel] = useState<Selection>({ start: 0, end: 0 });
+  const rowFields = useRef(new Map<string, TextInputInstance | null>());
+  const undo = useUndo<{ draft: string; value: string | null; sel: Selection; at: string | null }>();
+  // The verses being fixed: their block's text after "[Verses]".
+  const [versesDraft, setVersesDraft] = useState<string | null>(null);
+  // The sheet's line over the keys while typing: fitted, or bigger to scroll along.
+  const [stripZoom, setStripZoom] = useState(false);
+  const screen = useWindowDimensions();
 
   const solfa = song.data?.solfa ?? '';
   const pieces = useMemo(() => songPieces(solfa), [solfa]);
@@ -87,8 +112,16 @@ export default function AdminCheckScreen() {
     for (const p of pieces.slice(0, here?.at ?? 0)) if (p.kind === 'key') k = parseKey(p.name)?.semitone ?? k;
     return k;
   }, [pieces, here, song.data?.doh]);
-  const parsed = useMemo(() => parseSolfa(text, { time: song.data?.time_signature ?? '4/4', key }), [text, key, song.data?.time_signature]);
-  const player = useSongPlayer(text ? parsed : null, key);
+  // While fixing, the line as it's being changed: drawn, checked and played.
+  const draftPieces = useMemo(() => (draft === null ? null : songPieces(draft)), [draft]);
+  const shownText = useMemo(() => {
+    if (draft === null || !draftPieces) return text;
+    const p = draftPieces[musicPiece(draftPieces, at)];
+    return p?.kind === 'music' ? musicText(draft, p) : '';
+  }, [draft, draftPieces, at, text]);
+  const parsed = useMemo(() => parseSolfa(shownText, { time: song.data?.time_signature ?? '4/4', key }), [shownText, key, song.data?.time_signature]);
+  const player = useSongPlayer(shownText ? parsed : null, key);
+  const draftProblems = useMemo(() => (draft === null ? false : parseSolfa(draft, { time: song.data?.time_signature ?? '4/4', key: song.data?.doh ?? 0 }).errors.length > 0), [draft, song.data?.time_signature, song.data?.doh]);
 
   const done = async () => {
     await Promise.all([sheet.refetch(), accQ.refetch(), queryClient.invalidateQueries({ queryKey: ['admin-songs'] })]);
@@ -132,8 +165,87 @@ export default function AdminCheckScreen() {
     },
   });
 
+  // Fixing (as the song editor writes a line: src/app/song-editor.tsx).
+  const fixing = draft !== null || versesDraft !== null;
+  const activePart = (() => {
+    if (!active || !draftPieces) return null;
+    const p = draftPieces[musicPiece(draftPieces, active.line)];
+    return p?.kind === 'music' ? (p.rows[active.row]?.part ?? null) : null;
+  })();
+  const activeField = () => (active ? (rowFields.current.get(`${active.line}:${active.row}`) ?? null) : null);
+  const writingAt = () => (active ? `${active.line}:${active.row}` : null);
+  /** A change to the line, kept for Undo (`typing`: a run of typing is one step). */
+  const change = (next: string, typing = false) => {
+    if (draft === null || next === draft) return;
+    undo.keep({ draft, value: active?.value ?? null, sel, at: writingAt() }, typing);
+    setDraft(next);
+  };
+  const stopWriting = () => {
+    activeField()?.blur();
+    setActive(null);
+    setKeyboard(false);
+  };
+  const pressKey = (k: Key) => {
+    if (!active || draft === null) return;
+    const next = applyKey(active.value, sel, k);
+    setActive({ ...active, value: next.text });
+    change(withRow(draft, musicPiece(songPieces(draft), active.line), active.row, activePart ? tidyNotes(next.text) : next.text));
+    setSel(next.sel);
+    const f = activeField();
+    if (f && !f.isFocused()) f.focus();
+    requestAnimationFrame(() => placeCursor(f, next.sel));
+  };
+  const undoLast = () => {
+    const last = undo.take();
+    if (!last) return;
+    setDraft(last.draft);
+    if (last.at === null || last.at !== writingAt()) return stopWriting();
+    setSel(last.sel);
+    if (active && last.value !== null) setActive({ ...active, value: last.value });
+    const f = activeField();
+    if (f && !f.isFocused()) f.focus();
+    requestAnimationFrame(() => placeCursor(f, last.sel));
+  };
+  /** The phone's keyboard in place of the sol-fa keys, or back. */
+  const switchKeys = (phone: boolean) => {
+    const f = activeField();
+    setKeyboard(phone);
+    f?.blur();
+    setTimeout(() => f?.focus(), 50);
+  };
+  /** Fix this line here (from a bar's Edit, typing starts at that bar, as the song numbers it). */
+  const startFix = (bar: number | null) => {
+    player.stop();
+    undo.clear();
+    setFixAt(bar);
+    setDraft(solfa);
+  };
+  const endFix = () => {
+    stopWriting();
+    undo.clear();
+    setDraft(null);
+    setVersesDraft(null);
+    saveFix.reset();
+  };
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+  const saveFix = useMutation({
+    mutationFn: async (anyway: boolean) => {
+      const next = versesDraft !== null && versesBlock ? solfa.replace(versesBlock, () => `[Verses]\n${versesDraft.trim()}`) : draft;
+      if (next === null) throw new Error('Nothing to save.');
+      return api.editSong(id!, { solfa: next, ...(anyway ? { ignore_problems: true } : {}) });
+    },
+    onSuccess: async (saved) => {
+      await Promise.all([song.refetch(), done(), queryClient.invalidateQueries({ queryKey: ['songs'] }), queryClient.invalidateQueries({ queryKey: ['songForMe', id] })]);
+      // An admin's change goes in at once; if it was sent for approval all the same, say so.
+      setSavedNote(saved.proposed ? 'Sent for approval: the song stays as it was until it’s put in.' : null);
+      endFix();
+    },
+  });
+
   if (s.status === 'signedIn' && !s.loadingMe && !s.admin) return <Redirect href="/" />;
   const go = (i: number) => {
+    if (fixing) return;
+    setSavedNote(null);
     player.stop();
     setCurrent(Math.max(0, Math.min(steps - 1, i)));
   };
@@ -151,8 +263,44 @@ export default function AdminCheckScreen() {
     .map((l) => l.trim().replace(/^#\s*/, ''))
     .join(' ');
 
+  // A bar of the line tapped: play from it, play it, loop it, or Edit it here (twice quickly: Edit).
+  const lineBarActions: BarActions = {
+    canPlay: true,
+    playFrom: (beat) => player.playFrom(beat),
+    playBar: (a, b, loop) => player.playRange(a, b, { loop }),
+    edit: (bar) => startFix(from + bar),
+  };
+  // While typing: the sheet's line over the keys, so it stays in sight whatever the page shows.
+  const stripH = pictured ? (stripZoom ? 240 : Math.min(150, (screen.width * pictured.height) / pictured.width)) : 0;
+  const stripW = pictured ? (stripH * pictured.width) / pictured.height : 0;
+  const strip = pictured ? (
+    <View style={styles.strip}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={stripZoom} contentContainerStyle={{ minWidth: '100%', justifyContent: 'center' }}>
+        <Image source={{ uri: lineSheetUrl(pictured.key) }} style={{ width: stripW, height: stripH }} resizeMode="contain" accessibilityLabel={`The original sheet, line ${at + 1}`} />
+      </ScrollView>
+      <Pressable onPress={() => setStripZoom(!stripZoom)} accessibilityRole="button" accessibilityLabel={stripZoom ? 'Show the whole line' : 'Zoom in'} hitSlop={8} style={styles.stripZoom}>
+        <ZoomIcon color="#555" out={stripZoom} />
+      </Pressable>
+    </View>
+  ) : null;
+  const typing = draft !== null && !!active;
+  const footer = typing ? (
+    <>
+      {strip}
+      {keyboard ? (
+        <PhoneKeyboardBar onSolfaKeys={() => switchKeys(false)} onDone={stopWriting} />
+      ) : activePart ? (
+        <SolfaKeypad onKey={pressKey} onUndo={undoLast} canUndo={undo.canUndo} onKeyboard={() => switchKeys(true)} onDone={stopWriting} />
+      ) : null}
+    </>
+  ) : draft !== null && undo.canUndo ? (
+    <AboveFooter>
+      <UndoButton onUndo={undoLast} />
+    </AboveFooter>
+  ) : undefined;
+
   return (
-    <Page>
+    <Page footer={footer}>
       <TopBar back title={song.data?.title ?? 'Check line by line'} subtitle={`Check line by line · ${checkedCount} of ${steps} checked`} />
       {song.isPending || sheet.isPending ? <Loading /> : null}
       {song.error ? <ErrorText message={song.error.message} /> : null}
@@ -182,9 +330,10 @@ export default function AdminCheckScreen() {
                 <Pressable
                   key={i}
                   onPress={() => go(i)}
+                  disabled={fixing}
                   accessibilityRole="button"
                   accessibilityLabel={`${verses ? 'The verses after the first' : accStep ? 'The accompaniment' : `Line ${i + 1}`}${ok ? ', checked' : ''}`}
-                  style={[styles.dot, ok && styles.dotDone, on && styles.dotOn]}
+                  style={[styles.dot, ok && styles.dotDone, on && styles.dotOn, fixing && !on && { opacity: 0.4 }]}
                 >
                   {ok && !on ? <CheckIcon color={colors.ok} size={14} /> : <Text style={[styles.dotText, on && { color: colors.onPrimary }]}>{verses ? 'V' : accStep ? 'P' : i + 1}</Text>}
                 </Pressable>
@@ -250,11 +399,31 @@ export default function AdminCheckScreen() {
             ) : null}
           </Card>
 
-          <Card style={{ gap: 6 }}>
-            <Kicker>The verses after the first</Kicker>
-            <Text style={styles.small}>As singers will see them under the score. Check every word{source ? `: ${source}` : ''}.</Text>
-            <Verses verses={allVerses} ink={colors.ink} muted={colors.muted} title={null} />
-          </Card>
+          {versesDraft !== null ? (
+            <Card style={{ gap: 10 }}>
+              <Kicker>Fixing the verses</Kicker>
+              <Text style={styles.small}>A verse a paragraph, with an empty line between verses. A line starting with # is for admins only.</Text>
+              <TextInput
+                value={versesDraft}
+                onChangeText={setVersesDraft}
+                multiline
+                autoFocus
+                style={[styles.versesBox, { color: colors.ink, borderColor: colors.line }]}
+                accessibilityLabel="The verses after the first"
+              />
+              <View style={styles.actions}>
+                <Button label="Save the verses" busy={saveFix.isPending} disabled={`[Verses]\n${versesDraft.trim()}` === versesBlock} onPress={() => saveFix.mutate(false)} style={{ flex: 1 }} />
+                <Button label="Cancel" kind="ghost" onPress={endFix} style={{ flex: 1 }} />
+              </View>
+              {saveFix.error ? <ErrorText message={saveFix.error.message} /> : null}
+            </Card>
+          ) : (
+            <Card style={{ gap: 6 }}>
+              <Kicker>The verses after the first</Kicker>
+              <Text style={styles.small}>As singers will see them under the score. Check every word{source ? `: ${source}` : ''}.</Text>
+              <Verses verses={allVerses} ink={colors.ink} muted={colors.muted} title={null} />
+            </Card>
+          )}
           </>
         ) : (
           <>
@@ -285,17 +454,64 @@ export default function AdminCheckScreen() {
           <Card style={{ gap: 10 }}>
             <View style={styles.rowBetween}>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Kicker>In sol-fa · line {at + 1}</Kicker>
-                <Text style={styles.small}>As singers will see it.</Text>
+                <Kicker>{draft !== null ? `Fixing line ${at + 1}` : `In sol-fa · line ${at + 1}`}</Kicker>
+                <Text style={styles.small}>
+                  {draft !== null ? 'Tap a note or a word to change it, against the sheet’s line above. Play plays it as it is now.' : 'As singers will see it. Tap a bar to play it or fix it.'}
+                </Text>
               </View>
               <PlayButton playing={player.playing} onPress={() => player.togglePlay()} size={42} />
             </View>
-            <Score song={parsed} activeBeat={player.playing ? player.beat : -1} flagProblems />
+            {draft !== null ? (
+              <>
+                <SongLine
+                  key={`fix-${at}`}
+                  text={draft}
+                  time={song.data.time_signature}
+                  doh={key}
+                  line={at}
+                  active={active}
+                  keyboard={keyboard}
+                  focusFirst={fixAt === null}
+                  startBar={fixAt}
+                  removable={false}
+                  others={false}
+                  onActive={(row) => {
+                    if (row && (!active || active.line !== row.line || active.row !== row.row)) setKeyboard(false);
+                    setActive(row);
+                  }}
+                  onLeave={(line, row) => setActive((a) => (a && a.line === line && a.row === row ? null : a))}
+                  onChange={(next) => change(next, true)}
+                  onSelection={setSel}
+                  onField={(line, row, f) => {
+                    rowFields.current.set(`${line}:${row}`, f);
+                  }}
+                />
+                <SolfaCheck parsed={parsed} empty={!shownText.trim()} />
+                <View style={styles.actions}>
+                  <Button
+                    label={draftProblems ? 'Save anyway' : 'Save this line'}
+                    busy={saveFix.isPending}
+                    disabled={draft === solfa}
+                    onPress={() => {
+                      stopWriting();
+                      saveFix.mutate(draftProblems);
+                    }}
+                    style={{ flex: 1 }}
+                  />
+                  <Button label="Cancel" kind="ghost" onPress={endFix} style={{ flex: 1 }} />
+                </View>
+                {draftProblems ? <Text style={styles.small}>Some bars don’t add up yet: fix them, or save anyway.</Text> : null}
+                {saveFix.error ? <ErrorText message={saveFix.error.message} /> : null}
+              </>
+            ) : (
+              <Score song={parsed} activeBeat={player.playing ? player.beat : -1} flagProblems barActions={lineBarActions} />
+            )}
           </Card>
           </>
         )}
 
-          {checkedHere ? (
+          {savedNote ? <Text style={styles.small}>{savedNote}</Text> : null}
+          {fixing ? null : checkedHere ? (
             <View style={styles.checkedNote}>
               <CheckIcon color={colors.ok} size={16} />
               <Text style={styles.small}>Checked{checkedBy ? ` by ${checkedBy}` : ''}.</Text>
@@ -304,6 +520,7 @@ export default function AdminCheckScreen() {
               </Pressable>
             </View>
           ) : null}
+          {fixing ? null : (
           <View style={styles.actions}>
             {checkedHere ? (
               <Button label={step + 1 < steps ? nextLabel(step + 1) : 'First line'} kind="ghost" onPress={() => go(step + 1 < steps ? step + 1 : 0)} style={{ flex: 1 }} />
@@ -316,11 +533,12 @@ export default function AdminCheckScreen() {
               <Button
                 label={onVerses ? 'Fix the verses' : 'Fix this line'}
                 kind="ghost"
-                onPress={() => router.push({ pathname: '/song-editor', params: onVerses ? { id: id! } : { id: id!, bar: String(from + 1) } })}
+                onPress={() => (onVerses ? setVersesDraft((versesBlock ?? '').split('\n').slice(1).join('\n')) : startFix(null))}
                 style={{ flex: 1 }}
               />
             )}
           </View>
+          )}
           {check.error ? <ErrorText message={check.error.message} /> : null}
           {uncheck.error ? <ErrorText message={uncheck.error.message} /> : null}
           {turnOff.error ? <ErrorText message={turnOff.error.message} /> : null}
@@ -355,6 +573,10 @@ const useStyles = makeStyles((colors) => ({
   small: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.muted },
   checkedNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', gap: 10 },
+  // The sheet's line over the keys while typing (black on white, as printed).
+  strip: { backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: colors.line },
+  stripZoom: { position: 'absolute', top: 6, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },
+  versesBox: { minHeight: 320, borderWidth: 1.5, borderRadius: 12, padding: 12, fontFamily: fonts.body, fontSize: 15, lineHeight: 22, textAlignVertical: 'top' },
 }));
 
 /** The song's [Verses] block as its text has it (to the next section, or the end), or null. */
