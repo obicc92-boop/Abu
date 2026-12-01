@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
-import type { AccInstrument, Accompaniment, ParsedSong } from '@/solfa';
+import { songBars } from '@/score/bars';
+import { makeAccompaniment, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
 
-import { setAccPrefs, useAccPrefs } from './acc-setting';
+import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
 import { getAudioContext, NO_AUDIO_MESSAGE } from './context';
-import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace } from './engine';
+import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace, type Performance } from './engine';
 import { useChosenSound } from './sound-setting';
 
 const TEMPO_STEP = 4;
@@ -49,6 +50,8 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   const [pausedPlace, setPausedPlace] = useState<PlayPlace | null>(null);
   // How far the play has got, 0 to 1 (it never goes back at a repeat or a jump).
   const [done, setDone] = useState(0);
+  // Where a play of the whole song is: its introduction, an interlude, or a verse (and which).
+  const [section, setSection] = useState<{ kind: 'intro' | 'interlude' | 'verse'; verse: number; verses: number; from: number; to: number } | null>(null);
   const [player] = useState(() => {
     const p: SongPlayer = new SongPlayer(getAudioContext, {
       onBeat: (b) => {
@@ -56,6 +59,7 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
         if (b >= 0) setDone(p.done());
       },
       onFinish: () => setTimesPlayed((n) => n + 1),
+      onSection: setSection,
       onStop: () => setPlaying(false),
       // Played to its end (a bar played once, say): the next play is the whole song again.
       onEnd: () => {
@@ -118,12 +122,31 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   useEffect(() => player.setInstrument(sound), [player, sound]);
 
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
-  // On and how loud are kept on the phone; the instrument starts as the score's, song by song.
-  useEffect(() => player.setAccompanimentNotes(acc), [player, acc]);
+  // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless
+  // turned on. On, how loud and the rest are kept on the phone; the instrument starts as the score's (or the
+  // style's), song by song.
   const accPrefs = useAccPrefs();
+  const made = useMemo(() => (song?.total && song.parts.length && !acc ? makeAccompaniment(song, accPrefs.style) : null), [song, acc, accPrefs.style]);
+  const accPlayed = acc ?? made;
+  useEffect(() => player.setAccompanimentNotes(accPlayed), [player, accPlayed]);
+  const accOn = acc ? accPrefs.on : accPrefs.madeOn;
   const [accChoice, setAccChoice] = useState<{ for: Accompaniment | null; instrument: AccInstrument } | null>(null);
-  const accInstrument = accChoice && accChoice.for === acc ? accChoice.instrument : (acc?.instrument ?? 'piano');
-  useEffect(() => player.setAccompaniment({ on: accPrefs.on, instrument: accInstrument, level: accPrefs.level }), [player, accPrefs, accInstrument]);
+  const accInstrument = accChoice && accChoice.for === accPlayed ? accChoice.instrument : (accPlayed?.instrument ?? 'piano');
+  useEffect(() => player.setAccompaniment({ on: accOn, instrument: accInstrument, level: accPrefs.level }), [player, accOn, accPrefs.level, accInstrument]);
+  // A play of the whole song: its introduction (its last or first bars, the accompaniment alone), and every verse,
+  // with an interlude (its last bars) between, as the options say.
+  const performance = useMemo((): Performance => {
+    if (!song?.total) return { intro: null, interlude: null, verses: 1 };
+    const bars = songBars(song);
+    const last = (n: number) => (bars.length > n ? { from: bars[bars.length - n].from, to: bars[bars.length - 1].to } : { from: 0, to: song.total });
+    const first = (n: number) => ({ from: 0, to: bars[Math.min(n, bars.length) - 1]?.to ?? song.total });
+    return {
+      intro: accPrefs.intro === 'last' ? last(accPrefs.introBars) : accPrefs.intro === 'first' ? first(accPrefs.introBars) : null,
+      interlude: accPrefs.interlude > 0 ? last(accPrefs.interlude) : null,
+      verses: accPrefs.allVerses ? 1 + song.extraVerses.length : 1,
+    };
+  }, [song, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
+  useEffect(() => player.setPerformance(performance), [player, performance]);
 
   /**
    * Starts the player at `from`, to the end or round `stretch`; `counts`: reaching the end is practice. Straight
@@ -170,11 +193,21 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   };
 
   return {
-    /** The song's accompaniment and how it plays; null without one. */
-    accompaniment: acc ? { source: acc.source, label: acc.label, on: accPrefs.on, level: accPrefs.level, instrument: accInstrument } : null,
-    setAccOn: (on: boolean) => setAccPrefs({ on }),
+    /** The song's accompaniment (written, or one SolfaScores makes) and how it plays; null for a song with no notes. */
+    accompaniment: accPlayed
+      ? { ...accPrefs, source: accPlayed.source, label: accPlayed.label, on: accOn, instrument: accInstrument, verses: 1 + (song?.extraVerses.length ?? 0) }
+      : null,
+    /** Where a play of the whole song is: its introduction, an interlude, or a verse; null when stopped. */
+    section,
+    setAccOn: (on: boolean) => setAccPrefs(acc ? { on } : { madeOn: on }),
     setAccLevel: (level: number) => setAccPrefs({ level }),
-    setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: acc, instrument }),
+    setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: accPlayed, instrument }),
+    /** The made accompaniment's style; its instrument follows. */
+    setAccStyle: (style: AccStyle) => {
+      setAccPrefs({ style });
+      setAccChoice(null);
+    },
+    setAccOptions: (change: Partial<Pick<AccPrefs, 'intro' | 'introBars' | 'interlude' | 'allVerses' | 'chords'>>) => setAccPrefs(change),
     beat,
     playing,
     timesPlayed,

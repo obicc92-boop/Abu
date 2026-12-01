@@ -7,3 +7,4 @@ export { DEFAULT_LEVEL, DYNAMICS, isTempo, readExpression, TEMPO_WORDS } from '.
 export { SECTION_CHOICES, sectionLine, sectionName, takeSection } from './sections';
 export { isSign, orderLength, playOrder, readRepeat, repeatPlan, REPEAT_SPELLING, type Ending, type RepeatPlan, type RepeatProblem, type Segment } from './repeats';
 export { ACC_INSTRUMENTS, ACC_PART, accompanimentEvents, accompanimentOnly, instrumentFor, readAccompaniment, type AccInstrument, type Accompaniment } from './accompaniment';
+export { ACC_STYLES, chordName, chordNames, chordOf, makeAccompaniment, songChords, type AccStyle, type BeatChord } from './made-accompaniment';

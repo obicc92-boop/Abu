@@ -331,6 +331,48 @@ describe('SongPlayer', () => {
     });
   });
 
+  describe('a play of the whole song: introduction, verses, interludes', () => {
+    const TWO_BARS = 'S  d :r :m :f | s :- :- :- |\nA  d :d :d :d | m :- :- :- |';
+    const keys = { notes: [[0, 4, 0], [4, 4, 7]] as [number, number, number][] };
+    const make = () => {
+      const t = setup(TWO_BARS, { time: '4/4', key: 0 });
+      const onSection = jest.fn<(s: { kind: string; verse: number } | null) => void>();
+      const player = new SongPlayer(() => t.ctx as unknown as AudioContextLike, { onSection, onFinish: t.onFinish });
+      player.load(t.song, 0, keys);
+      player.setTempo(60);
+      player.setPerformance({ intro: { from: 4, to: 8 }, interlude: { from: 4, to: 8 }, verses: 2 });
+      return { ...t, player, onSection };
+    };
+
+    it('starts with the introduction, the accompaniment alone, then the voices', async () => {
+      const { ctx, player, onSection, advance } = make();
+      await player.play();
+      // The introduction is the last bar: the accompaniment's soh (G4) alone, no voices.
+      expect(pitchesAt(ctx, 0.08)).toEqual([392]);
+      expect(onSection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'intro', verse: 1, verses: 2 }));
+      advance(4.2);
+      // Then verse 1 from the top: the voices' doh (C4, sounding with the alto's) and the accompaniment's doh.
+      expect(pitchesAt(ctx, 4.08)).toEqual([261.63]);
+      expect(onSection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'verse', verse: 1 }));
+    });
+
+    it('sings every verse, an interlude between, as one play-through', async () => {
+      const { player, onSection, onFinish, advance } = make();
+      await player.play();
+      advance(4 + 8 + 4 + 8 + 0.5);
+      expect(onSection.mock.calls.map((c) => (c[0] ? `${c[0].kind} ${c[0].verse}` : 'end'))).toEqual(['intro 1', 'verse 1', 'interlude 2', 'verse 2', 'end']);
+      expect(onFinish).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no introduction or interludes without the accompaniment playing', async () => {
+      const { ctx, player, onSection } = make();
+      player.setAccompaniment({ on: false, instrument: 'piano', level: 1 });
+      await player.play();
+      expect(pitchesAt(ctx, 0.08)).toEqual([261.63]);
+      expect(onSection).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'verse', verse: 1 }));
+    });
+  });
+
   it('says so when there is no sound', async () => {
     const player = new SongPlayer(() => null);
     player.load(parseSolfa(OLD100, { time: '4/4' }));

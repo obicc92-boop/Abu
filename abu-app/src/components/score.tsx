@@ -120,6 +120,10 @@ interface ScoreProps {
    * it plays alone (an introduction, an interlude, a close) a block over the parts' rests, "Piano · intro".
    */
   accompaniment?: { label: string; only: { from: number; to: number }[] } | null;
+  /** Chord names over the sol-fa, from the beat each starts (src/solfa/made-accompaniment.ts). */
+  chords?: { beat: number; name: string }[] | null;
+  /** The words under the notes drawn faint: a later verse is being sung (its words are shown apart). */
+  lyricsFaint?: boolean;
 }
 
 /**
@@ -143,6 +147,8 @@ export function Score({
   open,
   flagProblems = false,
   accompaniment = null,
+  chords = null,
+  lyricsFaint = false,
 }: ScoreProps) {
   const { scheme, colors } = useTheme();
   const big = theme !== 'player';
@@ -235,6 +241,11 @@ export function Score({
     if (line) follow.current?.(line);
   }, [activeId]);
 
+  // Each line's chord names (a stable empty list for a line with none, so lines don't redraw for nothing).
+  const chordsOf = (s: { start: number; beats: number }) => {
+    const here = chords?.filter((c) => c.beat >= s.start - 1e-6 && c.beat < s.start + s.beats - 1e-6);
+    return here?.length ? here : undefined;
+  };
   // Where only the accompaniment plays, on each line: the beats there, and whether it's the song's start, end or
   // in between.
   const aloneOf = (s: { start: number; beats: number }): AccAlone[] | undefined => {
@@ -299,6 +310,8 @@ export function Score({
                 onBar={onBar}
                 flags={flagsOf?.[s.id]}
                 alone={aloneOf(s)}
+                chords={chordsOf(s)}
+                lyricsFaint={lyricsFaint}
               />
               {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} /> : null}
             </View>
@@ -427,6 +440,10 @@ const ACC_INK = { dark: '#E2DCCF', light: '#6E675C' };
 interface SystemProps {
   /** Stretches where only the accompaniment plays, drawn over the parts' rests. */
   alone?: AccAlone[];
+  /** The line's chord names, over its notes. */
+  chords?: { beat: number; name: string }[];
+  /** Its words drawn faint (a later verse is being sung). */
+  lyricsFaint?: boolean;
   system: ScoreSystem;
   activeBeat: number;
   silent?: Readonly<Record<string, boolean>>;
@@ -476,7 +493,7 @@ const BAR_ACTIONS = [
 
 /** One line of the score. Memoised: only the line being played re-renders each beat. */
 const System = memo(function System(props: SystemProps) {
-  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone } = props;
+  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone, chords, lyricsFaint } = props;
   const { onCell, onEdge, placeholders, flags, numbers, label } = props;
   const toolStyles = useToolStyles();
   const colors = useColors();
@@ -493,6 +510,8 @@ const System = memo(function System(props: SystemProps) {
   const lineMarks: LineMark[] = [
     ...system.keys.map((k) => ({ beat: k.beat, text: `Doh is ${KEY_NAMES[mod12(k.semitone + transpose)]}`, style: [styles.keyMark, { color: palette.heading }] })),
     ...system.marks.map((m) => ({ beat: m.beat, text: m.text, style: markLook(m.kind, palette.heading, palette) })),
+    // Chord names, for keyboardists who play from them.
+    ...(chords ?? []).map((c) => ({ beat: c.beat, text: c.name, style: [styles.chordMark, { color: palette.dark ? ACC_INK.dark : ACC_INK.light }] })),
   ];
   // The bars' starts, by the row with the most of them (the parts' bars are lined up), for numbering them.
   const barStarts = system.rows.map((r) => r.cells.flatMap((c, i) => (c.barStart ? [i] : []))).reduce((a, b) => (b.length > a.length ? b : a), [] as number[]);
@@ -639,7 +658,12 @@ const System = memo(function System(props: SystemProps) {
                         <View style={[styles.lyricNote, { flex: own }]}>
                           <Text
                             numberOfLines={1}
-                            style={[styles.lyric, { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 }, now && [styles.lyricNow, { color: ink }]]}
+                            style={[
+                              styles.lyric,
+                              { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 },
+                              now && [styles.lyricNow, { color: ink }],
+                              lyricsFaint && styles.lyricFaint,
+                            ]}
                           >
                             {seg.text}
                           </Text>
@@ -1159,6 +1183,8 @@ const styles = StyleSheet.create({
   accLayer: { zIndex: 1 },
   accBlock: { minWidth: 0, borderWidth: 1, borderRadius: 10, marginVertical: 2, marginHorizontal: 2, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
   accName: { fontFamily: fonts.heavy },
+  chordMark: { fontFamily: fonts.monoBold, fontStyle: 'normal', letterSpacing: -0.3 },
+  lyricFaint: { opacity: 0.35 },
   accKind: { fontFamily: fonts.bold },
   heading: {
     fontFamily: fonts.heavy,
