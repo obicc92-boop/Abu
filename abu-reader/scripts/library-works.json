@@ -600,7 +600,12 @@
    "English",
    "Easter"
   ],
-  "join": true
+  "join": true,
+  "accompaniment": {
+   "mxl": "./mxl/9/51/QmRWyqUWwEgrJXGQVxMgBo1XyAu9sVnAfjf7jGWfQjbiiJ.mxl",
+   "parts": "violin|viola|violoncello|contrabass",
+   "label": "Strings"
+  }
  },
  {
   "id": "and-the-glory",
@@ -3141,7 +3146,11 @@
    "Classical",
    "English"
   ],
-  "composer": "lutkin"
+  "composer": "lutkin",
+  "accompaniment": {
+   "mxl": "./mxl/16/50/QmYwxP5ewHtwJn94exF3F3if6kuFncGge9cShNydro94bE.mxl",
+   "label": "Organ"
+  }
  },
  {
   "id": "o-saviour-of-the-world",
