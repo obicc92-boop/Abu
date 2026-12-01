@@ -62,6 +62,8 @@ export function SongLine({
   startBar = null,
   bars = [],
   barActions,
+  removable = true,
+  others = true,
 }: {
   text: string;
   time: string;
@@ -76,8 +78,8 @@ export function SongLine({
   onChange(text: string): void;
   onSelection(sel: Selection): void;
   onField(line: number, row: number, field: TextInputInstance | null): void;
-  /** Done with the line: back to the score. */
-  onDone(): void;
+  /** Done with the line: back to the score. Without it, no Done (the page has its own, as Check line by line). */
+  onDone?: () => void;
   /** Start in its first row, the sol-fa keys up (a line just added, or a new song's first line, from Write it). */
   focusFirst?: boolean;
   /**
@@ -88,6 +90,10 @@ export function SongLine({
   /** The song's bars, and what a tapped bar number does (play from it, play it, loop it), while the song can play. */
   bars?: BarSpan[];
   barActions?: BarActions;
+  /** Remove this line offered (not on Check line by line, where each line is paired with the sheet's). */
+  removable?: boolean;
+  /** Other lines of the song's text above it shown as they are (a heading's "tempo:"); not on Check line by line. */
+  others?: boolean;
 }) {
   const styles = useStyles();
   const colors = useColors();
@@ -148,7 +154,7 @@ export function SongLine({
                 </Pressable>
               </View>
             </View>
-          ) : b.kind === 'other' ? (
+          ) : b.kind === 'other' && others ? (
             <Text key={`other-${b.line}`} style={styles.other}>
               {b.text}
             </Text>
@@ -201,14 +207,18 @@ export function SongLine({
             </Text>
             <Text style={styles.actionText}>{sectionLabel(own?.name ?? null, carriesOn)}</Text>
           </Pressable>
-          <Pressable onPress={() => setRemoving(true)} accessibilityRole="button" style={styles.action}>
-            <CloseIcon color={colors.link} size={12} />
-            <Text style={styles.actionText}>Remove this line</Text>
-          </Pressable>
-          <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Done with line ${n}`} style={[styles.action, styles.done]}>
-            <CheckIcon color={colors.ink} size={14} />
-            <Text style={styles.doneText}>Done</Text>
-          </Pressable>
+          {removable ? (
+            <Pressable onPress={() => setRemoving(true)} accessibilityRole="button" style={styles.action}>
+              <CloseIcon color={colors.link} size={12} />
+              <Text style={styles.actionText}>Remove this line</Text>
+            </Pressable>
+          ) : null}
+          {onDone ? (
+            <Pressable onPress={onDone} accessibilityRole="button" accessibilityLabel={`Done with line ${n}`} style={[styles.action, styles.done]}>
+              <CheckIcon color={colors.ink} size={14} />
+              <Text style={styles.doneText}>Done</Text>
+            </Pressable>
+          ) : null}
         </View>
         {sectioning ? (
           <SectionPicker
@@ -232,7 +242,7 @@ export function SongLine({
                   onActive(null);
                   setRemoving(false);
                   onChange(withoutLine(text, k));
-                  onDone();
+                  onDone?.();
                 }}
               />
               <Button small kind="ghost" label="Keep it" onPress={() => setRemoving(false)} />
