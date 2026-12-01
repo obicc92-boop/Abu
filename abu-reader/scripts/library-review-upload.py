@@ -7,7 +7,7 @@ live-ids.json: id and title) are changed in place, the rest added, all shared by
 Writes data/library/review-upload.sql and data/library/review-files.tsv (R2 key, file, type) for
 scripts/library-review-upload.sh.
 
-    python3 scripts/library-review-upload.py --by <profile id>
+    python3 scripts/library-review-upload.py --by <profile id> [--new] [--sheet-verses]
 """
 import json, os, sys, uuid
 from datetime import datetime, timezone
@@ -21,14 +21,41 @@ LOCAL = '--local' in sys.argv
 if '--only' in sys.argv:
     only = sys.argv[sys.argv.index('--only') + 1].split(',')
     songs = [s for s in songs if s['work'] in only]
-live = {} if LOCAL else {r['title'].lower(): r['id'] for r in json.load(open(os.path.join(d, 'live-ids.json')))}
+# --new: a later batch, only added, never changing a song already there; a title the site has already (its titles in
+# data/library/site-titles.json, read from the database just before) stops it.
+NEW = '--new' in sys.argv
+if NEW:
+    there = {t.lower() for t in json.load(open(os.path.join(d, 'site-titles.json')))}
+    clash = [s['title'] for s in songs if s['title'].lower() in there]
+    if clash:
+        sys.exit(f"Already on the site: {', '.join(clash)}")
+live = {} if LOCAL or NEW else {r['title'].lower(): r['id'] for r in json.load(open(os.path.join(d, 'live-ids.json')))}
 suffix = '-local' if LOCAL else ''
 now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
 q = lambda s: "'" + str(s).replace("'", "''") + "'"
 rand = lambda: uuid.uuid4().hex[:16]
 
+# --sheet-verses: the verses after the first as the original sheet prints them under the notes
+# (data/library/sheet-verses.json, from scripts/library-verses.ts), a line for each line of the sheet, as the song's
+# [Verses] block, for the admin to check against the sheet's pictures.
+verses = json.load(open(os.path.join(d, 'sheet-verses.json'))) if '--sheet-verses' in sys.argv else {}
+
+
+def with_verses(work, solfa):
+    vs = [[l.strip() for l in v if l.strip()] for v in verses.get(work, [])]
+    vs = [v for v in vs if v]
+    if not vs or '[verses]' in solfa.lower():
+        return solfa
+    last = len(vs) + 1
+    block = ['[Verses]', f"# Verses 2{'–' + str(last) if last > 2 else ''}: as the original sheet prints them under the notes, a line for each of its lines: check them against the sheet."]
+    for v in vs:
+        block += v + ['']
+    return solfa.rstrip() + '\n\n' + '\n'.join(block).rstrip() + '\n'
+
+
 sql, files = [], []
 for s in songs:
+    s['solfa'] = with_verses(s['work'], s['solfa'])
     sid = live.get(s['title'].lower())
     pdf = f"sheets/{sid or ''}"  # set below once the id is known
     if not sid:
@@ -56,7 +83,7 @@ for s in songs:
             f"insert into song_line_sheets (song_id, line, sheet_key, width, height) values ({q(sid)}, {ln['line']}, {q(key)}, {ln['width']}, {ln['height']});"
         )
 
-old = live.get('praise god, from whom all blessings flow (old hundredth)')
+old = None if NEW else live.get('praise god, from whom all blessings flow (old hundredth)')
 if old:
     sql.append(
         f"update songs set review = 'declined', review_note = {q('Left out: every upload of this hymn loses notes in a part.')}, "
@@ -64,5 +91,6 @@ if old:
     )
 
 open(os.path.join(d, f'review-upload{suffix}.sql'), 'w').write('\n'.join(sql) + '\n')
+json.dump([{k: x[k] for k in ('work', 'title', 'composer', 'doh', 'time', 'solfa')} for x in songs], open(os.path.join(d, f'review-upload{suffix}.json'), 'w'), indent=1)
 open(os.path.join(d, f'review-files{suffix}.tsv'), 'w').write(''.join(f'{k}\t{f}\t{t}\n' for k, f, t in files))
 print(len(songs), 'songs,', len(files), 'files,', len(sql), 'statements')

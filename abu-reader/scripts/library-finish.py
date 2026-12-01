@@ -135,10 +135,33 @@ def unglue(line):
     return 'W ' + ' '.join(re.sub(r"^\d+\.?(?=[A-Za-z’'])", '', t) for t in line[2:].split(' '))
 
 # Pieces not in SONGS (only in review): their title, composer and tags from library-works.json, the words as the score
-# has them (the admin checks them against the sheet).
+# has them (the admin checks them against the sheet) with the upload's known misspellings put right (its "typos":
+# {syllable as written: as it should be}); where library-works.json gives the "words" as they should be sung, its
+# syllables are joined into those words, as for the songs above.
 todo = dict(SONGS)
 if REVIEW:
-    todo = {wid: SONGS.get(wid) or (WORKS[wid]['title'], WORKS[wid]['by'], WORKS[wid]['tags'], None, {}) for wid in chosen}
+    todo = {wid: SONGS.get(wid) or (WORKS[wid]['title'], WORKS[wid]['by'], WORKS[wid]['tags'], WORKS[wid].get('words'), WORKS[wid].get('typos', {})) for wid in chosen}
+
+def learnt_words(wid):
+    """A work's words as all its uploads write them (data/library/converted.json), for a work marked "join": the
+    syllables of a word joined by "-" in any upload, so an upload that splits one ("ac quain tance") is joined again."""
+    conv = learnt_words.conv = getattr(learnt_words, 'conv', None) or json.load(open(os.path.join(d, 'converted.json')))
+    out = set()
+    for u in conv.get(wid, []):
+        cur = ''
+        for line in (u.get('text') or '').split('\n'):
+            if not line.startswith('W '):
+                continue
+            for t in line[2:].split():
+                if t in ('_', '-'):
+                    continue
+                t = re.sub(r"^\d+\.?(?=[A-Za-z’'])", '', t)
+                cur += letters(t)
+                if not t.endswith('-'):
+                    if cur:
+                        out.add(cur)
+                    cur = ''
+    return out
 
 final, problems = [], {}
 for wid, (title, by, tags, verse, typos) in todo.items():
@@ -146,6 +169,8 @@ for wid, (title, by, tags, verse, typos) in todo.items():
         continue
     c = chosen[wid]
     vocab = {letters(w) for w in re.findall(r"[A-Za-z'’ë]+", verse or '')}
+    if not vocab and REVIEW and WORKS.get(wid, {}).get('join'):
+        vocab = learnt_words(wid)
     report = []
     lines = []
     for line in c['text'].split('\n'):
@@ -154,6 +179,19 @@ for wid, (title, by, tags, verse, typos) in todo.items():
         if wid in VERSE_REPEATS and not REVIEW:
             line = line.replace('{|:}', '').replace('{:|}', '')
         lines.append(unglue(line))
+    # A work's "fixes" in library-works.json: [as written, as it should be] in its W rows, where a syllable was put
+    # under the wrong part's note (Man of Sorrows' "a", under the altos). Only words: library-check.ts proves it.
+    for a, b in (WORKS.get(wid, {}).get('fixes') or []) if REVIEW else []:
+        hits = [i for i, l in enumerate(lines) if l.startswith('W ') and a in l]
+        if not hits:
+            report.append(f'fix not found: {a}')
+        for i in hits:
+            lines[i] = lines[i].replace(a, b)
+    if not vocab and typos:
+        def one(t):
+            m = re.match(r"^(.*?)([.,;:!?]*-?)$", t)
+            return typos.get(m.group(1), m.group(1)) + m.group(2)
+        lines = ['W ' + ' '.join(one(t) for t in l[2:].split(' ')) if l.startswith('W ') else l for l in lines]
     # Each part's W rows (a W row belongs to the part row above it), joined across the lines.
     by_part, part = {}, None
     for i, line in enumerate(lines):
