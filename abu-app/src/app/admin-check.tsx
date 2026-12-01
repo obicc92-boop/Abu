@@ -529,6 +529,7 @@ export default function AdminCheckScreen() {
                   flagProblems
                   barActions={lineBarActions}
                   accompaniment={lineAccOn && lineAcc ? { label: lineAcc.label, only: lineAccOnly } : null}
+                  tempo={player.tempo}
                 />
                 {lineAcc ? (
                   <Pressable onPress={() => player.setAccOn(!lineAccOn)} accessibilityRole="switch" accessibilityState={{ checked: lineAccOn }} hitSlop={6}>
