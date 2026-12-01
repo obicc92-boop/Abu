@@ -115,6 +115,11 @@ interface ScoreProps {
    * 21 November 2026: "Fix the bars marked in red" with none to be seen).
    */
   flagProblems?: boolean;
+  /**
+   * The song's accompaniment, when it plays (src/solfa/accompaniment.ts): named in the key to the colours, and where
+   * it plays alone (an introduction, an interlude, a close) a block over the parts' rests, "Piano · intro".
+   */
+  accompaniment?: { label: string; only: { from: number; to: number }[] } | null;
 }
 
 /**
@@ -123,7 +128,22 @@ interface ScoreProps {
  * a letter that could be read as a note, with a key to the colours on top.
  * Layout comes from src/score/layout.ts (a port of scoreHTML in the prototype).
  */
-export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, theme = 'player', size = 12.5, transpose = 0, mine = null, barActions, open, flagProblems = false }: ScoreProps) {
+export function Score({
+  song,
+  activeBeat,
+  silent,
+  only,
+  maxBeats,
+  onActiveLine,
+  theme = 'player',
+  size = 12.5,
+  transpose = 0,
+  mine = null,
+  barActions,
+  open,
+  flagProblems = false,
+  accompaniment = null,
+}: ScoreProps) {
   const { scheme, colors } = useTheme();
   const big = theme !== 'player';
   const shown = only && song.parts.includes(only) ? [only] : song.parts;
@@ -215,6 +235,21 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
     if (line) follow.current?.(line);
   }, [activeId]);
 
+  // Where only the accompaniment plays, on each line: the beats there, and whether it's the song's start, end or
+  // in between.
+  const aloneOf = (s: { start: number; beats: number }): AccAlone[] | undefined => {
+    if (!accompaniment?.only.length) return undefined;
+    const end = s.start + s.beats;
+    const here = accompaniment.only
+      .filter((r) => r.from < end && r.to > s.start)
+      .map((r) => ({
+        from: Math.max(r.from, s.start),
+        to: Math.min(r.to, end),
+        label: accompaniment.label,
+        kind: (r.from <= 0 ? 'intro' : r.to >= song.total ? 'close' : 'interlude') as AccAlone['kind'],
+      }));
+    return here.length ? here : undefined;
+  };
   return (
     <View
       style={[styles.score, big && { gap: 14 }]}
@@ -234,6 +269,12 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
               </Text>
             </View>
           ))}
+          {accompaniment ? (
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDot, styles.accDot, { backgroundColor: palette.dark ? ACC_INK.dark : ACC_INK.light }]} />
+              <Text style={[styles.legendText, { color: palette.dark ? ACC_INK.dark : ACC_INK.light, fontSize: big ? 13 : 12 }]}>{accompaniment.label}</Text>
+            </View>
+          ) : null}
         </View>
       ) : null}
       {withOpen(
@@ -257,6 +298,7 @@ export function Score({ song, activeBeat, silent, only, maxBeats, onActiveLine, 
                 canEdit={!!barActions?.edit}
                 onBar={onBar}
                 flags={flagsOf?.[s.id]}
+                alone={aloneOf(s)}
               />
               {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} /> : null}
             </View>
@@ -371,7 +413,20 @@ const useToolStyles = makeStyles((colors) => ({
   numberPlain: { paddingLeft: 2 },
 }));
 
+/** Where only the accompaniment plays on a line (see ScoreProps.accompaniment). */
+interface AccAlone {
+  from: number;
+  to: number;
+  label: string;
+  kind: 'intro' | 'interlude' | 'close';
+}
+
+/** The accompaniment's colour in the key and its blocks: a warm grey, apart from the parts'. */
+const ACC_INK = { dark: '#E2DCCF', light: '#6E675C' };
+
 interface SystemProps {
+  /** Stretches where only the accompaniment plays, drawn over the parts' rests. */
+  alone?: AccAlone[];
   system: ScoreSystem;
   activeBeat: number;
   silent?: Readonly<Record<string, boolean>>;
@@ -421,7 +476,7 @@ const BAR_ACTIONS = [
 
 /** One line of the score. Memoised: only the line being played re-renders each beat. */
 const System = memo(function System(props: SystemProps) {
-  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar } = props;
+  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone } = props;
   const { onCell, onEdge, placeholders, flags, numbers, label } = props;
   const toolStyles = useToolStyles();
   const colors = useColors();
@@ -638,6 +693,34 @@ const System = memo(function System(props: SystemProps) {
       </>
     );
   };
+  // Where only the accompaniment plays: a block over the parts' rests, under the bars to tap.
+  const accBlocks = alone?.length ? (
+    <View style={[StyleSheet.absoluteFill, styles.line, styles.accLayer]} pointerEvents="none">
+      <View style={{ width: edge.width + edge.gap }} />
+      {alone.map((a, k) => {
+        const before = widthsSpan(widths, k === 0 ? 0 : Math.round(alone[k - 1].to - start), Math.round(a.from - start));
+        const flex = widthsSpan(widths, Math.round(a.from - start), Math.round(a.to - start));
+        const dark = palette.dark;
+        return [
+          before > 0 ? <View key={`gap${k}`} style={{ flex: before }} /> : null,
+          <View
+            key={`acc${k}`}
+            style={[styles.accBlock, { flex, backgroundColor: dark ? '#2B1D16' : '#FFF1EA', borderColor: dark ? 'rgba(255,138,91,0.55)' : '#F3B79C' }]}
+            accessible
+            accessibilityLabel={`${a.label} ${a.kind === 'intro' ? 'introduction' : a.kind === 'close' ? 'ending' : 'interlude'}: the voices rest`}
+          >
+            <Text style={[styles.accName, { color: dark ? '#FFD2BF' : '#A8360F', fontSize: big ? 15 : 12.5 }]} numberOfLines={1}>
+              {a.label}
+            </Text>
+            <Text style={[styles.accKind, { color: dark ? '#FFB08F' : '#C2552B', fontSize: big ? 13 : 11 }]} numberOfLines={1}>
+              {a.kind === 'intro' ? 'intro' : a.kind === 'close' ? 'ending' : 'plays'}
+            </Text>
+          </View>,
+        ];
+      })}
+      <View style={{ flex: widthsSpan(widths, Math.round(alone[alone.length - 1].to - start), widths.length) || 0.0001 }} />
+    </View>
+  ) : null;
   const body = bars?.length ? (
     <View style={[styles.lines, big && styles.linesBig]}>
       {/* Behind the notes: the bar tapped, lit across the line. */}
@@ -649,6 +732,7 @@ const System = memo(function System(props: SystemProps) {
         </View>
       ) : null}
       {lines}
+      {accBlocks}
       {/* Over the notes: each bar, to tap. */}
       <View style={[StyleSheet.absoluteFill, styles.line]}>
         {overBars((b, flex) => (
@@ -665,6 +749,11 @@ const System = memo(function System(props: SystemProps) {
           />
         ))}
       </View>
+    </View>
+  ) : accBlocks ? (
+    <View style={[styles.lines, big && styles.linesBig]}>
+      {lines}
+      {accBlocks}
     </View>
   ) : (
     lines
@@ -1066,6 +1155,11 @@ const styles = StyleSheet.create({
   legendDot: { width: 10, height: 10, borderRadius: 5 },
   legendText: { fontFamily: fonts.bold },
   legendMine: { fontFamily: fonts.heavy },
+  accDot: { borderRadius: 3 },
+  accLayer: { zIndex: 1 },
+  accBlock: { minWidth: 0, borderWidth: 1, borderRadius: 10, marginVertical: 2, marginHorizontal: 2, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 2 },
+  accName: { fontFamily: fonts.heavy },
+  accKind: { fontFamily: fonts.bold },
   heading: {
     fontFamily: fonts.heavy,
     fontSize: 11,

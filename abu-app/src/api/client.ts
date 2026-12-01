@@ -6,6 +6,8 @@ import { authCookie } from '@/auth/client';
 
 import { dayKey } from '@/lib/dates';
 
+import type { Accompaniment } from '@/solfa';
+
 import { API_URL, SITE_URL } from './config';
 
 export type GroupType = 'catholic' | 'anglican' | 'pentecostal' | 'band' | 'personal';
@@ -673,6 +675,23 @@ export const api = {
     return request<Song>(`/songs/${id}/sheet`, { method: 'PUT', body, headers: { 'Content-Type': picked.type } });
   },
   removeSheet: (id: string) => request<Song>(`/songs/${id}/sheet`, { method: 'DELETE' }),
+  /** The pictures of a song's original sheet, line by line (For the pianist): lineSheetUrl(key). */
+  songLines: (id: string) => request<{ line: number; key: string; width: number; height: number }[]>(`/songs/${encodeURIComponent(id)}/lines`),
+  /** A song's accompaniment (src/solfa/accompaniment.ts); null when it has none. */
+  accompaniment: async (id: string): Promise<(Accompaniment & { checked: boolean }) | null> => {
+    try {
+      return await request<Accompaniment & { checked: boolean }>(`/songs/${encodeURIComponent(id)}/accompaniment`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  /** Keeps a song's accompaniment (a MusicXML file's piano, as the song is saved). */
+  putAccompaniment: (id: string, acc: Accompaniment) => request<{ ok: true }>(`/songs/${encodeURIComponent(id)}/accompaniment`, json('PUT', acc)),
+  /** Takes a song's accompaniment off (an admin's "Turn it off"). */
+  removeAccompaniment: (id: string) => request<{ ok: true }>(`/songs/${encodeURIComponent(id)}/accompaniment`, { method: 'DELETE' }),
+  /** An admin's "Sounds right" on a song's accompaniment, or taken back. */
+  checkAccompaniment: (id: string, ok: boolean) => request<{ ok: true }>(`/admin/songs/${encodeURIComponent(id)}/accompaniment/check`, { method: ok ? 'POST' : 'DELETE' }),
   /** A scanned song's line picture (line counted from 1, in the song's order), put as the song is saved. */
   putSheetLine: (id: string, line: number, picture: { blob: Blob; width: number; height: number }, kind: 'hand' | 'typed' | 'staff' | null) =>
     request<{ ok: true }>(

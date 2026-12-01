@@ -216,6 +216,35 @@ describe('Songs with their original sheet line by line', () => {
     expect((await put(1, emeka.cookie)).status).toBe(409);
   });
 
+  it('have their accompaniment listened to as well, before they go live', async () => {
+    const { emeka, adaeze, tobi, group, admin } = await choir();
+    await send('/me', 'GET', admin.cookie);
+    const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'With piano', solfa: TWO_LINES, shared_from_group: group.id, audience: 'everyone' })).body;
+    await env.DB.prepare('insert into song_line_sheets (song_id, line, sheet_key, width, height) values (?, 1, ?, 1600, 400)').bind(song.id, `lines/${song.id}/1-a.png`).run();
+    const piano = { source: 'score', label: 'Piano', instrument: 'piano', notes: [[0, 2, 0], [0, 2, 4], [2, 1, 7]] };
+    // Put by whoever can edit it; a bad one, or an outsider, is refused.
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, { ...piano, notes: [[0, -1, 0]] })).status).toBe(400);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', tobi.cookie, piano)).status).toBe(404);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, piano)).status).toBe(200);
+    // Heard by the group meanwhile.
+    expect((await send<{ notes: number[][]; checked: boolean }>(`/songs/${song.id}/accompaniment`, 'GET', adaeze.cookie)).body).toMatchObject({ label: 'Piano', checked: false, notes: piano.notes });
+    // One more to check: its line, its verses and its accompaniment.
+    const queued = async () => (await send<{ waiting: (Song & { sheet_lines: number; lines_checked: number })[] }>('/admin/songs', 'GET', admin.cookie)).body.waiting.find((x) => x.id === song.id)!;
+    expect(await queued()).toMatchObject({ sheet_lines: 3, lines_checked: 0 });
+    await send(`/admin/songs/${song.id}/lines/1/check`, 'POST', admin.cookie, { text: LINE_1 });
+    await send(`/admin/songs/${song.id}/lines/0/check`, 'POST', admin.cookie, { text: VERSES });
+    expect((await send<{ error: string }>(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).body.error).toContain('2 of 3 checked');
+    expect((await send(`/admin/songs/${song.id}/accompaniment/check`, 'POST', emeka.cookie)).status).toBe(403);
+    await send(`/admin/songs/${song.id}/accompaniment/check`, 'POST', admin.cookie);
+    expect(await queued()).toMatchObject({ lines_checked: 3 });
+    expect((await send(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).status).toBe(200);
+    // Live: heard by anyone; changed only by an admin, who can also turn it off.
+    expect((await send(`/songs/${song.id}/accompaniment`, 'GET', undefined)).status).toBe(200);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, piano)).status).toBe(403);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'DELETE', admin.cookie)).status).toBe(200);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'GET', undefined)).status).toBe(404);
+  });
+
   it('are never put live by being saved, even by an admin whose song it is; nor shown on other admins’ Home meanwhile', async () => {
     const { admin, emeka, group } = await choir();
     await send('/me', 'GET', admin.cookie);

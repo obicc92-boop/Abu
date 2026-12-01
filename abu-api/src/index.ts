@@ -59,6 +59,7 @@ import {
   type AttendanceStatus,
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
+import { checkAccompaniment, getAccompaniment, putAccompaniment, removeAccompaniment } from './domain/accompaniment';
 import { checkLine as checkSheetLine, LINE_KINDS, lineSheetKeys, putLineSheet, sheetCheck, uncheckLine, type LineKind } from './domain/line-checks';
 import {
   chatDetails,
@@ -716,6 +717,24 @@ app.put('/songs/:id/lines/:line', signedIn, async (c) => {
   return c.json({ ok: true, key });
 });
 
+/** The pictures of a song's original sheet, line by line (For the pianist), for whoever can see the song. */
+app.get('/songs/:id/lines', async (c) => {
+  await getSong(c.env.DB, c.req.param('id'), await viewer(c));
+  const { lines } = await sheetCheck(c.env.DB, c.req.param('id'));
+  return c.json(lines.map(({ line, key, width, height }) => ({ line, key, width, height })));
+});
+
+/** A song's accompaniment (src/domain/accompaniment.ts): heard by whoever can see the song. */
+app.get('/songs/:id/accompaniment', async (c) => c.json(await getAccompaniment(c.env.DB, await viewer(c), c.req.param('id'))));
+app.put('/songs/:id/accompaniment', signedIn, async (c) => {
+  await putAccompaniment(c.env.DB, c.get('userId'), c.req.param('id'), await body(c), c.get('admin'));
+  return c.json({ ok: true });
+});
+app.delete('/songs/:id/accompaniment', signedIn, async (c) => {
+  await removeAccompaniment(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'));
+  return c.json({ ok: true });
+});
+
 /** Checking a song line by line against its original sheet before it goes live (src/domain/line-checks.ts). */
 app.get('/admin/songs/:id/lines', adminOnly, async (c) => c.json(await sheetCheck(c.env.DB, c.req.param('id'))));
 const lineNumber = (raw: string) => {
@@ -732,6 +751,15 @@ app.post('/admin/songs/:id/lines/:line/check', adminOnly, async (c) => {
 });
 app.delete('/admin/songs/:id/lines/:line/check', adminOnly, async (c) => {
   await uncheckLine(c.env.DB, c.req.param('id'), lineNumber(c.req.param('line')));
+  return c.json({ ok: true });
+});
+/** An admin's "Sounds right" on a song's accompaniment, or taken back. */
+app.post('/admin/songs/:id/accompaniment/check', adminOnly, async (c) => {
+  await checkAccompaniment(c.env.DB, c.get('userId'), c.req.param('id'), true);
+  return c.json({ ok: true });
+});
+app.delete('/admin/songs/:id/accompaniment/check', adminOnly, async (c) => {
+  await checkAccompaniment(c.env.DB, c.get('userId'), c.req.param('id'), false);
   return c.json({ ok: true });
 });
 app.post('/admin/songs/:id/decline', adminOnly, async (c) => {

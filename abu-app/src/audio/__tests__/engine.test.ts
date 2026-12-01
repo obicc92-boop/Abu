@@ -279,6 +279,58 @@ describe('SongPlayer', () => {
     expect(partGain()).toEqual([0, 0, 0.15, 0]);
   });
 
+  describe('with its accompaniment', () => {
+    // Old Hundredth in G (doh G4): doh and me (a G chord's G4 and B4) on beat 0, soh on beat 1.
+    const piano = { notes: [[0, 1, 0], [0, 1, 4], [1, 1, 7]] as [number, number, number][] };
+    const withPiano = () => {
+      const t = setup();
+      t.player.load(t.song, 7, piano);
+      t.player.setTempo(60);
+      return t;
+    };
+
+    it('plays it along with the voices, from doh where it sounds', async () => {
+      const { ctx, player, advance } = withPiano();
+      expect(player.hasAccompaniment).toBe(true);
+      await player.play();
+      // The voices (G4, D4, B3, G2) and the accompaniment's G4 and B4.
+      expect(pitchesAt(ctx, 0.08)).toEqual([round(midiToHz(71)), 392, 293.66, 246.94, 98]);
+      advance(1.2);
+      expect(pitchesAt(ctx, 1.08)).toContain(round(midiToHz(74))); // its soh, D5
+    });
+
+    it('moves with the key, and can be turned off', async () => {
+      const { ctx, player } = withPiano();
+      player.setTranspose(2);
+      player.setAccompaniment({ on: false, instrument: 'piano', level: 1 });
+      await player.play();
+      expect(pitchesAt(ctx, 0.08)).not.toContain(round(midiToHz(73)));
+      player.stop();
+      player.setAccompaniment({ on: true, instrument: 'piano', level: 1 });
+      await player.play();
+      expect(pitchesAt(ctx, ctx.currentTime + 0.08)).toContain(round(midiToHz(73))); // B4 up a tone: C#5
+    });
+
+    it('plays the organ as its pipes: the note and its octaves', async () => {
+      const { ctx, player } = withPiano();
+      player.setAccompaniment({ on: true, instrument: 'organ', level: 1 });
+      await player.play();
+      const g = midiToHz(67);
+      expect(pitchesAt(ctx, 0.08)).toEqual(expect.arrayContaining([g, g * 2, g * 3, g * 4].map(round)));
+    });
+
+    it('has its own volume under the voices, and the mix', async () => {
+      const { ctx, player } = withPiano();
+      await player.play();
+      const accGain = () => round(ctx.gains[5].gain.value);
+      expect(accGain()).toBe(0.12);
+      player.setAccompaniment({ on: true, instrument: 'piano', level: 0.5 });
+      expect(accGain()).toBe(0.06);
+      player.setMix({ muted: {}, solo: 'S', mine: null, focus: false });
+      expect(accGain()).toBe(0);
+    });
+  });
+
   it('says so when there is no sound', async () => {
     const player = new SongPlayer(() => null);
     player.load(parseSolfa(OLD100, { time: '4/4' }));

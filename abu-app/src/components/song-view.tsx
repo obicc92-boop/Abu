@@ -9,11 +9,12 @@ import { partLevel } from '@/audio/engine';
 import { useSongPage } from '@/audio/now-playing';
 import { DEMO_SONGS, type DemoSong } from '@/data/demo-songs';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
-import { KEY_NAMES, mod12, parseSolfa } from '@/solfa';
+import { ACC_PART, accompanimentOnly, KEY_NAMES, mod12, parseSolfa } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
+import { AccompanimentRow, AccompanimentSheet } from './accompaniment';
 import { CoverArt, type CoverSong } from './cover-art';
 import { useFollowLine } from './follow-line';
 import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
@@ -98,6 +99,12 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   const mine = useQuery({ queryKey: ['songForMe', song.id], queryFn: () => api.songForMe(song.id), enabled: status === 'signedIn' && !!apiSong });
   const bars = useMemo(() => songBars(parsed), [parsed]);
   const [fromBar, setFromBar] = useState<number | null>(null);
+  // Its accompaniment (src/components/accompaniment.tsx): the same fetch the player makes, for where it plays alone;
+  // and its sheet's lines, for For the pianist.
+  const accData = useQuery({ queryKey: ['accompaniment', song.id], queryFn: () => api.accompaniment(song.id), enabled: !!apiSong, staleTime: 60_000 }).data ?? null;
+  const sheetLines = useQuery({ queryKey: ['song-lines', song.id], queryFn: () => api.songLines(song.id), enabled: !!apiSong && !!accData }).data ?? [];
+  const accOnly = useMemo(() => (accData ? accompanimentOnly(parsed, accData) : []), [parsed, accData]);
+  const [accOpen, setAccOpen] = useState(false);
   const barActions: BarActions = {
     canPlay: true,
     playFrom: (beat) => {
@@ -133,10 +140,33 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           transpose={p.transpose}
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
+          accompaniment={p.accompaniment?.on && accData ? { label: accData.label, only: accOnly } : null}
         />
         <Verses verses={parsed.extraVerses} ink={colors.ink} muted={colors.muted} />
 
         <PartMixer parts={parsed.parts} mix={p.mix} onMute={p.toggleMute} onSolo={p.toggleSolo} onMine={p.setMine} />
+        {p.accompaniment ? (
+          <>
+            <AccompanimentRow acc={p.accompaniment} onToggle={p.setAccOn} onOptions={() => setAccOpen(true)} />
+            <AccompanimentSheet
+              open={accOpen}
+              onClose={() => setAccOpen(false)}
+              acc={p.accompaniment}
+              onInstrument={p.setAccInstrument}
+              onLevel={p.setAccLevel}
+              alone={p.mix.solo === ACC_PART}
+              onAlone={() => p.toggleSolo(ACC_PART)}
+              onPianist={
+                sheetLines.length
+                  ? () => {
+                      setAccOpen(false);
+                      router.push({ pathname: '/pianist', params: { id: song.id } });
+                    }
+                  : undefined
+              }
+            />
+          </>
+        ) : null}
         {parsed.parts.length > 1 ? (
           <ToggleRow label="Focus my part" hint="(others softer)" value={p.mix.focus} onChange={p.toggleFocus} />
         ) : null}

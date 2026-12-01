@@ -13,7 +13,22 @@
  * Works on any AudioContextLike, so the same code runs on the web (browser
  * Web Audio) and on phones (react-native-audio-api).
  */
-import { dohAt, dohTimeline, midiToHz, noteMidi, orderLength, playOrder, type DohPoint, type NoteEvent, type ParsedSong, type Segment } from '@/solfa';
+import {
+  ACC_PART,
+  accompanimentEvents,
+  dohAt,
+  dohTimeline,
+  midiToHz,
+  noteMidi,
+  orderLength,
+  playOrder,
+  type AccInstrument,
+  type Accompaniment,
+  type DohPoint,
+  type NoteEvent,
+  type ParsedSong,
+  type Segment,
+} from '@/solfa';
 
 import {
   FULL_LOUDNESS,
@@ -51,12 +66,34 @@ export const MIN_TEMPO = 40;
 export const MAX_TEMPO = 180;
 export const MAX_TRANSPOSE = 6;
 
-/** Two slightly detuned saws and a triangle: [type, detune in cents, level]. */
-const OSCILLATORS: readonly [string, number, number][] = [
-  ['sawtooth', -6, 0.33],
-  ['sawtooth', 6, 0.33],
-  ['triangle', 0, 0.6],
+/** Two slightly detuned saws and a triangle: [type, detune in cents, level, times the note's pitch]. */
+const OSCILLATORS: readonly Partial4[] = [
+  ['sawtooth', -6, 0.33, 1],
+  ['sawtooth', 6, 0.33, 1],
+  ['triangle', 0, 0.6, 1],
 ];
+/**
+ * The accompaniment's organ: a pipe organ's stops drawn as pure tones at the note and its octaves and fifths (8', 4',
+ * 2 2/3', 2'), with a little shimmer on the high one. No recording needed.
+ */
+const ORGAN: readonly Partial4[] = [
+  ['sine', 0, 0.5, 1],
+  ['sine', 0, 0.32, 2],
+  ['sine', 0, 0.14, 3],
+  ['sine', 0, 0.12, 4],
+  ['sine', 4, 0.05, 8],
+];
+type Partial4 = readonly [type: string, detune: number, level: number, ratio: number];
+
+/** The accompaniment's volume under the voices at its default loudness (1): softer than one part. */
+export const ACC_BASE = 0.12;
+
+/** How the accompaniment plays (src/solfa/accompaniment.ts): on or off, on what, and how loud (0 to 1.5). */
+export interface AccSettings {
+  on: boolean;
+  instrument: AccInstrument;
+  level: number;
+}
 
 export interface MixSettings {
   muted: Record<string, boolean>;
@@ -175,6 +212,9 @@ export class SongPlayer {
   instrument: Instrument = 'synth';
   /** Whether this play reaching the song's end is a play-through (see PlayOptions.counts), to carry on with after a pause. */
   counting = true;
+  /** The song's accompaniment as notes, played as one more part (ACC_PART); none when it has none. */
+  private acc: NoteEvent[] = [];
+  accompaniment: AccSettings = { on: true, instrument: 'piano', level: 1 };
 
   /** `library` loads the recorded instruments: the app's shared one, unless a test gives its own. */
   constructor(
@@ -183,11 +223,15 @@ export class SongPlayer {
     private readonly library: SoundLibrary = sounds,
   ) {}
 
-  /** `fallbackKey` is the song record's doh (semitones above C), used when the sol-fa has no key line. */
-  load(song: ParsedSong, fallbackKey = 0): void {
+  /**
+   * `fallbackKey` is the song record's doh (semitones above C), used when the sol-fa has no key line. `acc`: its
+   * accompaniment, played along as one more part.
+   */
+  load(song: ParsedSong, fallbackKey = 0, acc: Pick<Accompaniment, 'notes'> | null = null): void {
     this.stop();
     this.song = song;
-    this.doh = Object.fromEntries(song.parts.map((p) => [p, dohTimeline(song, fallbackKey, p)]));
+    this.setAccompanimentNotes(acc);
+    this.doh = Object.fromEntries([...song.parts, ACC_PART].map((p) => [p, dohTimeline(song, fallbackKey, p)]));
     this.loud = loudnessCurve(song);
     // Measured from the tempo the player starts at, so with the person's tempo left alone a mark plays at its own speed.
     this.pace = tempoCurve(song, defaultTempo(song));
@@ -222,6 +266,37 @@ export class SongPlayer {
   setMix(mix: MixSettings): void {
     this.mix = mix;
     this.applyLevels();
+  }
+
+  /** The accompaniment on or off, on piano, organ or strings, softer or louder: from the next note. */
+  setAccompaniment(settings: AccSettings): void {
+    this.accompaniment = { ...settings, level: clamp(settings.level, 0, 1.5) };
+    if (this.ctx && settings.instrument !== 'organ') void this.library.load(this.ctx, settings.instrument);
+    this.applyLevels();
+  }
+
+  /**
+   * The song's accompaniment, arriving after it loaded (fetched beside it): it joins in from the next beat without
+   * stopping what's playing.
+   */
+  setAccompanimentNotes(acc: Pick<Accompaniment, 'notes'> | null): void {
+    this.acc = acc ? accompanimentEvents(acc) : [];
+    this.applyLevels();
+  }
+
+  /** Whether the song loaded has an accompaniment. */
+  get hasAccompaniment(): boolean {
+    return this.acc.length > 0;
+  }
+
+  /** The parts played: the song's, and its accompaniment when it has one and it's on. */
+  private playedParts(): string[] {
+    const parts = this.song?.parts ?? [];
+    return this.acc.length && this.accompaniment.on ? [...parts, ACC_PART] : parts;
+  }
+
+  private eventsOf(part: string): NoteEvent[] {
+    return part === ACC_PART ? this.acc : (this.song?.events[part] ?? []);
   }
 
   /**
@@ -318,6 +393,7 @@ export class SongPlayer {
     const ctx = this.ctx;
     // Not waited for: the synth plays until the recordings are ready.
     void this.library.load(ctx, this.instrument);
+    if (this.acc.length && this.accompaniment.instrument !== 'organ') void this.library.load(ctx, this.accompaniment.instrument);
     this.playing = true;
     this.range = looping;
     this.until = looping || opts.until === undefined ? null : opts.until;
@@ -440,9 +516,10 @@ export class SongPlayer {
     recorded: LoadedInstrument | null,
   ): void {
     const ctx = this.ctx!;
-    const song = this.song!;
-    for (const part of song.parts) {
-      const events = song.events[part];
+    const accSound = this.accompaniment.instrument === 'organ' ? null : this.library.loaded(ctx, this.accompaniment.instrument);
+    for (const part of this.playedParts()) {
+      const events = this.eventsOf(part);
+      const acc = part === ACC_PART;
       let i = ptr[part] ?? 0;
       while (i < events.length && events[i].start < Math.min(horizon, end)) {
         const e = events[i];
@@ -463,7 +540,13 @@ export class SongPlayer {
             ...(from ? { attack: from } : {}),
             ...(into ? { release: into } : {}),
           };
-          if (recorded) this.recording(part, recorded, midi, Math.max(t, ctx.currentTime), len, shape);
+          // The accompaniment on its own instrument: the organ drawn by the synth, piano or strings recorded (the
+          // synth until they're loaded).
+          if (acc && this.accompaniment.instrument === 'organ') this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape, ORGAN);
+          else if (acc) {
+            if (accSound) this.recording(part, accSound, midi, Math.max(t, ctx.currentTime), len, shape);
+            else this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape);
+          } else if (recorded) this.recording(part, recorded, midi, Math.max(t, ctx.currentTime), len, shape);
           else this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape);
         }
         i++;
@@ -494,6 +577,7 @@ export class SongPlayer {
     t: number,
     len: number,
     { peak = 1, end = peak, attack = ATTACK_S, release = RELEASE_S }: NoteShape = {},
+    sound: readonly Partial4[] = OSCILLATORS,
   ): void {
     const c = this.ctx!;
     const env = c.createGain();
@@ -505,17 +589,17 @@ export class SongPlayer {
     env.gain.linearRampToValueAtTime(0, t + len);
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = midi < 52 ? 900 : 1500;
+    lp.frequency.value = sound === ORGAN ? 4000 : midi < 52 ? 900 : 1500;
     lp.Q.value = 0.5;
     env.connect(lp);
     lp.connect(this.gainFor(part));
 
     const hz = midiToHz(midi);
     let ended = 0;
-    for (const [type, detune, level] of OSCILLATORS) {
+    for (const [type, detune, level, ratio] of sound) {
       const osc = c.createOscillator();
       osc.type = type;
-      osc.frequency.value = hz;
+      osc.frequency.value = hz * ratio;
       osc.detune.value = detune;
       const og = c.createGain();
       og.gain.value = level;
@@ -525,7 +609,7 @@ export class SongPlayer {
         this.live.delete(osc);
         osc.disconnect();
         og.disconnect();
-        if (++ended === OSCILLATORS.length) {
+        if (++ended === sound.length) {
           env.disconnect();
           lp.disconnect();
         }
@@ -595,20 +679,22 @@ export class SongPlayer {
 
   private applyLevels(): void {
     if (!this.ctx || !this.song) return;
-    for (const part of this.song.parts) this.applyLevel(part, this.gainFor(part));
+    for (const part of [...this.song.parts, ...(this.acc.length ? [ACC_PART] : [])]) this.applyLevel(part, this.gainFor(part));
   }
 
   private applyLevel(part: string, g: GainNodeLike): void {
-    const level = partLevel(part, this.mix) * (PART_BASE[part] ?? DEFAULT_BASE);
+    const base = part === ACC_PART ? (this.accompaniment.on ? ACC_BASE * this.accompaniment.level : 0) : (PART_BASE[part] ?? DEFAULT_BASE);
+    const level = partLevel(part, this.mix) * base;
     g.gain.setTargetAtTime(level, this.ctx!.currentTime, 0.03);
   }
 
   private pointersFrom(beat: number): Record<string, number> {
     const ptr: Record<string, number> = {};
     if (!this.song) return ptr;
-    for (const part of this.song.parts) {
-      const i = this.song.events[part].findIndex((e) => e.start >= beat - 1e-6);
-      ptr[part] = i < 0 ? this.song.events[part].length : i;
+    for (const part of [...this.song.parts, ACC_PART]) {
+      const events = this.eventsOf(part);
+      const i = events.findIndex((e) => e.start >= beat - 1e-6);
+      ptr[part] = i < 0 ? events.length : i;
     }
     return ptr;
   }

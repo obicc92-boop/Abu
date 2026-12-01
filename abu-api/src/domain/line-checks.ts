@@ -103,6 +103,12 @@ export async function linesChecked(db: D1Database, songId: string): Promise<{ li
   let lines = r?.lines ?? 0;
   let checked = r?.checked ?? 0;
   if (lines) {
+    // Its accompaniment, if it has one, is listened to too (src/domain/accompaniment.ts).
+    const acc = await db.prepare('select checked_at from song_accompaniments where song_id = ?').bind(songId).first<{ checked_at: string | null }>();
+    if (acc) {
+      lines += 1;
+      if (acc.checked_at) checked += 1;
+    }
     const song = await db.prepare('select solfa from songs where id = ?').bind(songId).first<{ solfa: string }>();
     if (song && hasVerses(song.solfa)) {
       lines += 1;
