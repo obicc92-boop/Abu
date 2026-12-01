@@ -6,7 +6,7 @@
  *
  * Perform has no sound at all: going to Perform stops the song.
  */
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -52,7 +52,9 @@ const same = (a: NowPlayingSong | null, b: NowPlayingSong): a is NowPlayingSong 
 export function NowPlayingProvider({ children }: { children: ReactNode }) {
   const { status, group } = useSession();
   const [song, setSong] = useState<NowPlayingSong | null>(null);
-  const player = useSongPlayer(song?.parsed ?? null, song?.key ?? 0, group?.part ?? null, song ? `${song.id}:${song.solfa.length}` : undefined);
+  // A library song's accompaniment (src/solfa/accompaniment.ts), fetched beside it; none for a song only built in.
+  const acc = useQuery({ queryKey: ['accompaniment', song?.id], queryFn: () => api.accompaniment(song!.id), enabled: !!song?.countable, staleTime: 60_000 });
+  const player = useSongPlayer(song?.parsed ?? null, song?.key ?? 0, group?.part ?? null, song ? `${song.id}:${song.solfa.length}` : undefined, (song?.countable && acc.data) || null);
   const queryClient = useQueryClient();
 
   // The same song again carries on (its library copy arriving only updates its name and whether plays count).
@@ -149,6 +151,10 @@ const nothing = () => {};
 
 /** A song not open yet: still, at the start. */
 const IDLE: Player = {
+  accompaniment: null,
+  setAccOn: nothing,
+  setAccLevel: nothing,
+  setAccInstrument: nothing,
   beat: -1,
   playing: false,
   timesPlayed: 0,

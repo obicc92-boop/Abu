@@ -154,6 +154,15 @@ export interface Voices {
   layout: string;
 }
 
+/**
+ * The score's parts for instruments (piano, organ, strings) beside its voices: its accompaniment. None when every
+ * part is an instrument's (a hymn written for piano is the choir's four parts) or none is.
+ */
+export function accompanimentParts(score: XScore): XPart[] {
+  const sung = score.parts.filter((p) => !INSTRUMENT.test(p.name));
+  return sung.length && sung.length < score.parts.length ? score.parts.filter((p) => INSTRUMENT.test(p.name) && p.notes.some((n) => n.midi !== null)) : [];
+}
+
 export function findVoices(score: XScore): Voices {
   const sung = score.parts.filter((p) => !INSTRUMENT.test(p.name));
   // A hymn written for piano (one part named "Piano") is still the choir's four parts.

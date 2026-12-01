@@ -120,15 +120,16 @@ export function toSolfa(score: XScore, lines: VoiceLine[], opts: SolfaOptions = 
   return write(score, lines, opts, doh).out;
 }
 
-/** The sol-fa, with doh starting at `firstDoh` (else where SolfaScores puts it for the key), and where it started. */
-function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?: number): { out: SolfaText; start: { doh: number; semitone: number; until: number } } {
-  const problems: string[] = [];
+/**
+ * The score's bars in sol-fa beats (the time signature's beat), and where a time in the score (quarter notes from its
+ * start) falls in them. A short first bar (pickup) is padded at its start so its notes end on the barline. What
+ * doesn't fit one time a song goes in `problems`, if given. The voices and the accompaniment (src/musicxml/index.ts)
+ * both go by it.
+ */
+export function scoreBars(score: XScore, problems: string[] = []) {
   const time = score.times[0] ?? { at: 0, beats: 4, beatType: 4 };
-  if (score.times.some((t) => t.beats !== time.beats || t.beatType !== time.beatType)) problems.push('The time signature changes; SolfaScores keeps one time per song.');
   const beatQ = 4 / time.beatType;
   const bpb = time.beats;
-
-  // Bars in beats. A short first bar (pickup) is padded at its start so its notes end on the barline.
   const measures = score.measures.length ? score.measures : [{ start: 0, length: bpb * beatQ, number: '1', implicit: false }];
   const barBeats: number[] = [];
   const barStart: number[] = [];
@@ -152,6 +153,17 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
     const i = barOf(q);
     return barStart[i] + shift[i] + (q - measures[i].start) / beatQ;
   };
+  return { measures, barBeats, barStart, barOf, toBeat, beatQ, total: beatAt };
+}
+
+/** The sol-fa, with doh starting at `firstDoh` (else where SolfaScores puts it for the key), and where it started. */
+function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?: number): { out: SolfaText; start: { doh: number; semitone: number; until: number } } {
+  const problems: string[] = [];
+  const time = score.times[0] ?? { at: 0, beats: 4, beatType: 4 };
+  if (score.times.some((t) => t.beats !== time.beats || t.beatType !== time.beatType)) problems.push('The time signature changes; SolfaScores keeps one time per song.');
+  const beatQ = 4 / time.beatType;
+  const bpb = time.beats;
+  const { measures, barBeats, barStart, barOf, toBeat } = scoreBars(score, problems);
   /** The bar and the beat in it where a time falls. */
   const beatIn = (q: number): [bar: number, beat: number] => {
     const bar = barOf(q);

@@ -444,6 +444,8 @@ function Editor({
       // A scanned song's lines' pictures, each with its line: the admin checks it line by line against them, and
       // once checked they teach SolfaScores' readers (the owner, 30 November 2026). Only while every line of music
       // still has its picture (a line added or taken out here would pair them wrongly); never stops the save.
+      // A MusicXML file's accompaniment, kept with the new song (src/solfa/accompaniment.ts); never stops the save.
+      if (!editing && draft?.accompaniment) await api.putAccompaniment(saved.id, draft.accompaniment).catch((e: unknown) => console.warn('accompaniment:', e));
       const pictures = draft?.linePictures;
       if (!editing && pictures?.length && songPieces(solfa).filter((p) => p.kind === 'music').length === pictures.length) {
         for (const [i, picture] of pictures.entries()) {

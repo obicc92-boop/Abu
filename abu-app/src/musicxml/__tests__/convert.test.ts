@@ -404,6 +404,13 @@ describe('chords on one stem', () => {
     ]);
   });
 
+  it('keeps the piano beside the voices as the accompaniment, in beats and from doh', () => {
+    expect(musicXmlToSolfa(xml).accompaniment).toEqual({ source: 'score', label: 'Piano', instrument: 'piano', notes: [[0, 2, 24]] });
+    // A hymn written for piano alone is the choir's parts, with no accompaniment.
+    const pianoOnly = xml.replace('<part-name>Choir</part-name>', '<part-name>Piano RH</part-name>');
+    expect(musicXmlToSolfa(pianoOnly).accompaniment).toBeNull();
+  });
+
   it('splits each chord into an upper and a lower voice, leaving the piano out', () => {
     const { lines } = findVoices(readMusicXml(xml));
     expect(lines.map((l) => [l.part, l.notes.map((n) => n.midi)])).toEqual([

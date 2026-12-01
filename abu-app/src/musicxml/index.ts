@@ -5,14 +5,14 @@
  */
 import { strFromU8, unzipSync } from 'fflate';
 
-import { dohAt, dohTimeline, noteMidi, parseSolfa } from '../solfa';
+import { ACC_PART, dohAt, dohTimeline, instrumentFor, noteMidi, parseSolfa, type Accompaniment } from '../solfa';
 
 import { readMusicXml, type XScore } from './read';
-import { findVoices } from './satb';
-import { toSolfa, type SolfaOptions, type SolfaText } from './to-solfa';
+import { accompanimentParts, findVoices } from './satb';
+import { scoreBars, toSolfa, type SolfaOptions, type SolfaText } from './to-solfa';
 
 export { readMusicXml, type XClef, type XDirection, type XKey, type XMeasure, type XNote, type XPart, type XScore, type XTime } from './read';
-export { findVoices, type VoiceLine } from './satb';
+export { accompanimentParts, findVoices, type VoiceLine } from './satb';
 export { syllable, toSolfa, type SolfaLine, type SolfaOptions, type SolfaText } from './to-solfa';
 
 /** The MusicXML inside a compressed .mxl file (a zip with META-INF/container.xml). */
@@ -31,6 +31,8 @@ export interface Conversion extends SolfaText {
   /** What the check found, if anything. */
   mismatches: string[];
   layout: string;
+  /** The score's piano, organ or strings beside the voices, note for note; null without. */
+  accompaniment: Accompaniment | null;
 }
 
 export function musicXmlToSolfa(input: string | Uint8Array, opts: SolfaOptions = {}): Conversion {
@@ -44,8 +46,34 @@ export function scoreToSolfa(score: XScore, opts: SolfaOptions = {}): Conversion
   if (!voices.lines.length) throw new Error('No sung or played notes were found in this score.');
   const out = toSolfa(score, voices.lines, opts);
   const mismatches = checkText(out);
-  return { ...out, verified: mismatches.length === 0, mismatches, layout: voices.layout };
+  return { ...out, verified: mismatches.length === 0, mismatches, layout: voices.layout, accompaniment: accompanimentOf(score, out.text) };
 }
+
+/**
+ * The score's accompaniment (its parts for instruments beside the voices), every note in the song's beats as written
+ * and in semitones from doh where it sounds, as the player takes the sol-fa written for the voices (`text`).
+ */
+export function accompanimentOf(score: XScore, text: string): Accompaniment | null {
+  const parts = accompanimentParts(score);
+  if (!parts.length) return null;
+  const { toBeat, beatQ } = scoreBars(score);
+  const song = parseSolfa(text);
+  const doh = dohTimeline(song, 0, ACC_PART);
+  const notes: Accompaniment['notes'] = parts
+    .flatMap((p) => p.notes)
+    .filter((n) => n.midi !== null && n.dur > 0)
+    .map((n) => {
+      const start = round(toBeat(n.start));
+      return [start, round(n.dur / beatQ), n.midi! - dohAt(doh, start)] as [number, number, number];
+    })
+    .filter(([start]) => start >= 0 && start < song.total)
+    .sort((a, b) => a[0] - b[0] || a[2] - b[2]);
+  if (!notes.length) return null;
+  const label = parts[0].name.trim() || 'Piano';
+  return { source: 'score', label: label.slice(0, 60), instrument: instrumentFor(label), notes };
+}
+
+const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 const isZip = (b: Uint8Array) => b[0] === 0x50 && b[1] === 0x4b;
 

@@ -4,6 +4,8 @@
  */
 import type { PickedFile } from '@/api/client';
 
+import type { Accompaniment } from '@/solfa';
+
 export interface ScanDraft {
   title: string;
   composer: string;
@@ -24,6 +26,8 @@ export interface ScanDraft {
   linePictures?: { blob: Blob; width: number; height: number }[];
   /** What the sheet was: handwritten or typed sol-fa, or staff notation. */
   kind?: 'hand' | 'typed' | 'staff';
+  /** A MusicXML file's accompaniment (its piano or organ, note for note), kept with the song as it's saved. */
+  accompaniment?: Accompaniment;
 }
 
 let current: ScanDraft | null = null;

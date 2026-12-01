@@ -345,7 +345,8 @@ function Scanner() {
     try {
       const file = f.file ?? (await (await fetch(f.uri)).blob());
       const song = musicXmlToSolfa(new Uint8Array(await file.arrayBuffer()));
-      setPastedSolfa(song.text);
+      // Its piano or organ beside the voices goes with it, kept as the song's accompaniment when it's saved.
+      setPastedSolfa(song.text, song.accompaniment);
       router.push({ pathname: '/song-editor', params: { from: 'musicxml' } });
     } catch (e) {
       setError((e as Error).message || 'That MusicXML file couldn’t be read.');

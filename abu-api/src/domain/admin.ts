@@ -71,14 +71,25 @@ const COLUMNS = `s.id, s.title, s.composer, s.doh, s.time_signature, s.tags, s.c
      and exists (select 1 from song_line_sheets l where l.song_id = s.id and l.line = c.line)) as lines_checked,
   -- Its verses after the first (line 0 of the checks, src/domain/line-checks.ts), counted with its lines.
   (instr(lower(s.solfa), '[verses]') > 0) as has_verses,
-  exists (select 1 from song_line_checks c where c.song_id = s.id and c.line = 0 and instr(s.solfa, c.text) > 0) as verses_checked
+  exists (select 1 from song_line_checks c where c.song_id = s.id and c.line = 0 and instr(s.solfa, c.text) > 0) as verses_checked,
+  -- Its accompaniment, listened to as one more (src/domain/accompaniment.ts).
+  exists (select 1 from song_accompaniments a where a.song_id = s.id) as has_acc,
+  exists (select 1 from song_accompaniments a where a.song_id = s.id and a.checked_at is not null) as acc_checked
   from songs s left join profiles p on p.id = s.shared_by left join groups g on g.id = s.shared_from_group`;
 
-type Row = Omit<AdminSong, 'tags'> & { tags: string; has_verses: number; verses_checked: number };
-const toSong = ({ has_verses, verses_checked, ...r }: Row): AdminSong => {
-  // The verses after the first count as one more line to check, for a song checked against its sheet.
-  const verses = r.sheet_lines > 0 && !!has_verses;
-  return { ...r, tags: JSON.parse(r.tags), sheet_lines: r.sheet_lines + (verses ? 1 : 0), lines_checked: r.lines_checked + (verses && verses_checked ? 1 : 0) };
+type Row = Omit<AdminSong, 'tags'> & { tags: string; has_verses: number; verses_checked: number; has_acc: number; acc_checked: number };
+const toSong = ({ has_verses, verses_checked, has_acc, acc_checked, ...r }: Row): AdminSong => {
+  // The verses after the first, and the accompaniment, each count as one more line to check, for a song checked
+  // against its sheet.
+  const lined = r.sheet_lines > 0;
+  const verses = lined && !!has_verses;
+  const acc = lined && !!has_acc;
+  return {
+    ...r,
+    tags: JSON.parse(r.tags),
+    sheet_lines: r.sheet_lines + (verses ? 1 : 0) + (acc ? 1 : 0),
+    lines_checked: r.lines_checked + (verses && verses_checked ? 1 : 0) + (acc && acc_checked ? 1 : 0),
+  };
 };
 
 export async function adminQueue(db: D1Database, me: string): Promise<AdminQueue> {

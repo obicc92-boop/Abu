@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { ParsedSong } from '@/solfa';
+import type { AccInstrument, Accompaniment, ParsedSong } from '@/solfa';
+
+import { setAccPrefs, useAccPrefs } from './acc-setting';
 
 import { getAudioContext, NO_AUDIO_MESSAGE } from './context';
 import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace } from './engine';
@@ -31,7 +33,7 @@ let sounding: { stop(): void } | null = null;
  *   afresh, with its own tempo, key, mix and count of plays. A preview (the editor's) leaves it out, so typing
  *   keeps the tempo and mix.
  */
-export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: string | null = null, songId?: string) {
+export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: string | null = null, songId?: string, acc: Accompaniment | null = null) {
   const [beat, setBeat] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [timesPlayed, setTimesPlayed] = useState(0);
@@ -115,6 +117,14 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   const sound = useChosenSound();
   useEffect(() => player.setInstrument(sound), [player, sound]);
 
+  // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
+  // On and how loud are kept on the phone; the instrument starts as the score's, song by song.
+  useEffect(() => player.setAccompanimentNotes(acc), [player, acc]);
+  const accPrefs = useAccPrefs();
+  const [accChoice, setAccChoice] = useState<{ for: Accompaniment | null; instrument: AccInstrument } | null>(null);
+  const accInstrument = accChoice && accChoice.for === acc ? accChoice.instrument : (acc?.instrument ?? 'piano');
+  useEffect(() => player.setAccompaniment({ on: accPrefs.on, instrument: accInstrument, level: accPrefs.level }), [player, accPrefs, accInstrument]);
+
   /**
    * Starts the player at `from`, to the end or round `stretch`; `counts`: reaching the end is practice. Straight
    * from the tap, so browsers allow the sound.
@@ -160,6 +170,11 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   };
 
   return {
+    /** The song's accompaniment and how it plays; null without one. */
+    accompaniment: acc ? { source: acc.source, label: acc.label, on: accPrefs.on, level: accPrefs.level, instrument: accInstrument } : null,
+    setAccOn: (on: boolean) => setAccPrefs({ on }),
+    setAccLevel: (level: number) => setAccPrefs({ level }),
+    setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: acc, instrument }),
     beat,
     playing,
     timesPlayed,
