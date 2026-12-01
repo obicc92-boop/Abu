@@ -37,7 +37,9 @@ const plan = JSON.parse(readFileSync(join(dir, 'review-plan.json'), 'utf8')) as 
 mkdirSync(out, { recursive: true });
 
 // 1. MuseScore draws every score at once: a PDF, the pages as pictures, and the bars' boxes.
-const jobs = plan.map(({ work, mxl }) => {
+// --drawn: a score MuseScore has already drawn (its PDF, pages and bars there) isn't drawn again.
+const drawn = (work: string) => process.argv.includes('--drawn') && ['sheet.pdf', 'bars.mpos'].every((f) => existsSync(join(out, work, f)));
+const jobs = plan.filter(({ work }) => !drawn(work)).map(({ work, mxl }) => {
   const w = join(out, work);
   rmSync(w, { recursive: true, force: true });
   mkdirSync(w, { recursive: true });
@@ -45,7 +47,7 @@ const jobs = plan.map(({ work, mxl }) => {
   return { in: join(w, 'score.mxl'), out: [join(w, 'sheet.pdf'), join(w, 'page.png'), join(w, 'bars.mpos')] };
 });
 writeFileSync(join(out, 'jobs.json'), JSON.stringify(jobs));
-execFileSync(MSCORE, ['-r', String(DPI), '-j', join(out, 'jobs.json')], { stdio: 'ignore' });
+if (jobs.length) execFileSync(MSCORE, ['-r', String(DPI), '-j', join(out, 'jobs.json')], { stdio: 'ignore' });
 
 const pngSize = (file: string) => {
   const info = execFileSync('sips', ['-g', 'pixelWidth', '-g', 'pixelHeight', file], { encoding: 'utf8' });
