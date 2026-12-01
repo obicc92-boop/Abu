@@ -34,7 +34,11 @@ let sounding: { stop(): void } | null = null;
  *   afresh, with its own tempo, key, mix and count of plays. A preview (the editor's) leaves it out, so typing
  *   keeps the tempo and mix.
  */
-export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: string | null = null, songId?: string, acc: Accompaniment | null = null) {
+/**
+ * `plain`: a line played to check it (Check line by line): no introduction, interludes or verses, and no
+ * accompaniment SolfaScores makes; only a written one given (`acc`) plays with it.
+ */
+export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: string | null = null, songId?: string, acc: Accompaniment | null = null, { plain = false }: { plain?: boolean } = {}) {
   const [beat, setBeat] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [timesPlayed, setTimesPlayed] = useState(0);
@@ -126,7 +130,7 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   // turned on. On, how loud and the rest are kept on the phone; the instrument starts as the score's (or the
   // style's), song by song.
   const accPrefs = useAccPrefs();
-  const made = useMemo(() => (song?.total && song.parts.length && !acc ? makeAccompaniment(song, accPrefs.style) : null), [song, acc, accPrefs.style]);
+  const made = useMemo(() => (song?.total && song.parts.length && !acc && !plain ? makeAccompaniment(song, accPrefs.style) : null), [song, acc, accPrefs.style, plain]);
   const accPlayed = acc ?? made;
   useEffect(() => player.setAccompanimentNotes(accPlayed), [player, accPlayed]);
   const accOn = acc ? accPrefs.on : accPrefs.madeOn;
@@ -136,7 +140,7 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   // A play of the whole song: its introduction (its last or first bars, the accompaniment alone), and every verse,
   // with an interlude (its last bars) between, as the options say.
   const performance = useMemo((): Performance => {
-    if (!song?.total) return { intro: null, interlude: null, verses: 1 };
+    if (!song?.total || plain) return { intro: null, interlude: null, verses: 1 };
     const bars = songBars(song);
     const last = (n: number) => (bars.length > n ? { from: bars[bars.length - n].from, to: bars[bars.length - 1].to } : { from: 0, to: song.total });
     const first = (n: number) => ({ from: 0, to: bars[Math.min(n, bars.length) - 1]?.to ?? song.total });
@@ -145,7 +149,7 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
       interlude: accPrefs.interlude > 0 ? last(accPrefs.interlude) : null,
       verses: accPrefs.allVerses ? 1 + song.extraVerses.length : 1,
     };
-  }, [song, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
+  }, [song, plain, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
   useEffect(() => player.setPerformance(performance), [player, performance]);
 
   /**

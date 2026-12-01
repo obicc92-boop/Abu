@@ -294,8 +294,10 @@ export function readMusicXml(xml: string): XScore {
 
       if (pi === 0) {
         const nominal = (beats * 4) / beatType;
-        const implicit = attrs(m).implicit === 'yes';
-        // A bar is as long as its time signature, unless the file marks it short (a pickup) or it runs over.
+        // A bar is as long as its time signature, unless it's short (a pickup) or it runs over. A first bar shorter than
+        // its time is a pickup whether the file marks it or not: MuseScore marks it only when it's left out of the
+        // bars' count (O Come, All Ye Faithful's "O", a beat long on its sheet, filled a whole bar of rests in sol-fa).
+        const implicit = attrs(m).implicit === 'yes' || (mi === 0 && reach > 0 && reach < nominal - 1e-6);
         const length = implicit ? reach : Math.max(reach, nominal);
         score.measures.push({ start: at, length, number: attrs(m).number ?? String(mi + 1), implicit });
         at += length;
