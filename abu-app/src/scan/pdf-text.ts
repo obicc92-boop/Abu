@@ -802,11 +802,20 @@ const SUPERSUB: Record<string, string> = Object.fromEntries([...'⁰¹²³⁴⁵
 /** A metronome mark as printed: "M. 70", "M.M. 70", "MM = 70", "M = 70", "♩ = 70". */
 const METRONOME = String.raw`(?:\bM\.\s*M\.?|\bMM\b\.?|\bM\.|\bM(?=\s*=)|♩|𝅘𝅥)\s*=?\s*\d{2,3}(?!\d)`;
 const TEMPO_NAMES = Object.keys(TEMPO_WORDS).join('|');
+const TEMPO_WORD = new RegExp(String.raw`\b(?:${TEMPO_NAMES})\b`, 'i');
 /** A tempo word SolfaScores knows the speed of (and a second, "Allegro moderato"), with a metronome mark after it or not; or the mark alone. */
 const TEMPO_PRINTED = new RegExp(String.raw`\b(?:${TEMPO_NAMES})\b(?:\s+(?:${TEMPO_NAMES})\b)?(?:[\s.,;:(–—-]{0,4}${METRONOME})?|${METRONOME}`, 'gi');
 
-/** Whether a text, capitalised as printed, is a direction with no set speed ("Maestoso", "Slowly", "With feeling"), not one about who sings. */
-const isDirection = (text: string) => /^[A-Z]/.test(text) && readExpression(text)?.kind === 'direction' && !/^(?:tutti|solo|unison|unis|hum|humming|molto|poco)\.?$/i.test(text);
+/**
+ * Whether a text, capitalised as printed, is a direction ("Maestoso", "Slowly", "With feeling": words with no
+ * metronome mark, whatever speed SolfaScores plays them at), not one about who sings.
+ */
+const isDirection = (text: string) => {
+  const kind = readExpression(text)?.kind;
+  // A tempo in English words ("Slowly"); an Italian tempo word is found as a tempo (TEMPO_PRINTED), and only that way.
+  const english = kind === 'tempo' && !/\d/.test(text) && !TEMPO_WORD.test(text);
+  return /^[A-Z]/.test(text) && (kind === 'direction' || english) && !/^(?:tutti|solo|unison|unis|hum|humming|molto|poco)\.?$/i.test(text);
+};
 
 /**
  * A tempo printed in a line of text, as printed ("Andante. M. 70", "Larghetto, M. 79", "♩ = 72", "Maestoso

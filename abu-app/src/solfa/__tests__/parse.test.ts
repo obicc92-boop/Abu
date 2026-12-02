@@ -508,7 +508,7 @@ describe('format table: repeats and jumps', () => {
     expect(song.errors).toEqual([]);
     expect(song.events.S).toHaveLength(4);
     expect(messages(song.warnings)).toEqual([
-      'Line 1: “{bis}” isn’t a mark SolfaScores knows. Use dynamics like {p} or {ff}, {cresc}, tempo like {Andante} or {M. 72}, {rit}, or repeats like {segno}, {D.S.}, {D.C. al Fine}, {Fine}, {|:}, {:|}, {1.}, {2.}.',
+      'Line 1: “{bis}” isn’t a mark SolfaScores knows. Use dynamics like {p} or {ff}, {cresc}, tempo like {Andante} or {M. 72}, {rit}, signs like {pause} or {breath}, or repeats like {segno}, {D.S.}, {D.C. al Fine}, {Fine}, {|:}, {:|}, {1.}, {2.}.',
     ]);
   });
 });
@@ -717,7 +717,8 @@ describe('hairpins, accel. and directions', () => {
     expect(readExpression('<')).toMatchObject({ kind: 'cresc', text: '<' });
     expect(readExpression('>')).toMatchObject({ kind: 'dim', text: '>' });
     expect(readExpression('accel.')).toMatchObject({ kind: 'accel', text: 'accel.' });
-    expect(readExpression('Maestoso')).toMatchObject({ kind: 'direction', text: 'Maestoso' });
+    // Maestoso is a tempo too (stately, 84), as hymn books use it.
+    expect(readExpression('Maestoso')).toMatchObject({ kind: 'tempo', text: 'Maestoso', bpm: 84 });
     expect(readExpression('With feeling')).toMatchObject({ kind: 'direction', text: 'With feeling' });
     expect(readExpression('molto legato')).toMatchObject({ kind: 'direction' });
     // A direction with a metronome mark is a tempo.
@@ -726,10 +727,10 @@ describe('hairpins, accel. and directions', () => {
   });
 
   it('places them, accel. for every part and a hairpin in its part', () => {
-    const song = parseSolfa('time: 2/4\nS  {Maestoso}d :{<}r |m :{>}f |{accel}s :- |\nA  d :d |d :d |d :- |');
+    const song = parseSolfa('time: 2/4\nS  {dolce}d :{<}r |m :{>}f |{accel}s :- |\nA  d :d |d :d |d :- |');
     expect(song.errors).toEqual([]);
     expect(song.expressions.map((e) => [e.kind, e.text, e.part, e.beat])).toEqual([
-      ['direction', 'Maestoso', 'S', 0],
+      ['direction', 'dolce', 'S', 0],
       ['cresc', '<', 'S', 1],
       ['dim', '>', 'S', 3],
       ['accel', 'accel.', null, 4],

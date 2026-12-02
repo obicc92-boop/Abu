@@ -6,7 +6,7 @@
  *
  * Pure module: no React.
  */
-import { dohTimeline, isSign, normalizePart, octaveOf, repeatPlan, REPEAT_SPELLING, SYLLABLE_PATTERN, type ExpressionKind, type ParsedSong, type RepeatPlan } from '@/solfa';
+import { dohTimeline, isSign, normalizePart, octaveOf, repeatPlan, REPEAT_SPELLING, SYLLABLE_PATTERN, type ExpressionKind, type ParsedSong, type RepeatPlan, type SignName } from '@/solfa';
 
 export interface ScoreCell {
   /** Absolute beat this column plays on. */
@@ -29,6 +29,11 @@ export interface ScoreCell {
   repeat?: 'start' | 'end' | 'both';
   /** The last beat of its line, where a repeat ends: an end repeat :‖ at its right edge. */
   repeatEndAfter?: boolean;
+  /**
+   * Signs over this beat's notes (the pause 𝄐, staccato, an accent…): each over its note, `at` the share of the
+   * beat's shown width where it's drawn (its note's middle; a breath or caesura, its note's left edge).
+   */
+  signs?: { sign: SignName; at: number }[];
 }
 
 /**
@@ -195,6 +200,7 @@ export function layoutScore(song: ParsedSong, opts: LayoutOptions = {}): ScoreSy
             b += 1;
           }
         }
+        signsOn(song, p, cells);
         const lp = lyricsFrom(p);
         return { part: p, cells, lyrics: lp ? lyricSegments(sec.lyrics[lp], start, n) : null, marks: marksOn(song, p, start, n), hairpins: [], slurs: [] };
       });
@@ -459,6 +465,9 @@ function linesByRoom(
 /** A slur's brackets, kept in a beat as written ("(m'.d')", "(s", "m)") and never shown. */
 const SLUR_RE = /[()]/g;
 
+/** A beat as shown, before its notes are dressed: no slur brackets, and no spaces around its "." and ",". */
+const tidyBeat = (beat: string) => beat.replace(SLUR_RE, '').replace(/\s*([.,])\s*/g, '$1').trim();
+
 /**
  * The slurs under a row's notes on one line, from the brackets in its beats.
  * One open at the line's start (`open`, from the line before) runs from the
@@ -497,18 +506,59 @@ function slursIn(cells: ScoreCell[], open: boolean): { slurs: ScoreSlur[]; open:
 function marksOn(song: ParsedSong, part: string | null, start: number, n: number): ScoreMark[] {
   const marks: ScoreMark[] = [];
   for (const e of song.expressions) {
-    // Hairpins are drawn as wedges, not words (addHairpins).
-    if (e.part !== part || isHairpin(e) || e.beat < start - 1e-6 || e.beat >= start + n - 1e-6) continue;
+    // Hairpins are drawn as wedges and signs over their notes, not words (addHairpins, signsOn); some marks only play.
+    if (e.part !== part || isHairpin(e) || e.kind === 'sign' || e.hidden || !e.text || e.beat < start - 1e-6 || e.beat >= start + n - 1e-6) continue;
     if (marks.some((m) => m.text === e.text && Math.abs(m.beat - e.beat) < 1e-6)) continue;
     marks.push({ beat: e.beat, text: e.text, kind: e.kind });
   }
   return marks;
 }
 
+/**
+ * A part's signs (src/solfa/expressions.ts: written before the note they're on, or on a line of their own for
+ * every part) on its cells: over the note they're on, found in the beat as the reader splits it (halves at ".",
+ * quarters at ","), mono type giving each character the same width.
+ */
+function signsOn(song: ParsedSong, part: string, cells: ScoreCell[]): void {
+  const signs = song.expressions.filter((e) => e.kind === 'sign' && e.sign && (e.part === part || e.part === null));
+  if (!signs.length) return;
+  for (const cell of cells) {
+    const here = signs.filter((e) => e.beat >= cell.beat - 1e-6 && e.beat < cell.beat + 1 - 1e-6);
+    if (!here.length) continue;
+    const text = tidyBeat(cell.text);
+    const shown = Math.max(1, displayBeat(cell.text).length);
+    const placed: { sign: SignName; at: number }[] = [];
+    for (const e of here) {
+      const want = e.beat - cell.beat;
+      let at = 0.5;
+      let idx = 0;
+      const halves = text.split('.');
+      halves.forEach((h, hi) => {
+        const qs = h.split(',');
+        qs.forEach((q, qi) => {
+          const t = hi / halves.length + qi / qs.length / halves.length;
+          const first = q.search(/\S/);
+          if (Math.abs(t - want) < 1e-6 && first >= 0) {
+            const from = idx + first;
+            const to = idx + q.trimEnd().length;
+            const edge = e.sign === 'breath' || e.sign === 'caesura';
+            at = Math.min(1, (edge ? from : (from + to) / 2) / shown);
+          }
+          idx += q.length + 1;
+        });
+      });
+      if (!placed.some((x) => x.sign === e.sign && Math.abs(x.at - at) < 1e-6)) placed.push({ sign: e.sign!, at });
+    }
+    cell.signs = placed;
+  }
+}
+
 /** Words are set smaller than notes: one word character takes about this many note characters. */
 const LYRIC_CHAR = 0.7;
-/** Markings are set small too, about the same. */
+/** Markings are set in their own type (layout's MARK_SIZES in score.tsx): about this many note characters for one of theirs. */
 const MARK_CHAR = 0.7;
+/** Dynamics and accents (f, sfz) are set as large as the notes, in bold italic: wider than a note's character. */
+const LOUD_CHAR = 1.15;
 /** Room a key change's name takes ("Doh is Bb"), when a marking shares its line. */
 const KEY_CHARS = 9;
 
@@ -553,7 +603,7 @@ function roomForMarks(widths: number[], start: number, marks: ScoreMark[], keys:
     cols.set(col, was ? { chars: was.chars + 2 + chars, marked: was.marked || marked } : { chars, marked });
   };
   keys.forEach((k) => add(k.beat, KEY_CHARS, false));
-  marks.forEach((m) => add(m.beat, m.text.length, true));
+  marks.forEach((m) => add(m.beat, (m.text.length * (m.kind === 'dynamic' || m.kind === 'accent' ? LOUD_CHAR : MARK_CHAR)) / MARK_CHAR, true));
   const at = [...cols.keys()].sort((a, b) => a - b);
   at.forEach((col, i) => {
     const { chars, marked } = cols.get(col)!;
@@ -595,7 +645,8 @@ const octave = (mark: string | undefined) => {
  * left out (the score draws a line under the notes instead), so they take no room.
  */
 export function displayBeat(beat: string): string {
-  const text = beat.replace(SLUR_RE, '');
+  // Spaces left where a mark was written ("r .{stacc}m") take no room.
+  const text = tidyBeat(beat);
   if (text === '-') return '–';
   return text
     .replace(BRIDGE_RE, (_m, syl: string, mark?: string) => [...syl].map((c) => SMALL[c] ?? c).join('') + octave(mark))

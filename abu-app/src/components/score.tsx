@@ -1,10 +1,10 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle, type ViewInstance } from 'react-native';
-import Svg, { Line, Path } from 'react-native-svg';
+import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View, type AccessibilityActionEvent, type StyleProp, type TextStyle, type ViewInstance } from 'react-native';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { songBars, type BarSpan } from '@/score/bars';
 import { displayBeat, layoutScore, type ScoreCell, type ScoreHairpin, type ScoreRepeats, type ScoreSlur, type ScoreSystem } from '@/score/layout';
-import { isTempo, KEY_NAMES, mod12, normalizePart, partName, type ExpressionKind, type ParsedSong } from '@/solfa';
+import { isTempo, KEY_NAMES, meaningOf, mod12, normalizePart, partName, SIGN_LOOKS, type ExpressionKind, type ParsedSong, type SignName } from '@/solfa';
 import { makeStyles, useColors, useTheme } from '@/theme/theme';
 import { darkColors, fonts, lightColors, partColor, partInk, partLetter, type Palette } from '@/theme/tokens';
 
@@ -329,7 +329,7 @@ export function Score({
                 chords={chordsOf(s)}
                 lyricsFaint={lyricsFaint}
               />
-              {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} /> : null}
+              {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} marks={barMarkings(song, here.from, here.to)} /> : null}
             </View>
           );
         }),
@@ -355,11 +355,12 @@ function withOpen(lines: ReactNode[], put: { at: number; node: ReactNode } | nul
  * What can be done from a tapped bar, under its line: play from it, play it, loop it, and (where the song can be
  * edited) open its line of music to change it. Also under a line's rows (LineRows), for its tapped bar number.
  */
-export function BarToolbar({ bar, actions, onClose }: { bar: BarSpan; actions: BarActions; onClose(): void }) {
+export function BarToolbar({ bar, actions, onClose, marks = [] }: { bar: BarSpan; actions: BarActions; onClose(): void; marks?: BarMarking[] }) {
   const styles = useToolStyles();
   const colors = useColors();
   const off = !actions.canPlay;
   return (
+    <View>
     <View style={styles.toolbar} accessibilityRole="toolbar" accessibilityLabel={`Bar ${bar.bar}`}>
       <Text style={styles.barName}>Bar {bar.bar}</Text>
       <Tool label="Play from here" off={off} onPress={() => actions.playFrom(bar.from)}>
@@ -386,7 +387,46 @@ export function BarToolbar({ bar, actions, onClose }: { bar: BarSpan; actions: B
         <CloseIcon size={13} color={colors.muted} />
       </Pressable>
     </View>
+    {marks.length ? (
+      // What the bar's markings mean, in plain words, for singers who don't know them yet.
+      <View style={styles.meanings} accessibilityLabel={`In bar ${bar.bar}: ${marks.map((m) => `${m.label}, ${m.meaning}`).join('; ')}`}>
+        {marks.map((m) => (
+          <View key={m.label} style={styles.meaningRow}>
+            {m.sign === 'pause' ? <PauseArc width={18} color={colors.ink} /> : null}
+            <Text style={styles.meaning}>
+              <Text style={[styles.meaningLabel, m.serif && { fontFamily: SERIF, fontStyle: 'italic' }]}>{m.label}</Text>
+              {`  ${m.meaning}`}
+            </Text>
+          </View>
+        ))}
+      </View>
+    ) : null}
+    </View>
   );
+}
+
+/** A marking in a tapped bar, with what it means ("rit.", "gradually slower"). */
+export interface BarMarking {
+  label: string;
+  meaning: string;
+  /** A sign drawn beside it (the pause's arc, which type draws too small). */
+  sign?: SignName;
+  /** Set as the score sets it: a dynamic or a direction, in the serif's italic. */
+  serif?: boolean;
+}
+
+/** What a song's markings in beats `from` to `to` mean, each once (see meaningOf). */
+export function barMarkings(song: ParsedSong, from: number, to: number): BarMarking[] {
+  const out: BarMarking[] = [];
+  for (const e of song.expressions) {
+    if (e.beat < from - 1e-6 || e.beat >= to - 1e-6) continue;
+    const meaning = meaningOf(e);
+    if (!meaning) continue;
+    const label = e.kind === 'sign' && e.sign ? (e.sign === 'pause' ? SIGN_LOOKS.pause.name : `${SIGN_LOOKS[e.sign].glyph} ${SIGN_LOOKS[e.sign].name}`) : e.text;
+    if (out.some((m) => m.label === label)) continue;
+    out.push({ label, meaning, ...(e.sign ? { sign: e.sign } : {}), serif: e.kind === 'dynamic' || e.kind === 'accent' || e.kind === 'cresc' || e.kind === 'dim' || e.kind === 'direction' });
+  }
+  return out;
 }
 
 function Tool({ label, off, onPress, children }: { label: string; off?: boolean; onPress(): void; children?: ReactNode }) {
@@ -423,6 +463,10 @@ const useToolStyles = makeStyles((colors) => ({
   toolPressed: { backgroundColor: colors.board },
   toolOff: { opacity: 0.45 },
   toolText: { fontFamily: fonts.bold, fontSize: 12.5, color: colors.ink },
+  meanings: { marginTop: 8, marginHorizontal: 2, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.board, gap: 3 },
+  meaningRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  meaning: { flexShrink: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.muted },
+  meaningLabel: { fontFamily: fonts.heavy, color: colors.ink },
   close: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   // A bar's number over a line written in rows, to tap: a pill with a play mark.
   numberPill: {
@@ -674,7 +718,9 @@ const System = memo(function System(props: SystemProps) {
   const { widths, start } = system;
   const need = widths.reduce((a, b) => a + b, 0);
   const lyricSize = big ? size * 0.72 : 9.5;
-  const markSize = big ? size * 0.62 : 9;
+  // Markings are set to be seen (the owner, 2 December 2026: "more obvious and recognizable than subtle"): dynamics
+  // as large as the notes, the rest a little smaller (markLook).
+  const markSize = big ? size * 0.7 : size * 0.8;
   const edge = big ? EDGE_BIG : EDGE;
   // Parts sharing a colour on this line (S1 and S2, or parts with no name) keep a small label.
   const shared = system.rows.map((r) => partColor(r.part)).filter((c, i, all) => all.indexOf(c) !== i);
@@ -683,7 +729,7 @@ const System = memo(function System(props: SystemProps) {
   // headings' colour.
   const lineMarks: LineMark[] = [
     ...system.keys.map((k) => ({ beat: k.beat, text: `Doh is ${KEY_NAMES[mod12(k.semitone + transpose)]}`, style: [styles.keyMark, { color: palette.heading }] })),
-    ...system.marks.map((m) => ({ beat: m.beat, text: m.text, style: markLook(m.kind, palette.heading, palette) })),
+    ...system.marks.map((m) => ({ beat: m.beat, text: m.text, style: markLook(m.kind, palette.heading, palette, size, big) })),
     // Chord names, for keyboardists who play from them.
     ...(chords ?? []).map((c) => ({ beat: c.beat, text: c.name, style: [styles.chordMark, { color: palette.dark ? ACC_INK.dark : ACC_INK.light }] })),
   ];
@@ -752,6 +798,8 @@ const System = memo(function System(props: SystemProps) {
         const faint = !!silent?.[row.part];
         const twin = shared.includes(partColor(row.part));
         const slurs = row.slurs.length ? slurCells(row.slurs) : null;
+        // Room over the notes for the signs on them (the pause 𝄐, staccato, accents), in every cell of the row.
+        const signRoom = row.cells.some((c) => c.signs?.length) ? Math.round(size * (big ? 1 : 1.15)) : 0;
         return (
           <View
             key={`${row.part}:${ri}`}
@@ -776,7 +824,7 @@ const System = memo(function System(props: SystemProps) {
               {row.marks.length || row.hairpins.length ? (
                 // The part's own markings (p, f, sfz, cresc., dolce) and hairpins, just above its notes, in its colour.
                 <MarkLine
-                  marks={row.marks.map((m) => ({ beat: m.beat, text: m.text, style: markLook(m.kind, ink, palette) }))}
+                  marks={row.marks.map((m) => ({ beat: m.beat, text: m.text, style: markLook(m.kind, ink, palette, size, big) }))}
                   hairpins={row.hairpins}
                   ink={ink}
                   start={start}
@@ -804,6 +852,7 @@ const System = memo(function System(props: SystemProps) {
                 {row.cells.map((cell, i) => (
                   <Cell
                     key={cell.beat}
+                    signRoom={signRoom}
                     cell={cell}
                     flex={widths[i] ?? 3}
                     active={cell.beat === activeBeat}
@@ -997,15 +1046,21 @@ interface LineMark {
   style: StyleProp<TextStyle>;
 }
 
+/** The type printed music sets its dynamics and expressive words in: a serif's bold italic. */
+const SERIF = Platform.select({ web: 'Georgia, "Times New Roman", "Noto Serif", serif', default: 'serif' });
+
 /**
- * How a marking is set, as printed sheets set them: dynamics and accents (p, ff,
- * sfz) bold italic, cresc., dim. and directions (dolce, Maestoso) italic, all in
- * the part's colour (`ink`); tempo, rit., accel. and a tempo italic in the
- * headings' colour, like a key change.
+ * How a marking is set, as printed music sets them, so a musician knows them at a glance (the owner, 2 December
+ * 2026: "more obvious and recognizable than subtle"): dynamics and accents (p, ff, sfz) in a serif's bold italic as
+ * large as the notes; cresc., dim. and directions (dolce, Maestoso) in its italic, a little smaller; all in the
+ * part's colour (`ink`). Tempo (Allegro, rit., a tempo) bold, in the headings' colour like a key change.
  */
-function markLook(kind: ExpressionKind, ink: string, palette: Look): StyleProp<TextStyle> {
-  if (isTempo(kind)) return [styles.markTempo, { color: palette.heading }];
-  return [kind === 'dynamic' || kind === 'accent' ? styles.markLoud : styles.markGradual, { color: ink }];
+function markLook(kind: ExpressionKind, ink: string, palette: Look, size: number, big: boolean): StyleProp<TextStyle> {
+  const loud = big ? size * 0.95 : size * 1.15;
+  const words = big ? size * 0.72 : size * 0.85;
+  if (isTempo(kind)) return [styles.markTempo, { color: palette.heading, fontSize: words }, kind !== 'tempo' && styles.markTempoChange];
+  if (kind === 'dynamic' || kind === 'accent') return [styles.markLoud, { color: ink, fontSize: loud, fontFamily: SERIF }];
+  return [styles.markGradual, { color: ink, fontSize: words, fontFamily: SERIF }];
 }
 
 interface MarkLineProps {
@@ -1044,7 +1099,7 @@ function MarkLine({ marks, hairpins, ink, start, widths, fontSize, lead }: MarkL
       {cols.map((c, i) => (
         <View key={c.col} style={{ flex: Math.max(1, span(c.col, i + 1 < cols.length ? cols[i + 1].col : widths.length)), minWidth: 0 }}>
           {/* Set in the first one's type too, so the line's ellipsis, if it ever needs one, matches it. */}
-          <Text numberOfLines={1} style={[styles.markLine, c.marks[0].style, { fontSize }]}>
+          <Text numberOfLines={1} style={[styles.markLine, { fontSize }, c.marks[0].style]}>
             {c.marks.map((m, j) => (
               <Text key={j} style={m.style}>
                 {/* An em space: plain spaces run together on the web's single line. */}
@@ -1061,12 +1116,13 @@ function MarkLine({ marks, hairpins, ink, start, widths, fontSize, lead }: MarkL
         const to = Math.max(from + 1, Math.round(h.to - start));
         // A marking printed on the beat it starts ("p <") comes first, and the wedge after it.
         const first = cols.find((c) => c.col === from);
-        const chars = first ? first.marks.reduce((a, m) => a + m.text.length, 0) + 2 * (first.marks.length - 1) : 0;
+        // Room for them, each in its own size (a dynamic is larger than the line's words).
+        const room = first ? first.marks.reduce((a, m) => a + m.text.length * (StyleSheet.flatten(m.style)?.fontSize ?? fontSize) * 0.62, 0) + fontSize * (first.marks.length - 1) : 0;
         return (
           <View key={k} style={[StyleSheet.absoluteFill, styles.line]}>
             {lead}
             {span(0, from) > 0 ? <View style={{ flex: span(0, from) }} /> : null}
-            <View style={[styles.wedgeBox, { flex: Math.max(1, span(from, to)), paddingLeft: first ? 5 + chars * fontSize * 0.65 : 2, paddingRight: 3 + fontSize * 0.25 }]}>
+            <View style={[styles.wedgeBox, { flex: Math.max(1, span(from, to)), paddingLeft: first ? 5 + room : 2, paddingRight: 3 + fontSize * 0.25 }]}>
               <Wedge open={h.open} height={Math.round(fontSize * 0.9)} color={ink} />
             </View>
             {span(to, widths.length) > 0 ? <View style={{ flex: span(to, widths.length) }} /> : null}
@@ -1196,8 +1252,8 @@ function Wedge({ open, height, color }: { open: [number, number]; height: number
   const [a, b] = open.map((o) => o * (mid - 0.75));
   return (
     <Svg width="100%" height={height}>
-      <Line x1="0%" y1={mid - a} x2="100%" y2={mid - b} stroke={color} strokeWidth={1.1} strokeLinecap="round" />
-      <Line x1="0%" y1={mid + a} x2="100%" y2={mid + b} stroke={color} strokeWidth={1.1} strokeLinecap="round" />
+      <Line x1="0%" y1={mid - a} x2="100%" y2={mid - b} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+      <Line x1="0%" y1={mid + a} x2="100%" y2={mid + b} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
     </Svg>
   );
 }
@@ -1227,6 +1283,50 @@ function slurCells(slurs: ScoreSlur[]): Record<number, CellSlur> {
   return cells;
 }
 
+/**
+ * A sign over a note, as printed music draws it (src/solfa/expressions.ts, SIGN_LOOKS): the pause's arc and dot,
+ * staccato's dot, an accent's >, tenuto's line, marcato's ^; a breath’s comma and a caesura's // just before the note.
+ * `at` is where its note's middle (or start) is, as a share of the beat's shown width.
+ */
+function SignMark({ sign, at, size, room, color }: { sign: SignName; at: number; size: number; room: number; color: string }) {
+  const w = Math.round(size * 1.4);
+  const before = sign === 'breath' || sign === 'caesura';
+  const box = {
+    position: 'absolute' as const,
+    top: -room,
+    left: `${at * 100}%` as const,
+    width: w,
+    height: room,
+    marginLeft: before ? -w : -w / 2,
+    alignItems: (before ? 'flex-end' : 'center') as 'flex-end' | 'center',
+    justifyContent: 'flex-end' as const,
+  };
+  if (sign === 'pause') {
+    return (
+      <View style={[box, { width: Math.round(size * 1.8), marginLeft: -Math.round(size * 0.9) }]} aria-hidden pointerEvents="none">
+        <PauseArc width={Math.round(size * 1.8)} color={color} />
+      </View>
+    );
+  }
+  const glyph = SIGN_LOOKS[sign].glyph;
+  const big = sign === 'breath' || sign === 'accent' || sign === 'marcato';
+  return (
+    <View style={box} aria-hidden pointerEvents="none">
+      <Text style={[styles.sign, { color, fontSize: size * (big ? 1.05 : 0.9), lineHeight: room, fontFamily: sign === 'breath' ? SERIF : fonts.heavy }]}>{glyph}</Text>
+    </View>
+  );
+}
+
+/** The pause (fermata) as printed: an arc over a dot. */
+function PauseArc({ width, color }: { width: number; color: string }) {
+  return (
+    <Svg width={width} height={Math.round((width * 13) / 22)} viewBox="0 0 22 13">
+      <Path d="M2 12.2C2 3.6 20 3.6 20 12.2" stroke={color} strokeWidth={2} strokeLinecap="round" fill="none" />
+      <Circle cx={11} cy={10.2} r={1.9} fill={color} />
+    </Svg>
+  );
+}
+
 /** The coloured bar at the start of each part's row, and the room after it. */
 const EDGE = { width: 4, gap: 5 };
 const EDGE_BIG = { width: 5, gap: 7 };
@@ -1254,10 +1354,12 @@ interface CellProps {
   slur?: CellSlur;
   /** Tapped to write in its row (a line of music written in rows). */
   onPress?(): void;
+  /** Room over the notes for signs (the row's, so its cells line up), 0 with none. */
+  signRoom?: number;
 }
 
-function Cell({ cell, flex, active, ink, now, palette, size, big, slur, onPress }: CellProps) {
-  const note = (
+function Cell({ cell, flex, active, ink, now, palette, size, big, slur, onPress, signRoom = 0 }: CellProps) {
+  const plain = (
     <Text
       numberOfLines={1}
       style={[
@@ -1270,10 +1372,22 @@ function Cell({ cell, flex, active, ink, now, palette, size, big, slur, onPress 
       {displayBeat(cell.text) || ' '}
     </Text>
   );
+  // The signs on its notes, each over its note (or before it: a breath, a caesura).
+  const note = cell.signs?.length ? (
+    <View>
+      {plain}
+      {cell.signs.map((sg, k) => (
+        <SignMark key={k} sign={sg.sign} at={sg.at} size={size} room={signRoom} color={ink} />
+      ))}
+    </View>
+  ) : (
+    plain
+  );
   const line = [styles.slurLine, { backgroundColor: ink }];
   const box = [
     styles.cell,
     { flex },
+    signRoom > 0 && { paddingTop: 2 + signRoom },
     big && { paddingVertical: 4 },
     cell.barStart && !cell.repeat && [styles.barStart, { borderLeftColor: palette.barline }],
     active && [styles.cellNow, { backgroundColor: now }],
@@ -1410,6 +1524,7 @@ const styles = StyleSheet.create({
   faint: { opacity: 0.3 },
   colon: { position: 'absolute', left: -2, fontFamily: fonts.body },
   note: { fontFamily: fonts.mono },
+  sign: { fontWeight: '800', includeFontPadding: false },
   noteNow: { fontFamily: fonts.monoBold },
   lyricBox: { minWidth: 0, paddingTop: 1, paddingBottom: 3 },
   lyricUnder: { flexDirection: 'row' },
@@ -1419,9 +1534,10 @@ const styles = StyleSheet.create({
   lyricNow: { fontFamily: fonts.heavy },
   markLine: { fontFamily: fonts.body, letterSpacing: 0.3, paddingLeft: 2, marginBottom: 1 },
   keyMark: { fontFamily: fonts.heavy, fontStyle: 'normal' },
-  markLoud: { fontFamily: fonts.heavy, fontStyle: 'italic' },
-  markGradual: { fontFamily: fonts.body, fontStyle: 'italic' },
-  markTempo: { fontFamily: fonts.bold, fontStyle: 'italic' },
+  markLoud: { fontWeight: '800', fontStyle: 'italic', letterSpacing: 0.5 },
+  markGradual: { fontStyle: 'italic' },
+  markTempo: { fontFamily: fonts.heavy, fontStyle: 'normal' },
+  markTempoChange: { fontFamily: fonts.bold, fontStyle: 'italic' },
   unseen: { opacity: 0 },
   numbersLine: { minHeight: 26, alignItems: 'center', marginBottom: 1 },
   wholeFlag: { borderBottomWidth: 2 },

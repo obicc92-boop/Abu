@@ -14,9 +14,9 @@ import {
   tempoCurve,
 } from '../expression-curve';
 
-const P = 0.55;
-const PP = 0.4;
-const F = 0.93;
+const P = 0.44;
+const PP = 0.3;
+const F = 0.9;
 
 /** A plain two-part song in 4/4 with the given markings in place of its own. */
 function marked(expressions: Partial<Expression>[], heading = ''): ParsedSong {
@@ -93,12 +93,12 @@ describe('loudness', () => {
   it('keeps a cresc. or dim. between ppp and ff', () => {
     const cresc = loudnessCurve(marked([dyn(0, F), { kind: 'cresc', beat: 0 }]));
     expect(cresc.at('S', 1)).toBeCloseTo(F + 0.25 / 8, 9);
-    expect(cresc.at('S', 3)).toBe(1);
+    expect(cresc.at('S', 3.2)).toBeCloseTo(1, 9);
     expect(cresc.at('S', 20)).toBe(1);
     const dim = loudnessCurve(marked([dyn(0, PP), { kind: 'dim', beat: 0 }]));
     expect(dim.at('S', 1.6)).toBeCloseTo(PP - 0.05, 9);
-    expect(dim.at('S', 3.2)).toBeCloseTo(0.3, 9);
-    expect(dim.at('S', 20)).toBe(0.3);
+    expect(dim.at('S', 3.2)).toBeCloseTo(0.2, 9);
+    expect(dim.at('S', 20)).toBe(0.2);
   });
 
   it('never makes a cresc. softer: with a softer dynamic next, it swells until that dynamic', () => {
@@ -245,11 +245,42 @@ describe('tempo curve', () => {
     expect(after.factorAt(12)).toBe(1);
   });
 
-  it('changes nothing for a direction (Maestoso, dolce, legato)', () => {
-    const song = parseSolfa('time: 4/4\n{M. 60}\nS  {Maestoso}d :r /{dolce}m :f |{legato}s :- /- :- |');
-    expect(song.expressions.filter((e) => e.kind === 'direction').map((e) => e.text)).toEqual(['Maestoso', 'dolce', 'legato']);
+  it('changes nothing for a direction it can’t play (tutti, simile, rubato)', () => {
+    const song = parseSolfa('time: 4/4\n{M. 60}\nS  {tutti}d :r /{simile}m :f |{rubato}s :- /- :- |');
+    expect(song.expressions.filter((e) => e.kind === 'direction').map((e) => e.text)).toEqual(['tutti', 'simile', 'rubato']);
     expect(tempoCurve(song).steady).toBe(true);
     expect(loudnessCurve(song)).toBe(FULL_LOUDNESS);
+  });
+
+  it('plays the directions it knows: dolce softer for its part, animato a little faster for everyone', () => {
+    const song = parseSolfa('time: 4/4\n{M. 60}\nS  d :r /{dolce}m :f |s :- /- :- |\nA  d :r /m :f |s :- /- :- |\n{animato}\nS  d :r /m :f |\nA  d :r /m :f |');
+    const loud = loudnessCurve(song);
+    // No dynamics: as loud as ever, but dolce a little softer.
+    expect(loud.at('S', 1)).toBe(1);
+    expect(loud.at('S', 2)).toBeCloseTo(0.85, 9);
+    expect(loud.at('A', 2)).toBe(1);
+    const tempo = tempoCurve(song);
+    expect(tempo.factorAt(7)).toBe(1);
+    expect(tempo.factorAt(8)).toBeCloseTo(1.08, 9);
+  });
+
+  it('sets a tempo from the one before (meno mosso), and goes back to it, or to the first (Tempo I)', () => {
+    const song = parseSolfa('time: 4/4\n{M. 100}\nS  d :r /m :f |{meno mosso}s :- /- :- |{a tempo}d :- /- :- |{Andante}d :- /- :- |{Tempo I}d :- /- :- |');
+    const tempo = tempoCurve(song);
+    expect([2, 5, 9, 13, 17].map((b) => Math.round(tempo.factorAt(b) * 100))).toEqual([100, 85, 100, 76, 100]);
+  });
+
+  it('holds a pause’s note twice as long, everyone waiting, and stops for a caesura', () => {
+    // At 60, the sopranos' pause on beat 2 (two beats) holds for four; the caesura before beat 8 is ¾ of a beat's silence.
+    const song = parseSolfa('time: 4/4\nS  d :r /{pause}m :- |s :- /- :{caesura}d |\nA  d :r /m :- |s :- /- :d |');
+    const tempo = tempoCurve(song, 60);
+    expect(tempo.span(0, 2)).toBeCloseTo(2, 9);
+    expect(tempo.span(2, 2)).toBeCloseTo(4, 9);
+    expect(tempo.span(4, 3 - 1 / 32)).toBeCloseTo(3 - 1 / 32, 9);
+    expect(tempo.span(4, 3)).toBeCloseTo(3 + 0.75 - 1 / 32, 9);
+    expect(tempo.span(7, 1)).toBeCloseTo(1, 9);
+    // A long pause (lunga pausa): three times.
+    expect(tempoCurve(parseSolfa('time: 4/4\nS  d :r /{lunga pausa}m :- |'), 60).span(2, 2)).toBeCloseTo(6, 9);
   });
 
   it('reads a rit. written in every part’s row once', () => {
