@@ -5,6 +5,7 @@
 // The same sol-fa reader as the app, so nothing with broken sol-fa is ever saved.
 import { parseSolfa } from '../../../abu-app/src/solfa';
 import { badRequest, forbidden, friendly, notFound } from '../errors';
+import { followCorrection, type AccFollowed } from './acc-follow';
 import { membershipOf, newId, nowIso, requireLeader, requireMember } from './access';
 
 export interface Song {
@@ -44,6 +45,8 @@ export interface Song {
   updated_by: string | null;
   /** After an edit that went to the group's creator to approve (the song unchanged meanwhile): who it went to. */
   proposed?: { to: string };
+  /** After a save that changed its music: how its accompaniment followed (src/domain/acc-follow.ts), if it has one. */
+  accompaniment_followed?: AccFollowed;
 }
 
 /**
@@ -387,13 +390,16 @@ export async function saveSong(db: D1Database, by: string, current: Song, next: 
       newlyApproved ? now : review === current.review ? current.reviewed_at : null,
       songId,
     );
+  // Its accompaniment follows the corrected music (the staff score's mistakes it doubled), in the same transaction.
+  const follow = changed ? await followCorrection(db, songId, current, next) : { update: null, followed: null };
   try {
     // A change keeps the song as it was, in the same transaction as the change (see `songVersions`).
-    await db.batch(changed ? [...keepVersion(db, songId, me, now), update] : [update]);
+    await db.batch(changed ? [...keepVersion(db, songId, me, now), update, ...(follow.update ? [follow.update] : [])] : [update]);
   } catch (e) {
     throw friendly(e);
   }
-  return getSong(db, songId, me);
+  const saved = await getSong(db, songId, me);
+  return follow.followed ? { ...saved, accompaniment_followed: follow.followed } : saved;
 }
 
 /* ---------- Earlier versions ---------- */

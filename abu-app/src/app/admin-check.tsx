@@ -264,8 +264,9 @@ export default function AdminCheckScreen() {
     },
     onSuccess: async (saved) => {
       await Promise.all([song.refetch(), done(), queryClient.invalidateQueries({ queryKey: ['songs'] }), queryClient.invalidateQueries({ queryKey: ['songForMe', id] })]);
-      // An admin's change goes in at once; if it was sent for approval all the same, say so.
-      setSavedNote(saved.proposed ? 'Sent for approval: the song stays as it was until it’s put in.' : null);
+      // An admin's change goes in at once; if it was sent for approval all the same, say so. The accompaniment takes
+      // the correction where it doubled the voices (abu-api acc-follow.ts): said, so it's listened to with it.
+      setSavedNote(saved.proposed ? 'Sent for approval: the song stays as it was until it’s put in.' : followedNote(saved.accompaniment_followed, accData ? accName(accData, accData.layers) : null));
       endFix();
     },
   });
@@ -696,6 +697,18 @@ export default function AdminCheckScreen() {
       ) : null}
     </Page>
   );
+}
+
+/**
+ * What the accompaniment did with a correction saved here: "The organ took your correction too: 2 of its notes
+ * changed", and where it played along but not note for note, that it was left as written; null when it did nothing.
+ */
+function followedNote(f: { changed: number; left: number } | undefined, name: string | null): string | null {
+  if (!f || !name) return null;
+  const the = `The ${name.toLowerCase()}`;
+  const took = f.changed ? `${the} took your correction too: ${f.changed === 1 ? '1 of its notes' : `${f.changed} of its notes`} changed.` : '';
+  const left = f.left ? `${f.changed ? 'Where it' : `${the}`} plays along but not note for note, it’s left as written: listen to it in the last step.` : '';
+  return [took, left].filter(Boolean).join(' ') || null;
 }
 
 const useStyles = makeStyles((colors) => ({

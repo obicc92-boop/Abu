@@ -476,6 +476,8 @@ function Editor({
       await queryClient.invalidateQueries({ queryKey: ['repertoire'] });
       await queryClient.invalidateQueries({ queryKey: ['song', saved.id] });
       await queryClient.invalidateQueries({ queryKey: ['songForMe', saved.id] });
+      // Its accompaniment, which follows a correction to the voices (abu-api acc-follow.ts).
+      if (saved.accompaniment_followed?.changed) await queryClient.invalidateQueries({ queryKey: ['accompaniment', saved.id] });
       // Home's rows play the music they were given: the new notes, not the old.
       void queryClient.invalidateQueries({ queryKey: ['home'] });
       const home = { pathname: '/song/[id]', params: { id: saved.id } } as const;

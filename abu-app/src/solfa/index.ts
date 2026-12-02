@@ -28,3 +28,4 @@ export {
   type LayerSound,
 } from './accompaniment';
 export { ACC_STYLES, chordName, chordNames, chordOf, makeAccompaniment, songChords, type AccStyle, type BeatChord } from './made-accompaniment';
+export { followVoices, type Followed } from './follow-voices';

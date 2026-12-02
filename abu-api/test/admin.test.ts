@@ -255,6 +255,35 @@ describe('Songs with their original sheet line by line', () => {
     expect((await send(`/songs/${song.id}/accompaniment`, 'GET', undefined)).status).toBe(404);
   });
 
+  it('have their accompaniment take a correction to the voices it doubled, in the same save', async () => {
+    const { admin } = await choir();
+    await send('/me', 'GET', admin.cookie);
+    // A library song from a staff score with a wrong note (the sopranos' m at beat 3), which its piano doubles; the
+    // piano's own bass under it.
+    const song = (await send<Song>('/songs', 'POST', admin.cookie, { title: 'From the score', solfa: 'S  d :r :m :f |\nA  d :t1 :d :r |', audience: 'everyone' })).body;
+    const piano = { source: 'score', label: 'Piano', instrument: 'piano', notes: [[0, 1, 0], [1, 1, 2], [1, 1, -1], [2, 1, 4], [2, 1, 0], [3, 1, 5], [3, 1, 2], [0, 4, -12]] };
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', admin.cookie, piano)).status).toBe(200);
+    await send(`/admin/songs/${song.id}/accompaniment/check`, 'POST', admin.cookie);
+    // Corrected in the sol-fa (Check line by line's Fix this line saves the song): the piano plays the s too.
+    const saved = await send<Song & { accompaniment_followed?: { changed: number; left: number } }>(`/songs/${song.id}`, 'PATCH', admin.cookie, { solfa: 'S  d :r :s :f |\nA  d :t1 :d :r |' });
+    expect(saved.status).toBe(200);
+    expect(saved.body.accompaniment_followed).toEqual({ changed: 1, left: 0 });
+    const acc = (await send<{ notes: number[][]; checked: boolean }>(`/songs/${song.id}/accompaniment`, 'GET', admin.cookie)).body;
+    expect(acc.notes.filter((n) => n[0] === 2).map((n) => n[2]).sort((a, b) => a - b)).toEqual([0, 7]);
+    expect(acc.notes).toContainEqual([0, 4, -12]);
+    // Still the one checked: it plays what the voices now sing.
+    expect(acc.checked).toBe(true);
+    // A change it didn't double (the title) leaves it, and says nothing.
+    const renamed = await send<Song & { accompaniment_followed?: unknown }>(`/songs/${song.id}`, 'PATCH', admin.cookie, { title: 'From the score, corrected' });
+    expect(renamed.body.accompaniment_followed).toBeUndefined();
+    // Brought back to the version before: the piano follows back.
+    const versions = (await send<{ id: string; solfa: string }[]>(`/songs/${song.id}/versions`, 'GET', admin.cookie)).body;
+    const first = versions.find((v) => v.solfa.includes(':m :f'))!;
+    expect((await send(`/songs/${song.id}/versions/${first.id}/bring-back`, 'POST', admin.cookie)).status).toBe(200);
+    const back = (await send<{ notes: number[][] }>(`/songs/${song.id}/accompaniment`, 'GET', admin.cookie)).body;
+    expect(back.notes.filter((n) => n[0] === 2).map((n) => n[2]).sort((a, b) => a - b)).toEqual([0, 4]);
+  });
+
   it('are never put live by being saved, even by an admin whose song it is; nor shown on other admins’ Home meanwhile', async () => {
     const { admin, emeka, group } = await choir();
     await send('/me', 'GET', admin.cookie);

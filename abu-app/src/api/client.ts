@@ -98,6 +98,8 @@ export interface Song {
   cover_source: 'upload' | 'ai' | null;
   /** After an edit that went to the group's creator to approve (the song is unchanged meanwhile): who it went to. */
   proposed?: { to: string };
+  /** After a save that changed its music: how its accompaniment followed (its notes changed; corrections it played along with but not note for note). */
+  accompaniment_followed?: { changed: number; left: number };
 }
 
 /** A song as Home's feed gives it: enough to draw its cover and play it straight from Home. */
