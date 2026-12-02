@@ -604,5 +604,156 @@
    }
   ],
   "totalBytes": 204336
+ },
+ "trumpet": {
+  "sampleRate": 44100,
+  "kbps": 56,
+  "click": "click-aac-44100.m4a",
+  "notes": [
+   {
+    "note": "A3",
+    "midi": 57,
+    "file": "trumpet/A3.m4a",
+    "bytes": 24282,
+    "seconds": 2.829,
+    "gain": 3.48,
+    "loopStart": 1,
+    "loopEnd": 2.6789796,
+    "cents": 3
+   },
+   {
+    "note": "C4",
+    "midi": 60,
+    "file": "trumpet/C4.m4a",
+    "bytes": 23389,
+    "seconds": 2.712,
+    "gain": 3.17,
+    "loopStart": 1,
+    "loopEnd": 2.5617687
+   },
+   {
+    "note": "Eb4",
+    "midi": 63,
+    "file": "trumpet/Eb4.m4a",
+    "bytes": 24385,
+    "seconds": 2.828,
+    "gain": 1.82,
+    "loopStart": 1,
+    "loopEnd": 2.6779592
+   },
+   {
+    "note": "G4",
+    "midi": 67,
+    "file": "trumpet/G4.m4a",
+    "bytes": 23557,
+    "seconds": 2.718,
+    "gain": 1.28,
+    "loopStart": 1,
+    "loopEnd": 2.5684807,
+    "cents": -4
+   },
+   {
+    "note": "Bb4",
+    "midi": 70,
+    "file": "trumpet/Bb4.m4a",
+    "bytes": 24252,
+    "seconds": 2.824,
+    "gain": 1.96,
+    "loopStart": 1,
+    "loopEnd": 2.6739456
+   },
+   {
+    "note": "D5",
+    "midi": 74,
+    "file": "trumpet/D5.m4a",
+    "bytes": 23540,
+    "seconds": 2.725,
+    "gain": 1.16,
+    "loopStart": 1,
+    "loopEnd": 2.5752154,
+    "cents": -3
+   },
+   {
+    "note": "F5",
+    "midi": 77,
+    "file": "trumpet/F5.m4a",
+    "bytes": 23215,
+    "seconds": 2.674,
+    "gain": 1.38,
+    "loopStart": 1,
+    "loopEnd": 2.524195,
+    "cents": 3
+   },
+   {
+    "note": "A5",
+    "midi": 81,
+    "file": "trumpet/A5.m4a",
+    "bytes": 23290,
+    "seconds": 2.677,
+    "gain": 1.05,
+    "loopStart": 1,
+    "loopEnd": 2.5273696
+   },
+   {
+    "note": "C6",
+    "midi": 84,
+    "file": "trumpet/C6.m4a",
+    "bytes": 23397,
+    "seconds": 2.679,
+    "gain": 1.32,
+    "loopStart": 1,
+    "loopEnd": 2.5287075,
+    "cents": 3
+   }
+  ],
+  "totalBytes": 213307
+ },
+ "timpani": {
+  "sampleRate": 44100,
+  "kbps": 56,
+  "click": "click-aac-44100.m4a",
+  "notes": [
+   {
+    "note": "Gb2",
+    "midi": 42,
+    "file": "timpani/Gb2.m4a",
+    "bytes": 21977,
+    "seconds": 2.5,
+    "gain": 14.12
+   },
+   {
+    "note": "Bb2",
+    "midi": 46,
+    "file": "timpani/Bb2.m4a",
+    "bytes": 21958,
+    "seconds": 2.5,
+    "gain": 2.25
+   },
+   {
+    "note": "Db3",
+    "midi": 49,
+    "file": "timpani/Db3.m4a",
+    "bytes": 21977,
+    "seconds": 2.5,
+    "gain": 4.94
+   },
+   {
+    "note": "E3",
+    "midi": 52,
+    "file": "timpani/E3.m4a",
+    "bytes": 21981,
+    "seconds": 2.5,
+    "gain": 4.57
+   },
+   {
+    "note": "Gb3",
+    "midi": 54,
+    "file": "timpani/Gb3.m4a",
+    "bytes": 21947,
+    "seconds": 2.5,
+    "gain": 5.99
+   }
+  ],
+  "totalBytes": 109840
  }
 }

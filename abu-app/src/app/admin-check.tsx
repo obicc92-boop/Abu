@@ -33,7 +33,7 @@ import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
 import { barsBefore, musicPiece, musicText, songPieces, withRow, type Piece } from '@/lib/song-pieces';
 import { useUndo } from '@/lib/undo';
 import { tidyNotes } from '@/scan/line-text';
-import { ACC_PART, accompanimentOnly, KEY_NAMES, parseKey, parseSolfa, type Accompaniment } from '@/solfa';
+import { ACC_PART, accName, accompanimentOnly, accompanimentWithin, KEY_NAMES, parseKey, parseSolfa, type Accompaniment } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -130,12 +130,10 @@ export default function AdminCheckScreen() {
   }, [pieces, here, solfa, song.data?.time_signature]);
   const lineAcc = useMemo((): Accompaniment | null => {
     if (!accData || draft !== null || !parsed.total) return null;
-    const to = lineFrom + parsed.total;
-    const notes = accData.notes
-      .filter(([start]) => start > lineFrom - 1e-6 && start < to - 1e-6)
-      .map(([start, dur, fromDoh]) => [start - lineFrom, Math.min(dur, to - start), fromDoh] as [number, number, number]);
-    return notes.length ? { source: accData.source, label: accData.label, instrument: accData.instrument, notes } : null;
+    return accompanimentWithin(accData, lineFrom, lineFrom + parsed.total);
   }, [accData, draft, parsed.total, lineFrom]);
+  // "Strings, trumpets and timpani" (those playing in this line), "Organ".
+  const lineAccName = lineAcc ? accName(lineAcc, lineAcc.layers) : '';
   const lineAccOnly = useMemo(() => (lineAcc ? accompanimentOnly(parsed, lineAcc) : []), [parsed, lineAcc]);
   const player = useSongPlayer(shownText ? parsed : null, key, null, undefined, lineAcc, { plain: true });
   const lineAccOn = !!lineAcc && !!player.accompaniment?.on;
@@ -363,7 +361,7 @@ export default function AdminCheckScreen() {
           <>
           <Card style={styles.flush}>
             <View style={styles.pad}>
-              <Kicker>The accompaniment · {accData.label}</Kicker>
+              <Kicker>The accompaniment · {accName(accData, accData.layers)}</Kicker>
               <Text style={styles.small}>
                 {accData.source === 'score'
                   ? 'Taken note for note from the score. Listen to it with the voices, against its staves on the sheet.'
@@ -385,7 +383,7 @@ export default function AdminCheckScreen() {
             </View>
           </Card>
           <View style={styles.actions}>
-            <Button label={whole.playing && whole.mix.solo === ACC_PART ? 'Stop' : `${accData.label} alone`} kind="ghost" onPress={() => (whole.playing && whole.mix.solo === ACC_PART ? whole.stop() : listen(true))} style={{ flex: 1 }} />
+            <Button label={whole.playing && whole.mix.solo === ACC_PART ? 'Stop' : accData.layers?.length ? 'Instruments alone' : `${accData.label} alone`} kind="ghost" onPress={() => (whole.playing && whole.mix.solo === ACC_PART ? whole.stop() : listen(true))} style={{ flex: 1 }} />
             <Button label={whole.playing && whole.mix.solo !== ACC_PART ? 'Stop' : 'With the voices'} onPress={() => (whole.playing && whole.mix.solo !== ACC_PART ? whole.stop() : listen(false))} style={{ flex: 1 }} />
           </View>
           {whole.playing ? <Text style={styles.small}>Playing from the start{whole.beat >= 0 ? `, bar ${(wholeSong?.events[wholeSong.parts[0]]?.find((e) => e.start + e.dur > whole.beat)?.bar ?? 1)}` : ''}.</Text> : null}
@@ -528,13 +526,13 @@ export default function AdminCheckScreen() {
                   activeBeat={player.playing ? player.beat : -1}
                   flagProblems
                   barActions={lineBarActions}
-                  accompaniment={lineAccOn && lineAcc ? { label: lineAcc.label, only: lineAccOnly } : null}
+                  accompaniment={lineAccOn && lineAcc ? { label: lineAccName, only: lineAccOnly } : null}
                   tempo={player.tempo}
                 />
                 {lineAcc ? (
                   <Pressable onPress={() => player.setAccOn(!lineAccOn)} accessibilityRole="switch" accessibilityState={{ checked: lineAccOn }} hitSlop={6}>
                     <Text style={styles.small}>
-                      {lineAccOn ? `Plays with the ${lineAcc.label.toLowerCase()}. ` : `Plays without the ${lineAcc.label.toLowerCase()}. `}
+                      {lineAccOn ? `Plays with the ${lineAccName.toLowerCase()}. ` : `Plays without the ${lineAccName.toLowerCase()}. `}
                       <Text style={[styles.link, { color: colors.link }]}>{lineAccOn ? 'Turn it off' : 'Turn it on'}</Text>
                     </Text>
                   </Pressable>

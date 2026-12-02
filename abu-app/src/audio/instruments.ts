@@ -13,13 +13,23 @@ import { API_URL } from '@/api/config';
 import type { AudioBufferLike, AudioContextLike } from './types';
 
 export type Instrument = 'synth' | 'piano' | 'strings' | 'choir' | 'choir-old';
-export type Recorded = Exclude<Instrument, 'synth'>;
+/**
+ * Every sound there is to load: the ones Me offers, and those only an accompaniment's layers play (Handel's trumpets
+ * and timpani over the Hallelujah's strings: src/solfa/accompaniment.ts, AccLayer).
+ */
+export type Loadable = Instrument | 'trumpet' | 'timpani';
+export type Recorded = Exclude<Loadable, 'synth'>;
 
 /** Bump when the files in public/sounds change, so phones fetch them again rather than play the copies they kept. */
 export const SOUNDS_VERSION = 2;
+/**
+ * Bump when public/sounds/manifest.json changes (a sound added), so phones fetch the new list; the files it lists keep
+ * SOUNDS_VERSION, so the copies phones have kept still play without data.
+ */
+export const MANIFEST_VERSION = 3;
 
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
-const MANIFEST_BYTES = 10_809;
+export const MANIFEST_BYTES = 13_441;
 
 export interface InstrumentInfo {
   name: Instrument;
@@ -41,6 +51,12 @@ export const INSTRUMENTS: readonly InstrumentInfo[] = [
 ];
 
 /**
+ * What the layers' own sounds download, once, when a song with them first plays: their recordings and the decoder
+ * check (an AAC click: scripts/sounds/orchestra.mjs). Checked against public/sounds by a test.
+ */
+export const LAYER_SOUND_BYTES: Readonly<Record<'trumpet' | 'timpani', number>> = { trumpet: 213_307 + 11_512, timpani: 109_840 + 11_512 };
+
+/**
  * How a recorded instrument's notes start and end, in seconds: the rise to full is short, as the recording has its
  * own attack (a hammer, a bow, a breath), and the fade at a note's end runs on a little past where the synth's ends.
  */
@@ -49,6 +65,10 @@ export const NOTE_SHAPES: Readonly<Record<Recorded, { attack: number; release: n
   strings: { attack: 0.02, release: 0.25 },
   choir: { attack: 0.02, release: 0.2 },
   'choir-old': { attack: 0.02, release: 0.2 },
+  // A trumpet's tongued start is in its recording; it stops cleanly.
+  trumpet: { attack: 0.01, release: 0.15 },
+  // Struck: the recording is the whole stroke, dying away; the player lets it ring (engine.ts, TIMPANI_RING_S).
+  timpani: { attack: 0.002, release: 0.5 },
 };
 
 export const isInstrument = (v: unknown): v is Instrument => INSTRUMENTS.some((i) => i.name === v);
@@ -176,7 +196,7 @@ export class SoundLibrary {
   ) {}
 
   /** The instrument's recordings, if they're ready: the player asks before every note. */
-  loaded(ctx: AudioContextLike, name: Instrument): LoadedInstrument | null {
+  loaded(ctx: AudioContextLike, name: Loadable): LoadedInstrument | null {
     return name === 'synth' ? null : (this.of(ctx).ready.get(name) ?? null);
   }
 
@@ -184,7 +204,7 @@ export class SoundLibrary {
    * Downloads (or takes from the phone) and decodes an instrument's recordings, once. Null if it can't (no data the
    * first time, or no recorded sound on this phone); a failed load is tried again the next time it's asked for.
    */
-  load(ctx: AudioContextLike, name: Instrument): Promise<LoadedInstrument | null> {
+  load(ctx: AudioContextLike, name: Loadable): Promise<LoadedInstrument | null> {
     if (name === 'synth') return Promise.resolve(null);
     const c = this.of(ctx);
     let p = c.loads.get(name);
@@ -225,7 +245,7 @@ export class SoundLibrary {
   }
 
   /** How the last load of an instrument went, or null if it hasn't been asked for. */
-  state(name: Instrument): SoundState | null {
+  state(name: Loadable): SoundState | null {
     return name === 'synth' ? null : (this.states.get(name) ?? null);
   }
 
@@ -270,7 +290,7 @@ export class SoundLibrary {
 
   private readManifest(): Promise<Manifest> {
     if (!this.manifest) {
-      const p = this.get('manifest.json').then((r) => r.json() as Promise<Manifest>);
+      const p = this.get('manifest.json', MANIFEST_VERSION).then((r) => r.json() as Promise<Manifest>);
       p.catch(() => (this.manifest = null));
       this.manifest = p;
     }
@@ -298,8 +318,8 @@ export class SoundLibrary {
     return ctx.decodeAudioData!(await res.arrayBuffer());
   }
 
-  private async get(file: string) {
-    const res = await this.fetcher(`${this.base}${file}?v=${SOUNDS_VERSION}`);
+  private async get(file: string, version = SOUNDS_VERSION) {
+    const res = await this.fetcher(`${this.base}${file}?v=${version}`);
     if (!res.ok) throw new Error(`${file}: ${res.status ?? 'failed'}`);
     return res;
   }

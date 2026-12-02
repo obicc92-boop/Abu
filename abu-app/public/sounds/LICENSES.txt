@@ -2,7 +2,8 @@ SolfaScores instrument sounds
 =============================
 
 These recordings play the songs when "Piano", "Strings", "Choir" or "Choir 2"
-is chosen under Me > Settings > Sound. How they were made:
+is chosen under Me > Settings > Sound, and the trumpet and timpani play an
+accompaniment's extra layers. How they were made:
 abu-app/scripts/sounds/README.md.
 
 
@@ -20,6 +21,15 @@ Strings (strings/)
 
 Recordings released under CC0 1.0 (public domain dedication), so no credit is
 needed. Trimmed, looped, converted to mono and re-encoded.
+
+
+Trumpet and timpani (trumpet/, timpani/)
+----------------------------------------
+
+Played only by an accompaniment's extra layers (Handel's trumpets and timpani in
+the Hallelujah Chorus). From the same CC0 1.0 collection as the strings, so no
+credit is needed. Trimmed (the timpani's strokes cut to 2.5 s and faded), the
+trumpet's notes looped, converted to mono and encoded as AAC (.m4a).
 
 
 Choir (choir/women/, choir/men/)
@@ -78,8 +88,8 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
 
-Calibration clicks (click-44100.mp3, click-32000.mp3)
------------------------------------------------------
+Calibration clicks (click-44100.mp3, click-32000.mp3, click-aac-44100.m4a)
+--------------------------------------------------------------------------
 
-Made by SolfaScores (a single click at 0.5 s), to measure each phone's MP3
-decoder so the loops line up.
+Made by SolfaScores (a single click at 0.5 s), to measure each phone's MP3 (and
+AAC) decoder so the loops line up.

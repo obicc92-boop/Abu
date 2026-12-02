@@ -18,12 +18,15 @@ import {
   accompanimentEvents,
   dohAt,
   dohTimeline,
+  isAccPart,
+  layerPart,
   midiToHz,
   noteMidi,
   orderLength,
   playOrder,
   type AccInstrument,
   type Accompaniment,
+  type LayerSound,
   type DohPoint,
   type NoteEvent,
   type ParsedSong,
@@ -84,15 +87,37 @@ const ORGAN: readonly Partial4[] = [
   ['sine', 4, 0.05, 8],
 ];
 type Partial4 = readonly [type: string, detune: number, level: number, ratio: number];
+/**
+ * The timpani until their recording is ready: a drum's tone and the inharmonic ones over it, struck and dying away
+ * (see TIMPANI_SYNTH_S), not held as the synth holds a note.
+ */
+const TIMPANI: readonly Partial4[] = [
+  ['sine', 0, 0.8, 1],
+  ['sine', 0, 0.35, 1.5],
+  ['sine', 0, 0.2, 1.98],
+];
+const TIMPANI_SYNTH_S = 0.4;
+/**
+ * A timpani stroke rings on after the note written (a drum isn't held, it's struck), up to this; strokes under
+ * ROLL_STROKE_S (a roll written out) are lighter, as a roll is played.
+ */
+export const TIMPANI_RING_S = 1.2;
+const ROLL_STROKE_S = 0.12;
 
 /** The accompaniment's volume under the voices at its default loudness (1): softer than one part. */
 export const ACC_BASE = 0.12;
+/** A layer's volume beside the main accompaniment, by what it plays on (1 unless given). */
+export const LAYER_LEVEL: Readonly<Partial<Record<LayerSound, number>>> = { trumpet: 0.85, timpani: 1.1 };
 
-/** How the accompaniment plays (src/solfa/accompaniment.ts): on or off, on what, and how loud (0 to 1.5). */
+/**
+ * How the accompaniment plays (src/solfa/accompaniment.ts): on or off, on what, and how loud (0 to 1.5); and which of
+ * its layers are turned off, by their labels (each plays on its own sound).
+ */
 export interface AccSettings {
   on: boolean;
   instrument: AccInstrument;
   level: number;
+  layersOff?: readonly string[];
 }
 
 export interface MixSettings {
@@ -239,6 +264,8 @@ export class SongPlayer {
   counting = true;
   /** The song's accompaniment as notes, played as one more part (ACC_PART); none when it has none. */
   private acc: NoteEvent[] = [];
+  /** Its layers, each played as a part of its own (Acc2, Acc3…) on its own sound. */
+  private layers: { part: string; label: string; sound: LayerSound; events: NoteEvent[] }[] = [];
   accompaniment: AccSettings = { on: true, instrument: 'piano', level: 1 };
 
   /** `library` loads the recorded instruments: the app's shared one, unless a test gives its own. */
@@ -252,7 +279,7 @@ export class SongPlayer {
    * `fallbackKey` is the song record's doh (semitones above C), used when the sol-fa has no key line. `acc`: its
    * accompaniment, played along as one more part.
    */
-  load(song: ParsedSong, fallbackKey = 0, acc: Pick<Accompaniment, 'notes'> | null = null): void {
+  load(song: ParsedSong, fallbackKey = 0, acc: Pick<Accompaniment, 'notes' | 'layers'> | null = null): void {
     this.stop();
     this.song = song;
     this.setAccompanimentNotes(acc);
@@ -293,20 +320,29 @@ export class SongPlayer {
     this.applyLevels();
   }
 
-  /** The accompaniment on or off, on piano, organ or strings, softer or louder: from the next note. */
+  /** The accompaniment on or off, on piano, organ or strings, softer or louder, its layers on or off: from the next note. */
   setAccompaniment(settings: AccSettings): void {
     this.accompaniment = { ...settings, level: clamp(settings.level, 0, 1.5) };
-    if (this.ctx && settings.instrument !== 'organ') void this.library.load(this.ctx, settings.instrument);
+    this.loadAccSounds();
     this.applyLevels();
   }
 
   /**
    * The song's accompaniment, arriving after it loaded (fetched beside it): it joins in from the next beat without
-   * stopping what's playing.
+   * stopping what's playing. Its layers too, each on its own sound.
    */
-  setAccompanimentNotes(acc: Pick<Accompaniment, 'notes'> | null): void {
+  setAccompanimentNotes(acc: Pick<Accompaniment, 'notes' | 'layers'> | null): void {
     this.acc = acc ? accompanimentEvents(acc) : [];
+    this.layers = (acc?.layers ?? []).map((l, i) => ({ part: layerPart(i), label: l.label, sound: l.instrument, events: accompanimentEvents(l) }));
+    this.loadAccSounds();
     this.applyLevels();
+  }
+
+  /** The recordings the accompaniment and its layers play on, loading now if they can (else when the song next plays). */
+  private loadAccSounds(): void {
+    if (!this.ctx || !this.hasAccompaniment) return;
+    const wanted = new Set<LayerSound>([...(this.acc.length ? [this.accompaniment.instrument] : []), ...this.layers.map((l) => l.sound)]);
+    for (const sound of wanted) if (sound !== 'organ') void this.library.load(this.ctx, sound);
   }
 
   /** The introduction, interludes and verses of a play of the whole song, from its next play. */
@@ -322,7 +358,7 @@ export class SongPlayer {
   private plan(): PlanSegment[] {
     if (!this.song) return [];
     const pass = playOrder(this.song);
-    const keys = this.acc.length > 0 && this.accompaniment.on;
+    const keys = this.hasAccompaniment && this.accompaniment.on;
     const out: PlanSegment[] = [];
     const { intro, interlude, verses } = this.perf;
     if (keys && intro && intro.to > intro.from) out.push({ ...intro, kind: 'intro', verse: 1, keys: true });
@@ -344,17 +380,35 @@ export class SongPlayer {
 
   /** Whether the song loaded has an accompaniment. */
   get hasAccompaniment(): boolean {
-    return this.acc.length > 0;
+    return this.acc.length > 0 || this.layers.length > 0;
   }
 
-  /** The parts played: the song's, and its accompaniment when it has one and it's on. */
+  /** The accompaniment's parts: its own (when it has notes) and its layers'. */
+  private accParts(): string[] {
+    return [...(this.acc.length ? [ACC_PART] : []), ...this.layers.map((l) => l.part)];
+  }
+
+  /** Whether a layer is turned off (Trumpets off in the accompaniment's options). */
+  private layerOff(part: string): boolean {
+    const l = this.layers.find((x) => x.part === part);
+    return !!l && !!this.accompaniment.layersOff?.includes(l.label);
+  }
+
+  /** The parts played: the song's, and its accompaniment and the layers turned on, when it has one and it's on. */
   private playedParts(): string[] {
     const parts = this.song?.parts ?? [];
-    return this.acc.length && this.accompaniment.on ? [...parts, ACC_PART] : parts;
+    return this.accompaniment.on ? [...parts, ...this.accParts().filter((p) => !this.layerOff(p))] : parts;
   }
 
   private eventsOf(part: string): NoteEvent[] {
-    return part === ACC_PART ? this.acc : (this.song?.events[part] ?? []);
+    if (part === ACC_PART) return this.acc;
+    if (isAccPart(part)) return this.layers.find((l) => l.part === part)?.events ?? [];
+    return this.song?.events[part] ?? [];
+  }
+
+  /** What an accompaniment's part plays on: the main one the instrument chosen, a layer its own. */
+  private accSoundOf(part: string): LayerSound {
+    return part === ACC_PART ? this.accompaniment.instrument : (this.layers.find((l) => l.part === part)?.sound ?? 'piano');
   }
 
   /**
@@ -451,7 +505,7 @@ export class SongPlayer {
     const ctx = this.ctx;
     // Not waited for: the synth plays until the recordings are ready.
     void this.library.load(ctx, this.instrument);
-    if (this.acc.length && this.accompaniment.instrument !== 'organ') void this.library.load(ctx, this.accompaniment.instrument);
+    this.loadAccSounds();
     this.playing = true;
     this.range = looping;
     this.until = looping || opts.until === undefined ? null : opts.until;
@@ -588,17 +642,21 @@ export class SongPlayer {
     keys = false,
   ): void {
     const ctx = this.ctx!;
-    const accSound = this.accompaniment.instrument === 'organ' ? null : this.library.loaded(ctx, this.accompaniment.instrument);
     for (const part of this.playedParts()) {
-      const acc = part === ACC_PART;
+      const acc = isAccPart(part);
       if (keys && !acc) continue;
+      // The accompaniment's (or a layer's) own sound: the organ drawn by the synth, the rest recorded (the synth until
+      // they're loaded). A layer sounds, follows the key and the dynamics as the accompaniment does.
+      const sound = acc ? this.accSoundOf(part) : null;
+      const accSound = sound && sound !== 'organ' ? this.library.loaded(ctx, sound) : null;
+      const as = acc ? ACC_PART : part;
       const events = this.eventsOf(part);
       let i = ptr[part] ?? 0;
       while (i < events.length && events[i].start < Math.min(horizon, end)) {
         const e = events[i];
         const t = anchorTime + this.pace.span(anchorBeat, e.start - anchorBeat) * spb;
         if (t >= ctx.currentTime - 0.02) {
-          const midi = noteMidi(part, e, dohAt(this.doh[part] ?? [], e.start), this.transpose);
+          const midi = noteMidi(as, e, dohAt(this.doh[as] ?? [], e.start), this.transpose);
           const dur = (n: NoteEvent) => Math.min(n.dur, end - n.start);
           const seconds = (n: NoteEvent) => this.pace.span(n.start, dur(n)) * spb;
           // Notes stop a touch early, so each is heard on its own; under a slur (owner's request, 21 November 2026)
@@ -608,19 +666,24 @@ export class SongPlayer {
           const from = slurredOn(events, i - 1) && events[i - 1].start >= passStart - 1e-6 ? Math.min(LEGATO_S, seconds(e) / 2) : 0;
           const len = into ? Math.max(0.08, seconds(e)) + into : Math.max(0.08, seconds(e) * 0.95);
           const shape: NoteShape = {
-            peak: this.loud.at(part, e.start),
-            end: this.loud.heldTo(part, e.start, dur(e)),
+            peak: this.loud.at(as, e.start),
+            end: this.loud.heldTo(as, e.start, dur(e)),
             ...(from ? { attack: from } : {}),
             ...(into ? { release: into } : {}),
           };
-          // The accompaniment on its own instrument: the organ drawn by the synth, piano or strings recorded (the
-          // synth until they're loaded).
-          if (acc && this.accompaniment.instrument === 'organ') this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape, ORGAN);
-          else if (acc) {
-            if (accSound) this.recording(part, accSound, midi, Math.max(t, ctx.currentTime), len, shape);
-            else this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape);
-          } else if (recorded) this.recording(part, recorded, midi, Math.max(t, ctx.currentTime), len, shape);
-          else this.voice(part, midi, Math.max(t, ctx.currentTime), len, shape);
+          const at = Math.max(t, ctx.currentTime);
+          if (sound === 'timpani') {
+            // Struck, it rings on (no held note to end), lighter in a roll; until the recording is ready, a short thud.
+            const stroke = seconds(e) < ROLL_STROKE_S ? 0.5 : 1;
+            const struck = { peak: (shape.peak ?? 1) * stroke, end: (shape.peak ?? 1) * stroke };
+            if (accSound) this.recording(part, accSound, midi, at, Math.max(len, TIMPANI_RING_S), struck);
+            else this.voice(part, midi, at, TIMPANI_SYNTH_S, { ...struck, attack: 0.005, release: TIMPANI_SYNTH_S - 0.01 }, TIMPANI);
+          } else if (sound === 'organ') this.voice(part, midi, at, len, shape, ORGAN);
+          else if (sound) {
+            if (accSound) this.recording(part, accSound, midi, at, len, shape);
+            else this.voice(part, midi, at, len, shape);
+          } else if (recorded) this.recording(part, recorded, midi, at, len, shape);
+          else this.voice(part, midi, at, len, shape);
         }
         i++;
       }
@@ -754,19 +817,25 @@ export class SongPlayer {
 
   private applyLevels(): void {
     if (!this.ctx || !this.song) return;
-    for (const part of [...this.song.parts, ...(this.acc.length ? [ACC_PART] : [])]) this.applyLevel(part, this.gainFor(part));
+    for (const part of [...this.song.parts, ...this.accParts()]) this.applyLevel(part, this.gainFor(part));
   }
 
   private applyLevel(part: string, g: GainNodeLike): void {
-    const base = part === ACC_PART ? (this.accompaniment.on ? ACC_BASE * this.accompaniment.level : 0) : (PART_BASE[part] ?? DEFAULT_BASE);
-    const level = partLevel(part, this.mix) * base;
+    const level = isAccPart(part) ? partLevel(ACC_PART, this.mix) * this.accLevel(part) : partLevel(part, this.mix) * (PART_BASE[part] ?? DEFAULT_BASE);
     g.gain.setTargetAtTime(level, this.ctx!.currentTime, 0.03);
+  }
+
+  /** An accompaniment's part's volume: none while it's off (or the layer is), a layer's by what it plays on. */
+  private accLevel(part: string): number {
+    if (!this.accompaniment.on || this.layerOff(part)) return 0;
+    const base = ACC_BASE * this.accompaniment.level;
+    return part === ACC_PART ? base : base * (LAYER_LEVEL[this.accSoundOf(part)] ?? 1);
   }
 
   private pointersFrom(beat: number): Record<string, number> {
     const ptr: Record<string, number> = {};
     if (!this.song) return ptr;
-    for (const part of [...this.song.parts, ACC_PART]) {
+    for (const part of [...this.song.parts, ACC_PART, ...this.layers.map((l) => l.part)]) {
       const events = this.eventsOf(part);
       const i = events.findIndex((e) => e.start >= beat - 1e-6);
       ptr[part] = i < 0 ? events.length : i;
