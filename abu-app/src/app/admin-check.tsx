@@ -11,6 +11,12 @@
  * The song's verses after the first (its [Verses] block, shown under the score) are the last step, "V": the sheet's
  * lines one under another (where it prints its verses) and the verses as singers will see them, with where their
  * words came from.
+ *
+ * A line is checked with the sheet's line over its sol-fa, both moving across as it plays (the owner, 2 December
+ * 2026: "Play by Parts… a function that plays each part here so the reviewer can listen to individual parts…
+ * the loop button, pause button, play from the part… both the staff score & the solfa score move across the screen
+ * depending on which part or the whole choir parts the reviewer selected"): the choir or one voice (its staff, its
+ * row, played alone), Play and Pause, Stop, Loop, Tempo, and a bar's number to play from it (SheetFollow).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -20,23 +26,25 @@ import { Image, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimens
 import { api, lineSheetUrl, sheetUrl, type SheetLine } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
 import { CheckIcon, ZoomIcon } from '@/components/icons';
-import { PlayButton } from '@/components/player-controls';
+import { PlayButton, Stepper } from '@/components/player-controls';
+import { SheetFollow } from '@/components/sheet-follow';
 import { Score, type BarActions } from '@/components/score';
 import { SolfaCheck } from '@/components/solfa-check';
 import { PhoneKeyboardBar, SolfaKeypad } from '@/components/solfa-keypad';
 import { SongLine, type ActiveRow } from '@/components/song-rows';
 import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { Verses } from '@/components/verses';
-import { Body, Button, Card, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
+import { Body, Button, Card, Chip, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { placeCursor } from '@/lib/field-cursor';
 import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
 import { barsBefore, musicPiece, musicText, songPieces, withRow, type Piece } from '@/lib/song-pieces';
 import { useUndo } from '@/lib/undo';
 import { tidyNotes } from '@/scan/line-text';
-import { ACC_PART, accName, accompanimentOnly, accompanimentWithin, KEY_NAMES, parseKey, parseSolfa, type Accompaniment } from '@/solfa';
+import { songBars } from '@/score/bars';
+import { ACC_PART, accName, accompanimentOnly, accompanimentWithin, KEY_NAMES, parseKey, parseSolfa, partName, type Accompaniment } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
-import { fonts } from '@/theme/tokens';
+import { fonts, partColor } from '@/theme/tokens';
 
 type Music = Extract<Piece, { kind: 'music' }>;
 
@@ -72,6 +80,10 @@ export default function AdminCheckScreen() {
   const [versesDraft, setVersesDraft] = useState<string | null>(null);
   // The sheet's line over the keys while typing: fitted, or bigger to scroll along.
   const [stripZoom, setStripZoom] = useState(false);
+  // Listening: the choir or one voice (null: the choir), round and round or not, and the bar picked to play from.
+  const [voice, setVoice] = useState<string | null>(null);
+  const [looping, setLooping] = useState(false);
+  const [pickedBar, setPickedBar] = useState<number | null>(null);
   const screen = useWindowDimensions();
 
   const solfa = song.data?.solfa ?? '';
@@ -286,6 +298,28 @@ export default function AdminCheckScreen() {
     playBar: (a, b, loop) => player.playRange(a, b, { loop }),
     edit: (bar) => startFix(from + bar),
   };
+  // Listening to the line: the choir, or one voice alone (its staff and row shown); Play and Pause, Stop, Loop.
+  const heard = voice && parsed.parts.includes(voice) ? voice : null;
+  const pickVoice = (v: string | null) => {
+    setVoice(v);
+    const solo = player.mix.solo;
+    if (v === null ? solo !== null : solo !== v) player.toggleSolo(v ?? solo!);
+  };
+  const lineBars = songBars(parsed);
+  const playStretch = (bar: number | null) => {
+    const span = bar !== null ? lineBars[bar - from - 1] : null;
+    if (looping) player.playRange(span?.from ?? 0, span?.to ?? parsed.total, { loop: true });
+    else player.playFrom(span?.from ?? 0);
+  };
+  const playOrPause = () => {
+    if (player.playing) player.pause();
+    else if (player.pausedAt !== null) player.togglePlay();
+    else playStretch(pickedBar);
+  };
+  const stopAll = () => {
+    player.stop();
+    setPickedBar(null);
+  };
   // While typing: the sheet's line over the keys, so it stays in sight whatever the page shows.
   const stripH = pictured ? (stripZoom ? 240 : Math.min(150, (screen.width * pictured.height) / pictured.width)) : 0;
   const stripW = pictured ? (stripH * pictured.width) / pictured.height : 0;
@@ -441,6 +475,79 @@ export default function AdminCheckScreen() {
             </Card>
           )}
           </>
+        ) : draft === null ? (
+          <Card style={{ gap: 10 }}>
+            <View style={styles.rowBetween}>
+              <Kicker>
+                Line {at + 1}
+                {barCount ? ` · bars ${from + 1}–${from + barCount}` : ''}
+              </Kicker>
+              <Pressable onPress={() => setZoom(!zoom)} accessibilityRole="button" accessibilityLabel={zoom ? 'The sheet smaller' : 'The sheet larger'} hitSlop={8}>
+                <ZoomIcon color={colors.muted} out={zoom} />
+              </Pressable>
+            </View>
+            <Text style={styles.small}>The original sheet over the sol-fa: they move across together as it plays. Pick a voice to hear it alone; tap a bar’s number to play from it.</Text>
+            {/* The choir, or one voice: played alone, its staff and its row shown. */}
+            <View style={styles.voices}>
+              <Chip label="Choir" on={heard === null} onPress={() => pickVoice(null)} />
+              {parsed.parts.map((p) => (
+                <Chip key={p} label={partName(p)} dot={partColor(p)} on={heard === p} onPress={() => pickVoice(p)} />
+              ))}
+            </View>
+            {pictured ? (
+              <SheetFollow
+                picture={pictured}
+                song={parsed}
+                part={heard}
+                beat={player.playing ? player.beat : (player.pausedAt ?? -1)}
+                playing={player.playing}
+                zoom={zoom}
+                firstBar={from + 1}
+                pickedBar={pickedBar}
+                onBar={(bar) => {
+                  setPickedBar(bar);
+                  playStretch(bar);
+                }}
+              />
+            ) : null}
+            <View style={styles.transport}>
+              <PlayButton playing={player.playing} onPress={playOrPause} size={46} />
+              <Pressable onPress={stopAll} accessibilityRole="button" style={[styles.pill, !(player.playing || player.pausedAt !== null) && { opacity: 0.45 }]}>
+                <Text style={styles.pillText}>Stop</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setLooping(!looping)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: looping }}
+                style={[styles.pill, looping && { backgroundColor: colors.ink, borderColor: colors.ink }]}
+              >
+                <Text style={[styles.pillText, looping && { color: colors.onInk }]}>{pickedBar ? `Loop bar ${pickedBar}` : 'Loop'}</Text>
+              </Pressable>
+              <View style={{ marginLeft: 'auto' }}>
+                <Stepper label="Tempo" value={player.tempo} onStep={player.changeTempo} lessLabel="Slower" moreLabel="Faster" />
+              </View>
+            </View>
+            {player.playing || player.pausedAt !== null ? (
+              <Text style={styles.small}>
+                {player.playing ? 'Playing' : 'Paused'}
+                {heard ? ` · ${partName(heard)} alone` : ' · the choir'}
+                {pickedBar ? (looping ? ` · bar ${pickedBar} round and round` : ` · from bar ${pickedBar}`) : looping ? ' · round and round' : ''}
+              </Text>
+            ) : null}
+            {lineAcc ? (
+              <Pressable onPress={() => player.setAccOn(!lineAccOn)} accessibilityRole="switch" accessibilityState={{ checked: lineAccOn }} hitSlop={6}>
+                <Text style={styles.small}>
+                  {lineAccOn ? `Plays with the ${lineAccName.toLowerCase()}${heard ? ' (not while a voice plays alone)' : ''}. ` : `Plays without the ${lineAccName.toLowerCase()}. `}
+                  <Text style={[styles.link, { color: colors.link }]}>{lineAccOn ? 'Turn it off' : 'Turn it on'}</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+            {song.data.sheet_key ? (
+              <Pressable onPress={() => void Linking.openURL(sheetUrl(song.data.id))} accessibilityRole="link">
+                <Text style={[styles.link, { color: colors.link }]}>Open the whole sheet (PDF) ›</Text>
+              </Pressable>
+            ) : null}
+          </Card>
         ) : (
           <>
           <Card style={styles.flush}>
@@ -606,6 +713,10 @@ const useStyles = makeStyles((colors) => ({
   small: { fontFamily: fonts.body, fontSize: 12.5, lineHeight: 17, color: colors.muted },
   checkedNote: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   actions: { flexDirection: 'row', gap: 10 },
+  voices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  transport: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  pill: { borderWidth: 1.5, borderColor: colors.line, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center', backgroundColor: colors.card },
+  pillText: { fontFamily: fonts.bold, fontSize: 13.5, color: colors.ink },
   // The sheet's line over the keys while typing (black on white, as printed).
   strip: { backgroundColor: '#ffffff', borderTopWidth: 1, borderTopColor: colors.line },
   stripZoom: { position: 'absolute', top: 6, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },

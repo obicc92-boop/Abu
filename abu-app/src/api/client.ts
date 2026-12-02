@@ -405,6 +405,8 @@ export interface SheetLine {
   height: number;
   /** "Looks right": the line's text when it was checked (checked again if it has changed since), by whom, when. */
   checked: { text: string; by: string | null; at: string } | null;
+  /** Where its bars and each voice's staff are in the picture, in its pixels (the library's lines). */
+  layout?: { bars: [number, number][]; staves?: Record<string, [number, number]> };
 }
 
 /** A change to a song live for everyone, waiting for an admin (abu-api/src/domain/song-edits.ts). */
