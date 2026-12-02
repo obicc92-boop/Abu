@@ -7,6 +7,7 @@ import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
 import { getAudioContext, NO_AUDIO_MESSAGE } from './context';
 import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace, type Performance } from './engine';
+import { sounds } from './instruments';
 import { useChosenSound } from './sound-setting';
 
 const TEMPO_STEP = 4;
@@ -121,9 +122,16 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   useEffect(() => player.setTranspose(transpose), [player, transpose]);
   useEffect(() => player.setLoop(loop), [player, loop]);
   useEffect(() => player.setMix(mix), [player, mix]);
-  // The sound chosen in Me (synth, piano, strings or choir), from the next note.
+  // The sound chosen in Me (the choir unless another is chosen), from the next note.
   const sound = useChosenSound();
   useEffect(() => player.setInstrument(sound), [player, sound]);
+  // Made ready as soon as there's a song to play, so the first play starts at once on it: downloaded the first time
+  // (the choir, about 220 KB) and decoded. The phone's audio is only made here (started by Play, from the tap).
+  useEffect(() => {
+    if (!song?.total || sound === 'synth') return;
+    const ctx = getAudioContext();
+    if (ctx) void sounds.load(ctx, sound);
+  }, [song, sound]);
 
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless

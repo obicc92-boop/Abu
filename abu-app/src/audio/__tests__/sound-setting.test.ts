@@ -28,10 +28,12 @@ function open(keep: Record<string, string> = {}): { setting: Setting; instrument
 }
 
 describe('the chosen sound', () => {
-  it('is the synth until one is chosen, and is kept on the phone', () => {
-    expect(open().setting.chosenSound()).toBe('synth');
-    expect(open({ 'abu.sound': 'choir' }).setting.chosenSound()).toBe('choir');
-    expect(open({ 'abu.sound': 'organ' }).setting.chosenSound()).toBe('synth');
+  it('is the choir until one is chosen, and is kept on the phone', () => {
+    expect(open().setting.chosenSound()).toBe('choir');
+    expect(open().setting.DEFAULT_SOUND).toBe('choir');
+    expect(open({ 'abu.sound': 'piano' }).setting.chosenSound()).toBe('piano');
+    expect(open({ 'abu.sound': 'synth' }).setting.chosenSound()).toBe('synth');
+    expect(open({ 'abu.sound': 'organ' }).setting.chosenSound()).toBe('choir');
   });
 
   it('keeps a choice and starts downloading it; the synth needs nothing', () => {
@@ -44,7 +46,9 @@ describe('the chosen sound', () => {
     expect(load).toHaveBeenCalledWith(mockCtx as unknown as AudioContextLike, 'piano');
     setting.chooseSound('synth');
     expect(setting.chosenSound()).toBe('synth');
-    expect(mockSaved.has(setting.SOUND_KEY)).toBe(false);
+    // Kept, as the synth isn't the default: the app opens on it again.
+    expect(mockSaved.get(setting.SOUND_KEY)).toBe('synth');
+    expect(open({ [setting.SOUND_KEY]: 'synth' }).setting.chosenSound()).toBe('synth');
     expect(load).toHaveBeenCalledTimes(1);
     expect(keepOnly.mock.calls.map((c) => c[1])).toEqual(['piano', 'synth']);
   });
