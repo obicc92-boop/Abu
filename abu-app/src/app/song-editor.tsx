@@ -33,7 +33,7 @@ import { AddLine, SongLine, type ActiveRow } from '@/components/song-rows';
 import { keepCursor, placeCursor } from '@/lib/field-cursor';
 import { applyKey, keyChangePlace, songLowMarksShown, songLowMarksTyped, withKeyChange, type Key, type Selection } from '@/lib/solfa-keys';
 import { ChevronIcon } from '@/components/icons';
-import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, Steps, TopBar } from '@/components/ui';
+import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, Steps, TopBar, WithAccidentals } from '@/components/ui';
 import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { clearNewSong, hasMusic, isFirstPageOpen, NEW_SONG_PARTS, newSong, setNewSong, WRITE_STEPS, type NewSong } from '@/lib/new-song';
 import { musicAtLine, musicPiece, sectionAbove, sectionOf, songPieces, withKeyBefore, withNewLine, withRow, withSectionBefore } from '@/lib/song-pieces';
@@ -612,7 +612,9 @@ function Editor({
         ) : (
           <View style={styles.wrap}>
             <View style={styles.fact}>
-              <Text style={styles.factText}>Doh is {KEY_NAMES[doh]}</Text>
+              <Text style={styles.factText}>
+                Doh is <WithAccidentals text={KEY_NAMES[doh]} />
+              </Text>
             </View>
             <View style={styles.fact}>
               <Text style={styles.factText}>{time}</Text>
