@@ -30,7 +30,7 @@ export function sheetCrop(picture: { height: number; layout?: SheetLayout }, par
   const staff = Math.max(...own.map(([t, b]) => b - t));
   return {
     top: Math.max(0, Math.min(...own.map(([t]) => t)) - 1.5 * staff),
-    bottom: Math.min(picture.height, Math.max(...own.map(([, b]) => b)) + 2 * staff),
+    bottom: Math.min(picture.height, Math.max(...own.map(([, b]) => b)) + 1.4 * staff),
     staff,
   };
 }

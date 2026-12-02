@@ -19,7 +19,6 @@ import { VoicePlayer } from '@/components/chat/voice-player';
 import { clock } from '@/components/chat/clock';
 import { CameraIcon, CheckIcon, CloseIcon } from '@/components/icons';
 import { Avatar, Body, Button, Card, Chip, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
-import { agoText } from '@/lib/dates';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -31,6 +30,21 @@ const SHOWS: { show: FeedbackShow; label: string }[] = [
   { show: 'mine', label: 'Mine' },
 ];
 const MAX_PHOTOS = 4;
+
+/** When, for a post or reply: "just now", "5 min ago", "3 hours ago", "yesterday", "4 days ago", else the day (24-12-2026). */
+export function whenText(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const mins = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60000));
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return hours === 1 ? 'an hour ago' : `${hours} hours ago`;
+  const days = Math.round(hours / 24);
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${two(at.getDate())}-${two(at.getMonth() + 1)}-${at.getFullYear()}`;
+}
 
 export default function FeedbackScreen() {
   const { song: songId, post: postId } = useLocalSearchParams<{ song?: string; post?: string }>();
@@ -254,7 +268,7 @@ function Post({ post, picked }: { post: FeedbackPost; picked: boolean }) {
           <Text style={styles.name} numberOfLines={1}>
             {post.author?.name ?? 'Deleted account'}
           </Text>
-          <Text style={styles.small}>{agoText(post.created_at)}</Text>
+          <Text style={styles.small}>{whenText(post.created_at)}</Text>
         </View>
         <View style={[styles.status, post.status === 'done' ? { backgroundColor: colors.ok } : { borderWidth: 1.5, borderColor: colors.line }]}>
           {post.status === 'done' ? <CheckIcon color="#fff" size={12} /> : null}
@@ -279,7 +293,7 @@ function Post({ post, picked }: { post: FeedbackPost; picked: boolean }) {
           ))}
         </View>
       ) : null}
-      {post.done ? <Text style={styles.small}>Marked done by {post.done.by ?? 'an admin'} {agoText(post.done.at)}.</Text> : null}
+      {post.done ? <Text style={styles.small}>Marked done by {post.done.by ?? 'an admin'} {whenText(post.done.at)}.</Text> : null}
 
       {post.replies.length ? (
         <View style={[styles.replies, { borderLeftColor: colors.line }]}>
@@ -287,7 +301,7 @@ function Post({ post, picked }: { post: FeedbackPost; picked: boolean }) {
             <View key={r.id} style={{ gap: 4 }}>
               <Text style={styles.replyHead}>
                 <Text style={styles.name}>{r.author?.name ?? 'Deleted account'}</Text>
-                <Text style={styles.small}>{`  ${agoText(r.created_at)}`}</Text>
+                <Text style={styles.small}>{`  ${whenText(r.created_at)}`}</Text>
               </Text>
               {r.body ? <Text style={styles.body}>{r.body}</Text> : null}
               {r.voice ? <VoicePlayer mediaKey={r.voice.key} durationMs={r.voice.ms} ink={colors.ink} track={colors.line} label="Voice reply" /> : null}
