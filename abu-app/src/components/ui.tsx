@@ -257,6 +257,29 @@ export function PartPicker({ value, onChange, allowNone }: { value: string | nul
   );
 }
 
+/**
+ * A key's name ("E♭", "F♯") in bold type, its flat or sharp in the regular weight: Figtree has no ♭ or ♯, and in
+ * Chrome on a Mac, finding them for its bold froze the page (the song editor of any song in E♭, B♭ or F♯, and the
+ * Write page's keys, 2 December 2026); the regular weight's way to them doesn't.
+ */
+export function WithAccidentals({ text }: { text: string }) {
+  const parts = text.split(/([♭♯])/);
+  if (parts.length === 1) return <>{text}</>;
+  return (
+    <>
+      {parts.map((part, i) =>
+        part === '♭' || part === '♯' ? (
+          <Text key={i} style={{ fontFamily: fonts.body }}>
+            {part}
+          </Text>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
+
 /** A rounded toggle, for filters and tags. */
 /** A choice that's on or off; `dot` puts a colour before the label (a part's colour). */
 export function Chip({ label, on, onPress, dot }: { label: string; on: boolean; onPress: () => void; dot?: string }) {
@@ -265,7 +288,9 @@ export function Chip({ label, on, onPress, dot }: { label: string; on: boolean; 
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityState={{ selected: on }} style={[styles.chip, dot ? styles.chipDotted : null, on && styles.chipOn]}>
       {dot ? <View style={[styles.chipDot, { backgroundColor: dot }]} /> : null}
-      <Text style={[styles.chipText, on && { color: colors.onInk }]}>{label}</Text>
+      <Text style={[styles.chipText, on && { color: colors.onInk }]}>
+        <WithAccidentals text={label} />
+      </Text>
     </Pressable>
   );
 }
