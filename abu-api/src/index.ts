@@ -86,6 +86,7 @@ import { leaderTodo } from './domain/todo';
 import { AN_ADMIN, approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
 import { deleteAccount } from './domain/account';
 import { alertPeople, listAlerts, markAlertsRead, recentAlerts, type Alert } from './alerts';
+import { createFeedback, deleteFeedback, deleteFeedbackReply, feedbackPrefix, listFeedback, openFeedback, replyToFeedback, setFeedbackStatus, type FeedbackShow } from './domain/feedback';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
   addToRepertoire,
@@ -670,7 +671,11 @@ app.get('/me', async (c) => {
   const admin = c.get('admin');
   // The profile's admin flag follows ADMIN_EMAILS, for the song rules; the app opens with this, so it's kept up here.
   await syncAdmin(c.env.DB, me, admin);
-  return c.json({ profile: await getProfile(c.env.DB, me, me), groups: await myGroups(c.env.DB, me), admin: admin ? { waiting: await waitingCount(c.env.DB) } : null });
+  return c.json({
+    profile: await getProfile(c.env.DB, me, me),
+    groups: await myGroups(c.env.DB, me),
+    admin: admin ? { waiting: await waitingCount(c.env.DB), feedback: await openFeedback(c.env.DB) } : null,
+  });
 });
 
 /* ---------- The admin page (src/domain/admin.ts) ---------- */
@@ -1195,6 +1200,95 @@ app.get('/chat-media/:chat/:file', async (c) => {
   headers.set('content-length', String(file.size));
   return new Response((file as R2ObjectBody).body, { headers });
 });
+/* ---------- Feedback (src/domain/feedback.ts) ---------- */
+
+app.use('/feedback', signedIn);
+app.use('/feedback/*', signedIn);
+app.use('/feedback-media/*', signedIn);
+/** What a post or reply says, for a notification: its words, or what it holds. */
+const gist = (body: string, voice: unknown, photos = 0) => (body ? body.slice(0, 200) : voice ? 'A voice note' : photos ? (photos > 1 ? `${photos} photos` : 'A photo') : '');
+app.get('/feedback', async (c) => {
+  const show = c.req.query('show');
+  const shown: FeedbackShow = show === 'open' || show === 'done' || show === 'mine' ? show : 'all';
+  return c.json(await listFeedback(c.env.DB, c.get('userId'), shown, c.req.query('before') || undefined));
+});
+app.post('/feedback', async (c) => {
+  const me = c.get('userId');
+  const b = await body(c);
+  // Its files: ones this person sent up.
+  for (const key of [b.voice_key, ...(Array.isArray(b.photos) ? (b.photos as { key?: unknown }[]).map((p) => p?.key) : [])]) {
+    if (typeof key === 'string' && key && !(await c.env.CHAT_MEDIA.head(key))) throw badRequest('A recording or photo didn’t arrive. Try again.');
+  }
+  const post = await createFeedback(c.env.DB, me, b);
+  // The admins told (the writer isn't).
+  const admins = (await adminIds(c.env.DB)).filter((p) => p !== me);
+  c.executionCtx.waitUntil(
+    alertPeople(c.env, admins, { title: `Feedback from ${post.author?.name ?? 'someone'}`, body: gist(post.body, post.voice, post.photos.length), url: `/feedback?post=${post.id}` }).catch((e: unknown) =>
+      console.error('alerts:', e),
+    ),
+  );
+  return c.json(post, 201);
+});
+app.post('/feedback/media', async (c) => {
+  const type = (c.req.header('content-type') ?? '').split(';')[0].trim().toLowerCase();
+  const ext = CHAT_MEDIA_TYPES[type];
+  if (!ext) throw badRequest('Send a recording or a photo (JPEG, PNG or WebP).');
+  if (Number(c.req.header('content-length') ?? 0) > MAX_CHAT_MEDIA_BYTES) throw badRequest('That’s over 12 MB. Try a shorter recording or a smaller photo.');
+  const file = await c.req.arrayBuffer();
+  if (!file.byteLength) throw badRequest('That file is empty.');
+  if (file.byteLength > MAX_CHAT_MEDIA_BYTES) throw badRequest('That’s over 12 MB. Try a shorter recording or a smaller photo.');
+  const key = `${feedbackPrefix(c.get('userId'))}${newId()}.${ext}`;
+  await c.env.CHAT_MEDIA.put(key, file, { httpMetadata: { contentType: (c.req.header('content-type') ?? type).trim() }, customMetadata: { by: c.get('userId') } });
+  return c.json({ key, type }, 201);
+});
+/** A post's recording or photo, to anyone signed in (feedback is everyone's to read); in parts when asked. */
+app.get('/feedback-media/:user/:file', async (c) => {
+  const key = `feedback/${c.req.param('user')}/${c.req.param('file')}`;
+  const range = c.req.header('range');
+  const file = await c.env.CHAT_MEDIA.get(key, range ? { range: c.req.raw.headers } : {});
+  if (!file) throw notFound('That file is gone.');
+  const headers = new Headers({ 'content-type': file.httpMetadata?.contentType ?? 'application/octet-stream', 'cache-control': 'private, max-age=31536000, immutable', 'accept-ranges': 'bytes', etag: file.httpEtag });
+  const part = 'range' in file ? (file.range as { offset?: number; length?: number } | undefined) : undefined;
+  if (range && part && typeof part.offset === 'number' && typeof part.length === 'number') {
+    headers.set('content-range', `bytes ${part.offset}-${part.offset + part.length - 1}/${file.size}`);
+    headers.set('content-length', String(part.length));
+    return new Response((file as R2ObjectBody).body, { status: 206, headers });
+  }
+  headers.set('content-length', String(file.size));
+  return new Response((file as R2ObjectBody).body, { headers });
+});
+app.post('/feedback/:id/replies', async (c) => {
+  const me = c.get('userId');
+  const b = await body(c);
+  if (typeof b.voice_key === 'string' && b.voice_key && !(await c.env.CHAT_MEDIA.head(b.voice_key))) throw badRequest('The voice note didn’t arrive. Try again.');
+  const { reply, post } = await replyToFeedback(c.env.DB, me, c.req.param('id'), b);
+  // Its writer and the admins told (not whoever replied).
+  const to = [...new Set([...(post.author ? [post.author.id] : []), ...(await adminIds(c.env.DB))])].filter((p) => p !== me);
+  c.executionCtx.waitUntil(
+    alertPeople(c.env, to, { title: `${reply.author?.name ?? 'Someone'} replied to feedback`, body: gist(reply.body, reply.voice), url: `/feedback?post=${post.id}` }).catch((e: unknown) => console.error('alerts:', e)),
+  );
+  return c.json(post, 201);
+});
+app.post('/feedback/:id/status', async (c) => {
+  const b = await body(c);
+  const post = await setFeedbackStatus(c.env.DB, c.get('userId'), c.req.param('id'), b.status, c.get('admin'));
+  // Its writer told it's done.
+  if (post.status === 'done' && post.author && post.author.id !== c.get('userId')) {
+    tellWriter(c, post.author.id, { title: 'Your feedback is done', body: gist(post.body, post.voice, post.photos.length) || 'Thank you for it.', url: `/feedback?post=${post.id}` });
+  }
+  return c.json(post);
+});
+app.delete('/feedback/:id', async (c) => {
+  const keys = await deleteFeedback(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'));
+  if (keys.length) c.executionCtx.waitUntil(c.env.CHAT_MEDIA.delete(keys).catch(() => {}));
+  return c.json({ ok: true });
+});
+app.delete('/feedback/replies/:id', async (c) => {
+  const key = await deleteFeedbackReply(c.env.DB, c.get('userId'), c.req.param('id'), c.get('admin'));
+  if (key) c.executionCtx.waitUntil(c.env.CHAT_MEDIA.delete(key).catch(() => {}));
+  return c.json({ ok: true });
+});
+
 app.post('/chats/:id/read', async (c) => {
   await markRead(c.env.DB, c.get('userId'), c.req.param('id'));
   return c.json({ ok: true });

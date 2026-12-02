@@ -93,6 +93,8 @@ export function SongActions({ songId, song }: { songId: string; song?: Song }) {
         {signedIn && choir && song ? <Button small kind="ghost" label="🎶 Sing your part" onPress={() => setSinging(true)} /> : null}
         {/* A song only its sharer can see has no one to send the link to. */}
         {song?.audience !== 'me' ? <Button small kind="ghost" label="Share" onPress={share} /> : null}
+        {/* A mistake or an idea about this song, for everyone working on SolfaScores to see (src/app/feedback.tsx). */}
+        {signedIn ? <Button small kind="ghost" label="Feedback" onPress={() => router.push({ pathname: '/feedback', params: { song: songId } })} /> : null}
       </View>
       {toggleIn.error ? <ErrorText message={toggleIn.error.message} /> : null}
       {sheetError ? <ErrorText message="The sheet didn’t open. It needs a connection the first time." /> : null}

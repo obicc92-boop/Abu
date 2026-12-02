@@ -2,7 +2,7 @@
  * Original sheets kept in the browser for offline use, in the same cache the
  * service worker reads when there's no connection ("abu-sheets").
  */
-import { sheetUrl } from '@/api/client';
+import { router } from 'expo-router';
 
 const CACHE = 'abu-sheets';
 
@@ -52,7 +52,10 @@ export async function clearSheets(): Promise<void> {
   if (canKeepSheets()) await caches.delete(CACHE);
 }
 
-/** Opens a song's original sheet in a new tab (the service worker serves the kept copy offline). */
+/**
+ * Opens a song's original sheet inside SolfaScores (src/app/sheet.tsx; the owner, 2 December 2026: it opened outside
+ * the site, in a new tab). The service worker serves the kept copy offline.
+ */
 export async function openSheet(songId: string, _type?: string | null): Promise<void> {
-  window.open(sheetUrl(songId), '_blank', 'noopener');
+  router.push({ pathname: '/sheet', params: { id: songId } });
 }

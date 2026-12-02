@@ -15,20 +15,21 @@ const FIND_EDGE = 1560;
 const LINE_WIDTH = 1700;
 export const MAX_PAGES = 8;
 
-interface PdfJs {
+export interface PdfJs {
   getDocument(src: { data: ArrayBuffer; wasmUrl: string; standardFontDataUrl: string; isEvalSupported?: boolean }): { promise: Promise<PdfDoc> };
   OPS: PdfOps;
 }
-interface PdfDoc {
+export interface PdfDoc {
   numPages: number;
   getPage(n: number): Promise<PdfPage>;
 }
-interface PdfPage extends PdfJsPage {
+export interface PdfPage extends PdfJsPage {
   render(o: { canvas: HTMLCanvasElement; canvasContext: CanvasRenderingContext2D; viewport: unknown }): { promise: Promise<void> };
 }
 
 let loading: Promise<PdfJs> | null = null;
-function pdfjs(): Promise<PdfJs> {
+/** pdf.js, loaded the first time it's needed (public/pdfjs): for reading a sheet, and for showing one (src/lib/sheet-pages.web.ts). */
+export function pdfjs(): Promise<PdfJs> {
   const w = window as unknown as { abuPdfjs?: PdfJs };
   if (w.abuPdfjs) return Promise.resolve(w.abuPdfjs);
   loading ??= new Promise<PdfJs>((resolve, reject) => {

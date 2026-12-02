@@ -53,12 +53,12 @@ describe('Songs shared with everyone', () => {
     expect((await send<{ admin: unknown }>('/me', 'GET', emeka.cookie)).body.admin).toBeNull();
 
     // The admin: told how many wait, sees it, approves it.
-    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toEqual({ waiting: 1 });
+    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toMatchObject({ waiting: 1 });
     expect(ids((await send<Queue>('/admin/songs', 'GET', admin.cookie)).body.waiting)).toEqual([song.id]);
     expect((await send(`/admin/songs/${song.id}/approve`, 'POST', admin.cookie)).status).toBe(200);
     expect(await library(tobi.cookie)).toContain(song.id);
     expect(await library()).toContain(song.id);
-    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toEqual({ waiting: 0 });
+    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toMatchObject({ waiting: 0 });
 
     // Changing a live song keeps it live; taking it down puts it back with its group, with the admin's note.
     expect((await send<Song>(`/songs/${song.id}`, 'PATCH', emeka.cookie, { title: 'Gloria in excelsis' })).body.review).toBe('approved');
