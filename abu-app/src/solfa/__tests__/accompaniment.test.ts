@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { accName, accompanimentOnly, accompanimentWithin, allAccNotes, isAccPart, layerPart, layerSoundFor, readAccompaniment, type Accompaniment } from '../accompaniment';
+import { accName, accompanimentOnly, accompanimentWithin, allAccNotes, isAccPart, layerPart, layerSoundFor, ownIntroduction, readAccompaniment, type Accompaniment } from '../accompaniment';
 import { parseSolfa } from '../parse';
 
 // Handel's Hallelujah in small: the strings alone for a bar, then the voices with the trumpets and timpani, then the
@@ -107,5 +107,27 @@ describe('where only the accompaniment plays, with silence around it', () => {
   it('leaves silence next to the voices as it is', () => {
     const tune = parseSolfa('S  d :- :- :- | x : : : | x : : : | d :- :- :- |', { time: '4/4' });
     expect(accompanimentOnly(tune, { label: 'Piano', notes: [[6, 2, 0]] })).toEqual([{ from: 6, to: 8 }]);
+  });
+});
+
+describe('the introduction a song opens with', () => {
+  it('is where the accompaniment plays alone from the start for a bar or more (the Hallelujah’s strings)', () => {
+    expect(ownIntroduction(song, hallelujah)).toEqual({ from: 0, to: 4 });
+  });
+  it('runs over the silence before the accompaniment’s first note (And Can It Be)', () => {
+    const tune = parseSolfa('S  x : : : | x : : : | d :- :d :- |', { time: '4/4' });
+    expect(ownIntroduction(tune, { label: 'Piano', notes: [[3, 1, 0], [4, 4, 4]] })).toEqual({ from: 0, to: 8 });
+  });
+  it('is none where the voices start the song, or the accompaniment plays less than a bar before them', () => {
+    const tune = parseSolfa('S  d :r :m :f | s :- :- :- |', { time: '4/4' });
+    expect(ownIntroduction(tune, { label: 'Piano', notes: [[0, 8, 0]] })).toBeNull();
+    const pickup = parseSolfa('S  x : : :d | r :m :f :s |', { time: '4/4' });
+    expect(ownIntroduction(pickup, { label: 'Piano', notes: [[0, 3, 0]] })).toBeNull();
+  });
+  it('is none where only a layer turned off plays before the voices', () => {
+    const tune = parseSolfa('S  x : : : | d :r :m :f |', { time: '4/4' });
+    const acc: Accompaniment = { source: 'score', label: 'Strings', instrument: 'strings', notes: [[4, 4, 0]], layers: [{ label: 'Timpani', instrument: 'timpani', notes: [[0, 4, -12]] }] };
+    expect(ownIntroduction(tune, acc)).toEqual({ from: 0, to: 4 });
+    expect(ownIntroduction(tune, acc, [])).toBeNull();
   });
 });

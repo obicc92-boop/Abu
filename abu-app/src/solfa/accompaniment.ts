@@ -149,6 +149,22 @@ export function accompanimentOnly(
   });
 }
 
+/**
+ * The introduction the song itself opens with, as written: where the accompaniment plays alone from its start for a
+ * bar or more, before any part sings (the Hallelujah's three bars of strings), or null. A play adds no other before
+ * it: the owner, 2 December 2026, heard the Hallelujah's introduction twice ("it plays the introduction twice"), the
+ * last line chosen as an introduction and then its own.
+ */
+export function ownIntroduction(
+  song: Pick<ParsedSong, 'parts' | 'events' | 'total' | 'beatsPerBar'>,
+  acc: Pick<Accompaniment, 'notes' | 'label' | 'layers'>,
+  layers: readonly AccLayer[] = acc.layers ?? [],
+): { from: number; to: number } | null {
+  const first = accompanimentOnly(song, acc, layers)[0];
+  if (!first || first.from > 0 || first.to - first.from < (song.beatsPerBar || 4) - 1e-6) return null;
+  return { from: 0, to: first.to };
+}
+
 const readNotes = (x: unknown): AccNote[] | null =>
   Array.isArray(x) &&
   x.every((n) => Array.isArray(n) && n.length === 3 && n.every((v) => typeof v === 'number' && Number.isFinite(v)) && n[0] >= 0 && n[1] > 0 && Math.abs(n[2]) <= 48)

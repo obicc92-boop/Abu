@@ -19,6 +19,7 @@ export {
   LAYER_SOUNDS,
   layerPart,
   layerSoundFor,
+  ownIntroduction,
   readAccompaniment,
   type AccInstrument,
   type AccLayer,

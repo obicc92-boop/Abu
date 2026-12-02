@@ -30,6 +30,8 @@ export interface AccState {
   verses: number;
   /** Its layers (Trumpets, Timpani), each on or off. */
   layers?: { label: string; on: boolean }[];
+  /** The bars of the introduction written in its score, when it opens with one (none is added before it); else 0. */
+  ownIntroBars?: number;
 }
 
 /** "Strings, trumpets and timpani": the accompaniment and the layers turned on. */
@@ -181,17 +183,26 @@ export function AccompanimentSheet(props: {
           level.level,
           onLevel,
         )}
-        {choices(
-          'INTRODUCTION',
-          [
-            { value: 'none', label: 'None' },
-            { value: 'last', label: 'Last line' },
-            { value: 'first', label: 'First line' },
-          ],
-          acc.intro,
-          (intro) => onOptions({ intro }),
+        {acc.ownIntroBars ? (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.kicker}>INTRODUCTION</Text>
+            <Text style={styles.small}>
+              {`This song has its own introduction, ${acc.ownIntroBars === 1 ? 'a bar' : `${acc.ownIntroBars} bars`} written in the score, so it plays that one.`}
+            </Text>
+          </View>
+        ) : (
+          choices(
+            'INTRODUCTION',
+            [
+              { value: 'none', label: 'None' },
+              { value: 'last', label: 'Last line' },
+              { value: 'first', label: 'First line' },
+            ],
+            acc.intro,
+            (intro) => onOptions({ intro }),
+          )
         )}
-        {acc.intro !== 'none'
+        {acc.intro !== 'none' && !acc.ownIntroBars
           ? choices(
               '',
               [2, 4, 8].map((n) => ({ value: n, label: `${n} bars` })),

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { songBars } from '@/score/bars';
-import { makeAccompaniment, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
+import { makeAccompaniment, ownIntroduction, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
 
 import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
@@ -143,19 +143,25 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
     () => player.setAccompaniment({ on: accOn, instrument: accInstrument, level: accPrefs.level, layersOff }),
     [player, accOn, accPrefs.level, accInstrument, layersOff],
   );
-  // A play of the whole song: its introduction (its last or first bars, the accompaniment alone), and every verse,
-  // with an interlude (its last bars) between, as the options say.
+  // The introduction written in the score, when the song opens with one (the Hallelujah's strings), with the layers
+  // playing: it's the introduction, so none is added before it.
+  const ownIntro = useMemo(() => {
+    if (!song?.total || !acc) return null;
+    return ownIntroduction(song, acc, (acc.layers ?? []).filter((l) => !layersOff.includes(l.label)));
+  }, [song, acc, layersOff]);
+  // A play of the whole song: its introduction (its last or first bars, the accompaniment alone, unless it has its
+  // own), and every verse, with an interlude (its last bars) between, as the options say.
   const performance = useMemo((): Performance => {
     if (!song?.total || plain) return { intro: null, interlude: null, verses: 1 };
     const bars = songBars(song);
     const last = (n: number) => (bars.length > n ? { from: bars[bars.length - n].from, to: bars[bars.length - 1].to } : { from: 0, to: song.total });
     const first = (n: number) => ({ from: 0, to: bars[Math.min(n, bars.length) - 1]?.to ?? song.total });
     return {
-      intro: accPrefs.intro === 'last' ? last(accPrefs.introBars) : accPrefs.intro === 'first' ? first(accPrefs.introBars) : null,
+      intro: ownIntro ? null : accPrefs.intro === 'last' ? last(accPrefs.introBars) : accPrefs.intro === 'first' ? first(accPrefs.introBars) : null,
       interlude: accPrefs.interlude > 0 ? last(accPrefs.interlude) : null,
       verses: accPrefs.allVerses ? 1 + song.extraVerses.length : 1,
     };
-  }, [song, plain, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
+  }, [song, plain, ownIntro, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
   useEffect(() => player.setPerformance(performance), [player, performance]);
 
   /**
@@ -212,6 +218,8 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
           on: accOn,
           instrument: accInstrument,
           verses: 1 + (song?.extraVerses.length ?? 0),
+          /** The bars of the introduction written in the score, when the song opens with one (none is added); else 0. */
+          ownIntroBars: ownIntro && song ? songBars(song).filter((b) => b.to <= ownIntro.to + 1e-6).length : 0,
           /** Its layers, each on or off. */
           layers: (accPlayed.layers ?? []).map((l) => ({ label: l.label, on: !layersOff.includes(l.label) })),
         }
