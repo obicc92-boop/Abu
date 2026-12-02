@@ -42,7 +42,8 @@ interface SessionState {
   profile: Profile | null;
   groups: MyGroup[];
   /** An admin (named on the server), with how many songs wait for one; null for anyone else. */
-  admin: { waiting: number } | null;
+  /** For an admin: songs waiting, and feedback still open. */
+  admin: { waiting: number; feedback?: number } | null;
   /** The group the tabs show: your choice, else your first choir, else your own space. */
   group: MyGroup | null;
   /** Your own space ("My space"). */

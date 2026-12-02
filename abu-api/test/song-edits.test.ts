@@ -75,7 +75,7 @@ describe('A change to a song live for everyone', () => {
     await send('/me', 'GET', admin.cookie);
     const queue = (await send<{ changes: { id: string; song_title: string; passed_by_name: string }[] }>('/admin/songs', 'GET', admin.cookie)).body;
     expect(queue.changes).toEqual([expect.objectContaining({ id: his.to_approve[0].id, song_title: 'Gloria', passed_by_name: 'Emeka Nwosu' })]);
-    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toEqual({ waiting: 1 });
+    expect((await send<{ admin: { waiting: number } }>('/me', 'GET', admin.cookie)).body.admin).toMatchObject({ waiting: 1 });
     expect((await edits(admin.cookie, song.id)).to_approve.map((e) => e.id)).toEqual([his.to_approve[0].id]);
     const approved = await send<Song>(`/song-edits/${his.to_approve[0].id}/approve`, 'POST', admin.cookie);
     expect(approved.status).toBe(200);

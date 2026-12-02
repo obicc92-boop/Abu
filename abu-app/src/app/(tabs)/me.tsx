@@ -36,6 +36,7 @@ import {
   SignOutIcon,
   SongsIcon,
   StageIcon,
+  ChatIcon,
 } from '@/components/icons';
 import { SongRow } from '@/components/song-row';
 import { Avatar, Button, Chip, ErrorText, Field, Loading, Page, PartPicker } from '@/components/ui';
@@ -153,6 +154,16 @@ export default function Me() {
           />
         </Section>
       ) : null}
+
+      {/* Feedback on SolfaScores, everyone's in one place (the owner, 2 December 2026). */}
+      <Section title="Help make SolfaScores better">
+        <Row
+          icon={<ChatIcon color={colors.ink} size={20} />}
+          label="Feedback"
+          value={s.admin?.feedback ? `${s.admin.feedback} open` : 'Words, voice notes, screenshots'}
+          onPress={() => router.push('/feedback')}
+        />
+      </Section>
 
       <Section title="Your groups">
         {s.groups.map((g) => (

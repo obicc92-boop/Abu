@@ -21,9 +21,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
+import { Image, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 
-import { api, lineSheetUrl, sheetUrl, type SheetLine } from '@/api/client';
+import { api, lineSheetUrl, type SheetLine } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
 import { CheckIcon, ZoomIcon } from '@/components/icons';
 import { PlayButton, Stepper } from '@/components/player-controls';
@@ -443,7 +443,7 @@ export default function AdminCheckScreen() {
                 : null}
             </View>
             {song.data.sheet_key ? (
-              <Pressable onPress={() => void Linking.openURL(sheetUrl(song.data.id))} accessibilityRole="link" style={styles.pad}>
+              <Pressable onPress={() => router.push({ pathname: '/sheet', params: { id: song.data.id } })} accessibilityRole="link" style={styles.pad}>
                 <Text style={[styles.link, { color: colors.link }]}>Open the whole sheet (PDF) ›</Text>
               </Pressable>
             ) : null}
@@ -543,7 +543,7 @@ export default function AdminCheckScreen() {
               </Pressable>
             ) : null}
             {song.data.sheet_key ? (
-              <Pressable onPress={() => void Linking.openURL(sheetUrl(song.data.id))} accessibilityRole="link">
+              <Pressable onPress={() => router.push({ pathname: '/sheet', params: { id: song.data.id } })} accessibilityRole="link">
                 <Text style={[styles.link, { color: colors.link }]}>Open the whole sheet (PDF) ›</Text>
               </Pressable>
             ) : null}
@@ -568,7 +568,7 @@ export default function AdminCheckScreen() {
               ) : null}
             </View>
             {song.data.sheet_key ? (
-              <Pressable onPress={() => void Linking.openURL(sheetUrl(song.data.id))} accessibilityRole="link" style={styles.pad}>
+              <Pressable onPress={() => router.push({ pathname: '/sheet', params: { id: song.data.id } })} accessibilityRole="link" style={styles.pad}>
                 <Text style={[styles.link, { color: colors.link }]}>Open the whole sheet (PDF) ›</Text>
               </Pressable>
             ) : null}

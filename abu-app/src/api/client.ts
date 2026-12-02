@@ -369,9 +369,40 @@ export interface NewChatMessage {
 
 /** A chat's file (a voice message, a recording of someone singing, a photo), served only to its members. */
 export function chatMediaUrl(key: string): string {
+  // A feedback post's recording or photo (src/app/feedback.tsx), under who sent it up.
+  const f = key.match(/^feedback\/([^/]+)\/([^/]+)$/);
+  if (f) return `${API_URL}/api/feedback-media/${encodeURIComponent(f[1])}/${f[2]}`;
   const m = key.match(/^chats\/(.+)\/([^/]+)$/);
   return m ? `${API_URL}/api/chat-media/${encodeURIComponent(m[1])}/${m[2]}` : '';
 }
+
+/** Someone who wrote feedback or a reply (null: an account since deleted). */
+export interface FeedbackPerson {
+  id: string;
+  name: string;
+  avatar_key: string | null;
+}
+export interface FeedbackReply {
+  id: string;
+  author: FeedbackPerson | null;
+  body: string;
+  voice: { key: string; ms: number } | null;
+  created_at: string;
+}
+/** A feedback post (abu-api/src/domain/feedback.ts). */
+export interface FeedbackPost {
+  id: string;
+  author: FeedbackPerson | null;
+  body: string;
+  voice: { key: string; ms: number } | null;
+  photos: { key: string; width: number | null; height: number | null }[];
+  song: { id: string; title: string } | null;
+  status: 'open' | 'done';
+  done: { by: string | null; at: string } | null;
+  created_at: string;
+  replies: FeedbackReply[];
+}
+export type FeedbackShow = 'all' | 'open' | 'done' | 'mine';
 
 /** A song as the admin page lists it (no sol-fa). */
 export interface AdminSong {
@@ -593,7 +624,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (method: string, data: unknown): RequestInit => ({ method, body: JSON.stringify(data) });
 
 export const api = {
-  me: () => request<{ profile: Profile; groups: MyGroup[]; admin: { waiting: number } | null }>('/me'),
+  me: () => request<{ profile: Profile; groups: MyGroup[]; admin: { waiting: number; feedback?: number } | null }>('/me'),
+  /** Feedback on SolfaScores: everyone's posts, newest first (or only those open, done, or yours). */
+  feedback: (show: FeedbackShow, before?: string) => request<FeedbackPost[]>(`/feedback?show=${show}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  postFeedback: (data: { body: string; voice_key?: string; voice_ms?: number; photos?: { key: string; width?: number; height?: number }[]; song_id?: string }) =>
+    request<FeedbackPost>('/feedback', json('POST', data)),
+  replyFeedback: (id: string, data: { body: string; voice_key?: string; voice_ms?: number }) => request<FeedbackPost>(`/feedback/${id}/replies`, json('POST', data)),
+  /** An admin's done, or open again. */
+  feedbackStatus: (id: string, status: 'open' | 'done') => request<FeedbackPost>(`/feedback/${id}/status`, json('POST', { status })),
+  deleteFeedback: (id: string) => request<{ ok: true }>(`/feedback/${id}`, { method: 'DELETE' }),
+  deleteFeedbackReply: (id: string) => request<{ ok: true }>(`/feedback/replies/${id}`, { method: 'DELETE' }),
+  /** A recording or photo for a post or reply, before it's sent. */
+  uploadFeedbackMedia: (file: Blob, type: string) => request<{ key: string; type: string }>('/feedback/media', { method: 'POST', body: file, headers: { 'Content-Type': type } }),
   /** A group's chats for you: its group chat, your part's (a leader, every part's), your direct chats. */
   chats: (groupId: string) => request<ChatSummary[]>(`/chats?group=${encodeURIComponent(groupId)}`),
   chat: (chatId: string) => request<ChatDetails>(`/chats/${encodeURIComponent(chatId)}`),
