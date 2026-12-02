@@ -17,6 +17,11 @@ export interface SheetLine {
   height: number;
   /** The admin's "Looks right": the line's text then, who and when. Null: not checked. */
   checked: { text: string; by: string | null; at: string } | null;
+  /**
+   * Where its bars and voices' staves are in the picture, in its pixels (migration 0024), so the check can follow the
+   * music along it: the library's lines; none for a scan's.
+   */
+  layout?: { bars: [number, number][]; staves?: Record<string, [number, number]> };
 }
 
 /** Line 0: the song's verses after the first. */
@@ -44,20 +49,21 @@ export async function sheetCheck(db: D1Database, songId: string): Promise<SheetC
 export async function sheetLines(db: D1Database, songId: string): Promise<SheetLine[]> {
   const rows = await db
     .prepare(
-      `select l.line, l.sheet_key, l.width, l.height, c.text, c.checked_at, p.display_name
+      `select l.line, l.sheet_key, l.width, l.height, l.layout, c.text, c.checked_at, p.display_name
        from song_line_sheets l
        left join song_line_checks c on c.song_id = l.song_id and c.line = l.line
        left join profiles p on p.id = c.checked_by
        where l.song_id = ? order by l.line`,
     )
     .bind(songId)
-    .all<{ line: number; sheet_key: string; width: number; height: number; text: string | null; checked_at: string | null; display_name: string | null }>();
+    .all<{ line: number; sheet_key: string; width: number; height: number; layout: string | null; text: string | null; checked_at: string | null; display_name: string | null }>();
   return rows.results.map((r) => ({
     line: r.line,
     key: r.sheet_key,
     width: r.width,
     height: r.height,
     checked: r.text !== null ? { text: r.text, by: r.display_name, at: r.checked_at ?? '' } : null,
+    ...(r.layout ? { layout: JSON.parse(r.layout) as SheetLine['layout'] } : {}),
   }));
 }
 
