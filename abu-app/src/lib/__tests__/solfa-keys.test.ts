@@ -133,7 +133,7 @@ describe('musical markings from the Marks key', () => {
       ['{<}', 'cresc', '<', 'S'],
       ['{>}', 'dim', '>', 'S'],
       ['{accel}', 'accel', 'accel.', null],
-      ['{Maestoso}', 'direction', 'Maestoso', 'S'],
+      ['{Maestoso}', 'tempo', 'Maestoso', null],
       ['{dolce}', 'direction', 'dolce', 'S'],
       ['{legato}', 'direction', 'legato', 'S'],
       ['{con moto}', 'direction', 'con moto', 'S'],

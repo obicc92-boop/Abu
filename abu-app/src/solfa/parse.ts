@@ -9,9 +9,9 @@
  */
 import { keyAfterPivot, keyFromSemitone, mod12, parseKey, parseKeyLine, type KeyInfo, type Pivot } from './keys';
 import { normalizePart, parseNote, partName, SYLLABLE_SEMITONES, type ParsedNote } from './syllables';
-import { isTempo, readExpression, TEMPO_WORDS } from './expressions';
+import { isTempo, readExpressions, tempoOf, type ReadMark } from './expressions';
 import { isSign, readRepeat, repeatPlan } from './repeats';
-import type { Expression, Issue, KeyChange, MarkName, NoteEvent, ParseOptions, ParsedSong, Section, SongMeta, Tempo } from './types';
+import type { Issue, KeyChange, MarkName, NoteEvent, ParseOptions, ParsedSong, Section, SongMeta, Tempo } from './types';
 
 const EPS = 1e-6;
 
@@ -45,7 +45,7 @@ interface RawMark {
 
 /** A musical marking as read (src/solfa/expressions.ts), placed by bar until the bars are counted. */
 interface RawExpression {
-  exp: Omit<Expression, 'part' | 'beat'>;
+  exp: ReadMark;
   /** Who it's for: the part whose row it's in, or null for every part (tempo, and marks on a line of their own). */
   part: string | null;
   /** The row it's written in, whose bars `barIndex` counts (null: a line of its own, counted by the section's first part). */
@@ -170,14 +170,17 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
     versePara = [];
   };
 
-  /** A mark in braces: a repeat mark, or a musical marking (dynamics, tempo); neither, it's warned about. */
-  const readMark = (inner: string, line: number): { name: MarkName } | { exp: Omit<Expression, 'part' | 'beat'> } | null => {
+  /**
+   * A mark in braces: a repeat mark, or a musical marking (dynamics, tempo, a direction, a sign on a note; one mark
+   * can say several things: "rit. e dim."); neither, it's warned about.
+   */
+  const readMark = (inner: string, line: number): { name: MarkName } | { exps: ReadMark[] } | null => {
     const name = readRepeat(inner);
     if (name) return { name };
-    const exp = readExpression(inner);
-    if (exp) return { exp };
+    const exps = readExpressions(inner);
+    if (exps) return { exps };
     warnings.push({
-      message: `Line ${line}: “{${inner}}” isn’t a mark SolfaScores knows. Use dynamics like {p} or {ff}, {cresc}, tempo like {Andante} or {M. 72}, {rit}, or repeats like {segno}, {D.S.}, {D.C. al Fine}, {Fine}, {|:}, {:|}, {1.}, {2.}.`,
+      message: `Line ${line}: “{${inner}}” isn’t a mark SolfaScores knows. Use dynamics like {p} or {ff}, {cresc}, tempo like {Andante} or {M. 72}, {rit}, signs like {pause} or {breath}, or repeats like {segno}, {D.S.}, {D.C. al Fine}, {Fine}, {|:}, {:|}, {1.}, {2.}.`,
       line,
     });
     return null;
@@ -233,6 +236,8 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
     let here = 0;
     for (const piece of barPieces(body)) {
       const found: { name: MarkName; offset: number | 'end' }[] = [];
+      // Signs on a note, at where they're written in the bar (placed on their note once the bar is read).
+      const signs: { exp: ReadMark; at: number }[] = [];
       let stripped = '';
       let from = 0;
       let sawNotes = false;
@@ -251,10 +256,17 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
           const inBeat = !!stripped.split(/[:/¦]/).pop()?.trim();
           found.push({ name: got.name, offset: sawNotes && last ? 'end' : counted + (inBeat ? 1 : 0) });
         }
-        // A marking starts on the beat it's written before: the beats counted so far in this bar.
-        else if (got) s.expressions.push({ exp: got.exp, part: isTempo(got.exp.kind) ? null : part, row: part, barIndex: bars.length, offset: (stripped.match(/[:/¦]/g) ?? []).length });
+        // A marking starts on the beat it's written before: the beats counted so far in this bar. A sign is on the
+        // note it's written before, which may be partway through a beat ("d.{stacc}r").
+        else if (got) {
+          for (const exp of got.exps) {
+            if (exp.kind === 'sign') signs.push({ exp, at: stripped.length - 1 });
+            else s.expressions.push({ exp, part: isTempo(exp.kind) ? null : part, row: part, barIndex: bars.length, offset: (stripped.match(/[:/¦]/g) ?? []).length });
+          }
+        }
       }
       stripped += piece.slice(from);
+      for (const sg of signs) s.expressions.push({ exp: sg.exp, part, row: part, barIndex: bars.length, offset: noteAfter(stripped, sg.at) });
       if (stripped.trim() === '') {
         // Marks between bar lines (`| {D.S.} |`, or after the row's last bar line): at the end of the bar before on
         // this line, or else at the start of the next.
@@ -304,7 +316,7 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
           // it), or before the next one.
           const within = open && s.blocks.includes(open) ? s.blocks.indexOf(open) + 1 : undefined;
           if (got && 'name' in got) s.marks.push({ name: got.name, part: null, barIndex: barCount(s), offset: 0, block: within ?? blockAt(s) });
-          else if (got) s.expressions.push({ exp: got.exp, part: null, row: null, barIndex: barCount(s), offset: 0, block: blockAt(s) });
+          else if (got) for (const exp of got.exps) s.expressions.push({ exp, part: null, row: null, barIndex: barCount(s), offset: 0, block: blockAt(s) });
         }
         return;
       }
@@ -795,15 +807,37 @@ export function parseTime(value: string): TimeSig | null {
   return { pulses, label: `${pulses}/${unit}` };
 }
 
-/** "84", "♩ = 72", or an Italian word. Other words ("Joyfully") are kept with no speed. */
+/** "84", "♩ = 72", or tempo words ("Allegro moderato", "Moderately slow"). Other words ("Joyfully") are kept with no speed. */
 export function parseTempo(value: string): Tempo {
   const num = value.match(/\d{2,3}/);
   if (num) {
     const n = Number(num[0]);
     if (n >= 20 && n <= 300) return { text: value, bpm: n };
   }
-  const word = (value.toLowerCase().match(/[a-z]+/g) ?? []).find((w) => w in TEMPO_WORDS);
-  return { text: value, bpm: word ? TEMPO_WORDS[word] : null };
+  return { text: value, bpm: tempoOf(value) };
+}
+
+/**
+ * Where a sign written at `at` in a bar's text (its marks taken out) falls: on the note it's written before, in
+ * beats into the bar, as the reader splits a beat (halves at ".", quarters at ","). Written after a beat's last
+ * note, it's on the next beat.
+ */
+function noteAfter(bar: string, at: number): number {
+  const seps = [...bar.matchAll(/[:/¦]/g)].map((m) => m.index ?? 0);
+  const beat = seps.filter((i) => i < at).length;
+  const from = beat ? seps[beat - 1] + 1 : 0;
+  const text = bar.slice(from, seps[beat] ?? bar.length);
+  const halves = text.split('.');
+  let idx = 0;
+  for (let hi = 0; hi < halves.length; hi++) {
+    const qs = halves[hi].split(',');
+    for (let qi = 0; qi < qs.length; qi++) {
+      const first = qs[qi].search(/\S/);
+      if (first >= 0 && from + idx + first >= at) return beat + hi / halves.length + qi / qs.length / halves.length;
+      idx += qs[qi].length + 1;
+    }
+  }
+  return beat + 1;
 }
 
 /**

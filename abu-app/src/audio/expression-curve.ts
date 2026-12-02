@@ -1,7 +1,9 @@
 /**
  * How the player follows a song's musical markings (owner's request, 21 November 2026): louder and softer for the
  * dynamics (p, f, cresc., dim., the hairpins < and >, sfz), faster and slower for the tempo marks (Andante, M. 70,
- * rit., accel., a tempo). Directions (Maestoso, dolce, legato…) change nothing. Both
+ * rit., accel., a tempo). Since 2 December 2026 ("let them reflect while playing"), also the directions' loudness
+ * and pace (dolce softer, animato livelier; articulation.ts has their touch), meno mosso and più mosso, Tempo I, the
+ * pause 𝄐 (its note held twice as long) and the caesura's silence. Both
  * are worked out once per song from `ParsedSong.expressions` (read in src/solfa/expressions.ts), so the player can
  * ask about every note and every tick. A song with no markings plays exactly as before: every note at full
  * loudness, at the person's own tempo.
@@ -9,6 +11,8 @@
  * Pure module: no React, no Web Audio.
  */
 import { DEFAULT_LEVEL, type Expression, type ParsedSong } from '@/solfa';
+
+import { CAESURA_BEATS, CAESURA_CUT, characterAt } from './articulation';
 
 /* ---------- Louder and softer ---------- */
 
@@ -18,7 +22,7 @@ export const SWELL_BEATS = 8;
 /** A cresc. or dim. heads for the next dynamic only when that comes within this many beats (8 bars of 4/4). */
 export const SWELL_REACH = 32;
 /** The softest and loudest a cresc. or dim. can go: ppp and ff. */
-const MIN_LEVEL = 0.3;
+const MIN_LEVEL = 0.2;
 const MAX_LEVEL = 1;
 
 export interface LoudnessCurve {
@@ -46,20 +50,26 @@ const LOUDNESS_KINDS: ReadonlySet<Expression['kind']> = new Set(['dynamic', 'acc
 /** Accents are exactly on a note's beat; this only absorbs rounding. */
 const SAME_BEAT = 1e-6;
 
-/** How loud each part plays through a song, worked out once (the player does this when it loads a song). */
+/**
+ * How loud each part plays through a song, worked out once (the player does this when it loads a song): the
+ * dynamics, and the direction in force (dolce a little softer, pesante fuller).
+ */
 export function loudnessCurve(song: ParsedSong): LoudnessCurve {
   const marks = song.expressions.filter((e) => LOUDNESS_KINDS.has(e.kind));
-  if (!marks.length) return FULL_LOUDNESS;
+  const characters = [...song.expressions].filter((e) => !!e.character || (e.kind === 'tempo' && !!e.bpm)).sort((a, b) => a.beat - b.beat);
+  const voiced = characters.some((e) => e.character?.loud !== undefined && e.character.loud !== 1);
+  if (!marks.length && !voiced) return FULL_LOUDNESS;
   // Each part's stretches, worked out the first time a part is asked about.
   const parts = new Map<string, PartLoudness>();
   const of = (part: string) => {
     let p = parts.get(part);
-    if (!p) parts.set(part, (p = partLoudness(marks, part)));
+    if (!p) parts.set(part, (p = marks.length ? partLoudness(marks, part) : { at: () => 1, before: () => 1 }));
     return p;
   };
+  const loud = (part: string, beat: number) => (voiced ? (characterAt(characters, part, beat).loud ?? 1) : 1);
   return {
-    at: (part, beat) => of(part).at(beat),
-    heldTo: (part, start, beats) => of(part).before(start + beats),
+    at: (part, beat) => of(part).at(beat) * loud(part, beat),
+    heldTo: (part, start, beats) => of(part).before(start + beats) * loud(part, start),
   };
 }
 
@@ -176,19 +186,29 @@ interface Pace {
   slope: number;
 }
 
+/** A pause holds its note this many times as long, unless it says (a long pause, three). */
+export const PAUSE_HOLD = 2;
+
 /**
  * The tempo through a song, worked out once (the player does this when it loads a song). `start` is the tempo the
  * factors are measured from: the player passes the one it starts at (`defaultTempo`), so with the person's tempo
  * left alone, a tempo mark plays at its own speed.
  * - A tempo mark with a speed (Andante, M. 70) sets it from its beat.
+ * - One from the tempo before (meno mosso 0.85, più mosso 1.15), or a direction for every part that moves it
+ *   (animato a little faster, sostenuto broader), sets it from the tempo before any rit. or accel. there.
  * - A rit. (or rall.) slows in a straight line from its beat to three quarters of the tempo then, over 8 beats or
  *   by the next tempo mark if that's sooner, and holds. An accel. (owner's request, 21 November 2026) speeds up the
  *   same way, to a quarter faster. Either starts from wherever the tempo has got to, so a rit. after an accel.
  *   slows from the accel.'s speed.
- * - An a tempo goes back to the tempo before the run of rit. and accel. (before the first of them).
+ * - An a tempo goes back to the tempo before the run of rit. and accel. (and meno mosso…); Tempo I to the first.
+ * - A pause 𝄐 holds its note (in its part, or the shortest starting there for one written for every part) twice as
+ *   long, everyone waiting; a caesura stops the music for three quarters of a beat before its note
+ *   (articulation.ts ends the notes before it just ahead of the silence).
  */
 export function tempoCurve(song: ParsedSong, start = startingTempo(song)): TempoCurve {
-  const marks = song.expressions.filter((e) => (e.kind === 'tempo' && !!e.bpm) || e.kind === 'rit' || e.kind === 'accel' || e.kind === 'atempo');
+  const marks = song.expressions.filter(
+    (e) => (e.kind === 'tempo' && (!!e.bpm || e.scale !== undefined)) || e.kind === 'rit' || e.kind === 'accel' || e.kind === 'atempo' || (e.kind === 'direction' && e.part === null && !!e.character?.tempo),
+  );
   const paces: Pace[] = [{ from: 0, bpm: start, slope: 0 }];
   const bpmAt = (beat: number) => {
     const p = paces[lastAtOrBefore(paces, (x) => x.from, beat)];
@@ -203,11 +223,17 @@ export function tempoCurve(song: ParsedSong, start = startingTempo(song)): Tempo
   // The tempo before a run of rit. and accel., for an a tempo to go back to.
   let before: number | null = null;
   marks.forEach((m, i) => {
-    if (m.kind === 'tempo') {
-      set(m.beat, m.bpm!);
+    if (m.kind === 'tempo' && m.bpm) {
+      set(m.beat, m.bpm);
       before = null;
+    } else if (m.kind === 'tempo' || m.kind === 'direction') {
+      // From the tempo before (meno mosso), which an a tempo then goes back to.
+      const base: number = before ?? bpmAt(m.beat);
+      before = base;
+      set(m.beat, base * (m.scale ?? m.character?.tempo ?? 1));
     } else if (m.kind === 'atempo') {
-      if (before !== null) set(m.beat, before);
+      if (m.primo) set(m.beat, start);
+      else if (before !== null) set(m.beat, before);
       before = null;
     } else {
       // The same rit. written in every part's row is read once over: it starts from the same tempo, so it's the same.
@@ -221,8 +247,54 @@ export function tempoCurve(song: ParsedSong, start = startingTempo(song)): Tempo
     }
   });
 
+  const held = holds(song);
+  if (held.length) {
+    // The pauses and caesuras: their stretches of the song played that much slower, the tempo around them as it was.
+    const base = paces.slice();
+    const edges = [...new Set([...base.map((p) => p.from), ...held.flatMap((h) => [h.from, h.to])])].sort((a, b) => a - b);
+    paces.length = 0;
+    for (const at of edges) {
+      const p = base[lastAtOrBefore(base, (x) => x.from, at)];
+      const h = held.find((x) => at >= x.from - 1e-9 && at < x.to - 1e-9);
+      const slow = h ? 1 / h.times : 1;
+      paces.push({ from: at, bpm: (p.bpm + p.slope * (at - p.from)) * slow, slope: p.slope * slow });
+    }
+    if (paces[0].from > 0) paces.unshift({ ...base[0] });
+  }
+
   if (paces.every((p) => p.bpm === start && p.slope === 0)) return steadyTempo(start);
   return pacedTempo(paces, start);
+}
+
+/**
+ * The stretches the music waits in: each pause's note (`times` as long), and just before each caesura (its silence:
+ * CAESURA_BEATS of time in CAESURA_CUT of a beat). Overlapping ones (the same pause in every part) are one.
+ */
+function holds(song: ParsedSong): { from: number; to: number; times: number }[] {
+  const out: { from: number; to: number; times: number }[] = [];
+  for (const e of song.expressions) {
+    if (e.kind !== 'sign') continue;
+    if (e.sign === 'caesura') {
+      if (e.beat >= CAESURA_CUT) out.push({ from: e.beat - CAESURA_CUT, to: e.beat, times: CAESURA_BEATS / CAESURA_CUT });
+      continue;
+    }
+    if (e.sign !== 'pause') continue;
+    // The note it's on: in its part, or the shortest starting there in any part (one written for every part).
+    const parts = e.part === null ? song.parts : [e.part];
+    const lengths = parts.flatMap((p) => (song.events[p] ?? []).filter((n) => Math.abs(n.start - e.beat) < SAME_BEAT).map((n) => n.dur));
+    const len = lengths.length ? Math.min(...lengths) : 1;
+    out.push({ from: e.beat, to: e.beat + len, times: e.scale ?? PAUSE_HOLD });
+  }
+  out.sort((a, b) => a.from - b.from);
+  const merged: typeof out = [];
+  for (const h of out) {
+    const last = merged[merged.length - 1];
+    if (last && h.from < last.to - 1e-9) {
+      last.to = Math.max(last.to, h.to);
+      last.times = Math.max(last.times, h.times);
+    } else merged.push({ ...h });
+  }
+  return merged;
 }
 
 /**

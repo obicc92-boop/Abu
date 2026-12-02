@@ -250,7 +250,8 @@ describe('markings in a line, as a reader writes them', () => {
     expect(tempoOf('Joyful', 'Doh is G', '4/4', 'Matthew 70')).toBe('');
     // The reader's own Tempo line may be a direction with no set speed, as printed.
     expect(['Maestoso', 'Slowly', 'With feeling', 'Maestoso M. 80', 'Tutti'].map((t) => tempoOf(t))).toEqual(['Maestoso', 'Slowly', 'With feeling', 'Maestoso M. 80', '']);
-    expect(tempoOf('', 'Key: G Maestoso')).toBe('');
+    // Maestoso is a tempo word too (84 a minute, stately), so printed by the key it's the tempo.
+    expect(tempoOf('', 'Key: G Maestoso')).toBe('Maestoso');
   });
 });
 

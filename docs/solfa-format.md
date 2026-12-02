@@ -34,11 +34,14 @@ document.
 | Sections | `CHORUS`, `CODA`, `Solo` | `[Verse]`, `[Chorus]`, `[Coda]` |
 | Repeats and jumps | `D.S.`, `D.C.`, `Fine`, the segno 𝄋 (by hand like `$` or `§`), the coda sign 𝄌, `To Coda`, repeat bar lines `‖:` `:‖`, 1st and 2nd endings | In braces. Signs before the first note they mark: `{segno}`, `{coda}`, `{\|:}`, `{1.}`, `{2.}`. Jumps and ends right after the last note of their bar: `{D.S.}`, `{D.S. al Fine}`, `{D.S. al Coda}`, `{D.C.}`, `{D.C. al Fine}`, `{D.C. al Coda}`, `{Fine}`, `{to coda}`, `{:\|}`. Shown as printed, and played as sheets mean them: see "Repeats and jumps" below |
 | Tempo and mood | `Joyfully`, `Adagio` | `tempo: 72` or a word, e.g. `tempo: Adagio` |
-| Dynamics | `p`, `pp`, `mf`, `f`, `ff`, `piano`, `fortissimo`, `sfz`, `cresc.`, `dim.`, hairpins | In braces before the note they start on, in that part's row: `{p}d :r`, `{ff}`, `{mezzo piano}`, `{sfz}`, `{cresc}`, `{dim}`. On a line of their own, for every part from the next bar |
+| Dynamics | `p`, `pp`, `mf`, `f`, `ff`, `piano`, `fortissimo`, `sfz`, `cresc.`, `dim.`, hairpins | In braces before the note they start on, in that part's row: `{p}d :r`, `{ff}`, `{mezzo piano}`, `{sfz}`, `{cresc}`, `{dim}`. On a line of their own, for every part from the next bar. The full list: "Marks dictionary" below |
 | Tempo changes | `Andante. M. 70`, `Larghetto`, `rit.`, `rall.`, `a tempo` | In braces, in a row or on a line of their own, always for every part: `{Andante M. 70}`, `{M. 70}`, `{Allegro}`, `{rit}`, `{a tempo}`. A number (M. 70, ♩ = 70) is its beats a minute; a word alone has its usual speed |
 | Hairpins | A wedge opening (getting louder) or closing (getting softer) under or over the notes | `{<}` and `{>}` where the wedge starts: a cresc. or dim. to the next dynamic |
 | Speeding up | `accel.`, `stringendo` | `{accel}`, for every part, until `{a tempo}` or a new tempo |
-| Directions | `Maestoso`, `dolce`, `legato`, `con moto`, `Joyfully`, `With feeling` | In braces, as printed: `{Maestoso}`, `{With feeling}`. Shown, with no set effect on the sound (with a metronome mark, `{Maestoso M. 80}` is a tempo) |
+| Directions | `Maestoso`, `dolce`, `legato`, `con moto`, `Joyfully`, `With feeling` | In braces, as printed: `{dolce}`, `{With feeling}`. Played as they say where SolfaScores knows them (dolce softer and joined, staccato short); see "Marks dictionary" |
+| Pause (fermata) | 𝄐 over a note: hold it longer ("longa pausa") | `{pause}` just before the note: `{pause}m :- |`, in each part that has it (or on a line of its own for every part). Drawn over the note, held twice as long, everyone waiting. `{lunga pausa}` three times |
+| Breath, caesura | `’` or `✓` over the music; `//` | `{breath}` before the note after the breath (the note before ends early); `{caesura}` before the note after a short silence for everyone |
+| Staccato, accent, tenuto, marcato | `•`, `>`, `–`, `^` over a note | `{stacc}`, `{accent}`, `{ten}`, `{marc}` just before the note (and `{staccatissimo}`). Drawn over it as printed; played short, stressed, full length, strongly stressed |
 | Extra verses | Printed as text at the bottom | `[Verses]` block, shown under the score |
 
 ## Example
@@ -61,6 +64,32 @@ B  d1:- /f1:s1 | l1:m1 /d1:s1 | d1:- /- :-  |
 S  s :s.l /-.s:f.m | r :- /- :- |
 W  Sing a-loud and be glad
 ```
+
+## Marks dictionary
+
+Every mark SolfaScores knows (the owner, 2 December 2026: "let's also find a way to include them in our solfa notation dictionary so as composers write their songs in solfa they can apply them… If it's possible let all the musical terms and symbols apply"). All go in braces; the keypad's **Marks** key writes them (Dynamics, tempo · Signs · Repeats). Tapping a bar on the score says what its marks mean. Read by `src/solfa/expressions.ts`, played by `src/audio/expression-curve.ts` and `src/audio/articulation.ts`.
+
+**Signs on one note**, written just before the note (inside a beat too: `d.{stacc}r`), in its part's row:
+
+| Write | Also | Shown | Played |
+|---|---|---|---|
+| `{pause}` | `{fermata}`, `{𝄐}`, `{longa pausa}` | 𝄐 over the note | held twice as long, every part waiting |
+| `{lunga pausa}` | | 𝄐 | three times as long |
+| `{breath}` | `{,}`, `{’}`, `{✓}` | ’ before the note | the note before ends a quarter beat early |
+| `{caesura}` | `{//}` | // before the note | the music stops for ¾ of a beat first |
+| `{stacc}` | `{.}`, `{•}` | • over the note | half its length |
+| `{staccatissimo}` | `{▾}` | ▾ | a third of its length |
+| `{accent}` | `{acc}` | > | louder at its start |
+| `{ten}` | `{-}`, `{–}` | – | its full length |
+| `{marc}` | `{^}` | ^ | much louder at its start, a little short |
+
+**Loudness**: `{ppp}` `{pp}` `{p}` `{mp}` `{mf}` `{f}` `{ff}` `{fff}` (or the words: `{pianissimo}`, `{mezzo forte}`), `{sotto voce}` (very soft), `{mezza voce}` (fairly soft), `{subito p}` (suddenly soft); one loud note: `{sfz}`, `{sf}`, `{fz}`, `{rfz}`, `{fp}` and `{sfp}` (loud, then at once soft); gradually: `{cresc}`, `{dim}` (also `{cresc. poco a poco}`, `{molto dim.}`), the hairpins `{<}` `{>}`, and dying away, softer and slower: `{morendo}`, `{smorzando}`, `{calando}`, `{perdendosi}`. Played from pp (about a third as loud as ff) to ff.
+
+**Tempo**, always for every part: the words, each with its speed (Grave 40, Largo 50, Lento 52, Larghetto 60, Adagio 66, Andante 76, Andantino 84, Maestoso 84, Moderato 100, Allegretto 112, Allegro 126, Vivace 150, Presto 176, Prestissimo 200), with others moving them (`{Allegro moderato}` 116, `{Andante con moto}` 84, `{molto Adagio}`, `{Allegro ma non troppo}`); English ones (`{Slowly}` 66, `{Moderately}` 100, `{Moderately fast}` 116, `{Brightly}`, `{Lively}`, `{In march time}`); a metronome mark (`{M. 72}`, `{♩ = 72}`); from the tempo before: `{meno mosso}` (slower), `{più mosso}` (faster), `{più lento}`, `{l'istesso tempo}`; gradually: `{rit}`, `{rall}`, `{allargando}` (slower and fuller), `{accel}`, `{stringendo}`; back: `{a tempo}` (to the tempo before), `{Tempo I}` (to the first).
+
+**Directions**, shown as printed (italic) and played from where they're written, in that part (or every part, on a line of their own), until the next or `{ord.}`: `{dolce}` (softer, joined), `{cantabile}`, `{legato}`, `{espressivo}`, `{sostenuto}`, `{tenuto}` (joined), `{staccato}` (short), `{leggiero}` (light and short), `{marcato}` (stressed), `{pesante}` (heavy, broader), `{maestoso}` (stately), `{energico}`, `{con brio}`, `{con fuoco}`, `{animato}`, `{con moto}`, `{agitato}` (livelier; a little faster on a line of their own), `{tranquillo}` (calm, softer), `{grazioso}`, `{giocoso}`, `{misterioso}`, `{religioso}`, and English ones (`{Softly}`, `{Gently}`, `{Boldly}`, `{Joyfully}`, `{Broadly}`, `{Solemnly}`, `{With feeling}`). Shown only: `{tutti}`, `{solo}`, `{unison}`, `{simile}`, `{rubato}`, `{divisi}`.
+
+**Several at once**: `{rit. e dim.}`, `{cresc. and accel.}`.
 
 ## Repeats and jumps
 

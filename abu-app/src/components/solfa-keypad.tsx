@@ -9,11 +9,11 @@
  * it, to come back.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, Text, View, type ViewInstance } from 'react-native';
-import Svg, { Polyline } from 'react-native-svg';
+import { Pressable, ScrollView, Text, View, type ViewInstance } from 'react-native';
+import Svg, { Circle, Path, Polyline } from 'react-native-svg';
 
 import { type Key } from '@/lib/solfa-keys';
-import { KEY_NAMES, SECTION_CHOICES } from '@/solfa';
+import { KEY_NAMES, SECTION_CHOICES, SIGN_LOOKS, type SignName } from '@/solfa';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
@@ -114,12 +114,60 @@ const TEMPO_CHANGES: Marking[] = [
 const TEMPOS: Marking[] = ['Largo', 'Adagio', 'Andante', 'Moderato', 'Allegro'].map((word) => ({ insert: `{${word}}`, label: word, said: word, face: 'tempo' }));
 /** Beats a minute, written as sheets print a metronome mark: `{M. 72}`. Behind More, with the directions. */
 const METRONOME = [60, 72, 84, 96, 108, 120];
-/** Directions shown as printed, changing nothing in the sound: behind More, to keep the panel short. */
+/**
+ * Behind More, to keep the panel short (the owner, 2 December 2026: "let's also find a way to include them in our
+ * solfa notation dictionary so as composers write their songs in solfa they can apply them"): more tempo words and
+ * changes, more dynamics, and the directions, each played as it says (src/solfa/expressions.ts).
+ */
+const MORE_TEMPOS: Marking[] = [
+  ...['Grave', 'Larghetto', 'Maestoso', 'Allegretto', 'Vivace', 'Presto'].map((word): Marking => ({ insert: `{${word}}`, label: word, said: word, face: 'tempo' })),
+  { insert: '{rall}', label: 'rall.', said: 'rallentando, slowing down', face: 'italic' },
+  { insert: '{allargando}', label: 'allarg.', said: 'allargando, broader, slower and fuller', face: 'italic' },
+  { insert: '{meno mosso}', label: 'meno mosso', said: 'meno mosso, slower', face: 'italic' },
+  { insert: '{più mosso}', label: 'più mosso', said: 'più mosso, faster', face: 'italic' },
+  { insert: '{Tempo I}', label: 'Tempo I', said: 'Tempo primo, back to the first speed', face: 'tempo' },
+];
+const MORE_DYNAMICS: Marking[] = [
+  { insert: '{ppp}', label: 'ppp', said: 'pianississimo, as soft as can be', face: 'loud' },
+  { insert: '{fff}', label: 'fff', said: 'fortississimo, as loud as can be', face: 'loud' },
+  { insert: '{fp}', label: 'fp', said: 'forte-piano, loud then at once soft', face: 'loud' },
+  { insert: '{subito p}', label: 'sub. p', said: 'subito piano, suddenly soft', face: 'italic' },
+  { insert: '{sotto voce}', label: 'sotto voce', said: 'sotto voce, very softly', face: 'italic' },
+  { insert: '{morendo}', label: 'morendo', said: 'morendo, dying away', face: 'italic' },
+];
 const DIRECTIONS: Marking[] = [
-  { insert: '{Maestoso}', label: 'Maestoso', said: 'Maestoso, majestically', face: 'tempo' },
-  { insert: '{dolce}', label: 'dolce', said: 'dolce, sweetly', face: 'italic' },
-  { insert: '{legato}', label: 'legato', said: 'legato, smoothly', face: 'italic' },
-  { insert: '{con moto}', label: 'con moto', said: 'con moto, with movement', face: 'italic' },
+  ['dolce', 'sweetly, softly'],
+  ['legato', 'smoothly'],
+  ['cantabile', 'in a singing way'],
+  ['espressivo', 'with expression'],
+  ['tranquillo', 'calmly'],
+  ['staccato', 'short and detached'],
+  ['marcato', 'every note stressed'],
+  ['pesante', 'heavily'],
+  ['animato', 'with life'],
+  ['con moto', 'with movement'],
+  ['con brio', 'with vigour'],
+  ['leggiero', 'lightly'],
+].map(([word, means]) => ({ insert: `{${word}}`, label: word, said: `${word}, ${means}`, face: 'italic' }));
+/** Signs on one note, written just before it: their own tab, each drawn as sheets print it. */
+interface SignKey {
+  insert: string;
+  sign: SignName;
+  caption: string;
+  said: string;
+}
+const NOTE_SIGNS: SignKey[] = [
+  { insert: '{pause}', sign: 'pause', caption: 'pause', said: 'Pause, fermata: hold the note longer' },
+  { insert: '{lunga pausa}', sign: 'pause', caption: 'long pause', said: 'Lunga pausa: hold the note much longer' },
+  { insert: '{breath}', sign: 'breath', caption: 'breath', said: 'Breath: a breath before this note' },
+  { insert: '{caesura}', sign: 'caesura', caption: 'caesura', said: 'Caesura: a short silence before this note' },
+];
+const ARTICULATIONS: SignKey[] = [
+  { insert: '{stacc}', sign: 'staccato', caption: 'staccato', said: 'Staccato: short' },
+  { insert: '{staccatissimo}', sign: 'staccatissimo', caption: 'very short', said: 'Staccatissimo: very short' },
+  { insert: '{accent}', sign: 'accent', caption: 'accent', said: 'Accent: stress this note' },
+  { insert: '{ten}', sign: 'tenuto', caption: 'tenuto', said: 'Tenuto: hold it its full length' },
+  { insert: '{marc}', sign: 'marcato', caption: 'marcato', said: 'Marcato: strongly stressed' },
 ];
 
 /** When the keys were last touched: a field's blur just then isn't the person leaving it (unless it was Done). */
@@ -319,7 +367,7 @@ export function SolfaKeypad({
             <KeyButton label="◀" onPress={() => onKey('left')} accessibilityLabel="Cursor left" />
             <KeyButton label="▶" onPress={() => onKey('right')} accessibilityLabel="Cursor right" />
             {keyChange && !parts ? <KeyButton label="Key" caption="change" onPress={() => setPlace(keyChange.where())} accessibilityLabel="Change key" /> : null}
-            <KeyButton label="p f" caption="marks" face="loud" onPress={() => setMarking(true)} accessibilityLabel="Marks: dynamics and tempo" />
+            <KeyButton label="p f" caption="marks" face="loud" onPress={() => setMarking(true)} accessibilityLabel="Marks: dynamics, tempo, signs such as the pause, and repeats" />
             {onKeyboard ? <KeyButton label="ABC" caption="keyboard" onPress={onKeyboard} /> : null}
             <KeyButton label="Done" onPress={leaving(onDone)} done />
           </View>
@@ -344,16 +392,23 @@ function sectionRows(current: string | null): string[][] {
  */
 function MarksPanel({ onPick, onCancel }: { onPick(text: string): void; onCancel(): void }) {
   const styles = useStyles();
+  const colors = useColors();
   const [more, setMore] = useState(false);
-  const [repeats, setRepeats] = useState(false);
-  const keys = (marks: Marking[]) =>
-    marks.map((m) => <KeyButton key={m.insert} label={m.label} face={m.face} onPress={() => onPick(m.insert)} accessibilityLabel={m.said} />);
-  // Two tabs: the markings (dynamics, tempo), and the repeats and jumps.
+  const [tab, setTab] = useState<'marks' | 'signs' | 'repeats'>('marks');
+  const repeats = tab === 'repeats';
+  const keys = (marks: Marking[], third = false) =>
+    marks.map((m) => <KeyButton key={m.insert} label={m.label} face={m.face} third={third} onPress={() => onPick(m.insert)} accessibilityLabel={m.said} />);
+  const signKeys = (signs: SignKey[]) =>
+    signs.map((m) => (
+      <KeyButton key={m.insert} label={<SignDrawn sign={m.sign} color={colors.ink} />} face="sign" caption={m.caption} onPress={() => onPick(m.insert)} accessibilityLabel={m.said} />
+    ));
+  // Three tabs: the markings (dynamics, tempo), the signs on notes, and the repeats and jumps.
   const tabs = (
     <View style={styles.tabs} accessibilityRole="tablist">
       {[
-        { on: !repeats, label: 'Dynamics and tempo', pick: () => setRepeats(false) },
-        { on: repeats, label: 'Repeats', pick: () => setRepeats(true) },
+        { on: tab === 'marks', label: 'Dynamics, tempo', pick: () => setTab('marks') },
+        { on: tab === 'signs', label: 'Signs', pick: () => setTab('signs') },
+        { on: repeats, label: 'Repeats', pick: () => setTab('repeats') },
       ].map((t) => (
         <Pressable
           key={t.label}
@@ -369,12 +424,39 @@ function MarksPanel({ onPick, onCancel }: { onPick(text: string): void; onCancel
     </View>
   );
   if (repeats) return <RepeatsPanel tabs={tabs} onPick={onPick} onCancel={onCancel} />;
-  if (more) {
+  if (tab === 'signs') {
     return (
       <>
+        {tabs}
         <View style={styles.group}>
-          <Text style={styles.groupName}>Directions, shown as printed</Text>
-          <View style={styles.row}>{keys(DIRECTIONS)}</View>
+          <Text style={styles.groupName}>On a note</Text>
+          <View style={styles.row}>{signKeys(NOTE_SIGNS)}</View>
+        </View>
+        <View style={styles.group}>
+          <Text style={styles.groupName}>How it’s sung</Text>
+          <View style={styles.row}>{signKeys(ARTICULATIONS)}</View>
+        </View>
+        <View style={[styles.row, styles.marksFoot]}>
+          <Text style={styles.marksHint}>Put the cursor just before the note it marks.</Text>
+          <KeyButton label="Cancel" onPress={onCancel} word small />
+        </View>
+      </>
+    );
+  }
+  if (more) {
+    return (
+      <ScrollView style={{ maxHeight: 330 }} contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="always">
+        <View style={styles.group}>
+          <Text style={styles.groupName}>More tempo</Text>
+          <View style={[styles.row, styles.wrapRow]}>{keys(MORE_TEMPOS, true)}</View>
+        </View>
+        <View style={styles.group}>
+          <Text style={styles.groupName}>More loudness</Text>
+          <View style={[styles.row, styles.wrapRow]}>{keys(MORE_DYNAMICS, true)}</View>
+        </View>
+        <View style={styles.group}>
+          <Text style={styles.groupName}>Directions, played as they say</Text>
+          <View style={[styles.row, styles.wrapRow]}>{keys(DIRECTIONS, true)}</View>
         </View>
         <View style={styles.group}>
           <Text style={styles.groupName}>Metronome ♩ =</Text>
@@ -388,7 +470,7 @@ function MarksPanel({ onPick, onCancel }: { onPick(text: string): void; onCancel
           <KeyButton label="Back" onPress={() => setMore(false)} accessibilityLabel="Back to the marks" word small />
           <KeyButton label="Cancel" onPress={onCancel} word small />
         </View>
-      </>
+      </ScrollView>
     );
   }
   return (
@@ -411,7 +493,7 @@ function MarksPanel({ onPick, onCancel }: { onPick(text: string): void; onCancel
       </View>
       <View style={[styles.row, styles.marksFoot]}>
         <Text style={styles.marksHint}>Put the cursor just before the note it starts on.</Text>
-        <KeyButton label="More…" onPress={() => setMore(true)} accessibilityLabel="More marks: directions such as dolce, and the metronome" word small />
+        <KeyButton label="More…" onPress={() => setMore(true)} accessibilityLabel="More marks: more tempo words and dynamics, directions such as dolce, and the metronome" word small />
         <KeyButton label="Cancel" onPress={onCancel} word small />
       </View>
     </>
@@ -474,6 +556,20 @@ function RepeatsPanel({ tabs, onPick, onCancel }: { tabs: ReactNode; onPick(text
   );
 }
 
+/** A sign on a note as sheets print it, for its key: the pause's arc and dot, or its character (src/solfa: SIGN_LOOKS). */
+function SignDrawn({ sign, color }: { sign: SignName; color: string }) {
+  const styles = useStyles();
+  if (sign === 'pause') {
+    return (
+      <Svg width={26} height={16} viewBox="0 0 22 13">
+        <Path d="M2 12.2C2 3.6 20 3.6 20 12.2" stroke={color} strokeWidth={2} strokeLinecap="round" fill="none" />
+        <Circle cx={11} cy={10.2} r={1.9} fill={color} />
+      </Svg>
+    );
+  }
+  return <Text style={[styles.label, styles.signLabel, { color }]}>{SIGN_LOOKS[sign].glyph}</Text>;
+}
+
 /** A hairpin as a sheet draws it: a long thin wedge, opening (getting louder) or closing (getting softer). */
 function Hairpin({ opening }: { opening: boolean }) {
   const colors = useColors();
@@ -512,6 +608,7 @@ function KeyButton({
   on,
   face,
   off,
+  third,
   accessibilityLabel,
 }: {
   label: ReactNode;
@@ -530,6 +627,8 @@ function KeyButton({
   face?: Marking['face'] | 'sign';
   /** Nothing to do now (Undo with nothing to undo): dimmed, and a tap does nothing. */
   off?: boolean;
+  /** In a group of words that wrap: three to a row. */
+  third?: boolean;
   accessibilityLabel?: string;
 }) {
   const styles = useStyles();
@@ -551,7 +650,7 @@ function KeyButton({
       // Said as off, and no press (the pad around it still keeps the field's focus).
       disabled={off}
       accessibilityLabel={accessibilityLabel ?? (caption ? `${String(label)} ${caption}` : String(label))}
-      style={({ pressed }) => [styles.key, note && styles.noteKey, narrow && styles.narrowKey, small && styles.smallKey, done && styles.doneKey, on && styles.onKey, off && styles.offKey, pressed && !off && styles.pressed]}
+      style={({ pressed }) => [styles.key, third && styles.thirdKey, note && styles.noteKey, narrow && styles.narrowKey, small && styles.smallKey, done && styles.doneKey, on && styles.onKey, off && styles.offKey, pressed && !off && styles.pressed]}
     >
       {face === 'hairpin' ? (
         <Hairpin opening={label === '<'} />
@@ -572,6 +671,9 @@ const useStyles = makeStyles((colors) => ({
   // as tall as before, with one row more.
   pad: { gap: 5, paddingHorizontal: 6, paddingTop: 6, paddingBottom: 8, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   row: { flexDirection: 'row', gap: 5 },
+  /** A group with more keys than a row holds: they wrap, each as wide as its word. */
+  wrapRow: { flexWrap: 'wrap' },
+  thirdKey: { flexGrow: 1, flexShrink: 0, flexBasis: '31%' },
   key: {
     flex: 1,
     minHeight: 40,
@@ -606,6 +708,7 @@ const useStyles = makeStyles((colors) => ({
   // (small enough for "Moderato" on a narrow phone).
   loudLabel: { fontFamily: fonts.heavy, fontStyle: 'italic', fontSize: 18, lineHeight: 21 },
   italicLabel: { fontFamily: fonts.bold, fontStyle: 'italic', fontSize: 14, lineHeight: 18 },
+  signLabel: { fontFamily: fonts.heavy, fontSize: 19, lineHeight: 22 },
   tempoLabel: { fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 16 },
   /** A group of markings with its name over its keys. */
   group: { gap: 2 },

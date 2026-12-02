@@ -33,6 +33,7 @@ import {
   type Segment,
 } from '@/solfa';
 
+import { articulation, type Articulation, type NotePlay } from './articulation';
 import {
   FULL_LOUDNESS,
   loudnessCurve,
@@ -224,6 +225,8 @@ export class SongPlayer {
   private doh: Record<string, DohPoint[]> = {};
   /** How loud each part's notes play, from the song's dynamics (1 throughout a song with none). */
   private loud: LoudnessCurve = FULL_LOUDNESS;
+  /** How each note is played: its length (staccato, legato), a breath or caesura after it, its stress (articulation.ts). */
+  private art: Articulation | null = null;
   /**
    * The song's tempo marks, as a factor of its starting tempo (1 throughout a song with none). The beat sounding
    * goes at `tempo` (the person's setting) times the factor there; the anchor is a beat and the time it sounds.
@@ -285,6 +288,7 @@ export class SongPlayer {
     this.setAccompanimentNotes(acc);
     this.doh = Object.fromEntries([...song.parts, ACC_PART].map((p) => [p, dohTimeline(song, fallbackKey, p)]));
     this.loud = loudnessCurve(song);
+    this.art = articulation(song);
     // Measured from the tempo the player starts at, so with the person's tempo left alone a mark plays at its own speed.
     this.pace = tempoCurve(song, defaultTempo(song));
     this.fullLength = orderLength(playOrder(song));
@@ -483,6 +487,14 @@ export class SongPlayer {
       this.master = this.ctx.createGain();
       const compressor = this.ctx.createDynamicsCompressor?.();
       if (compressor) {
+        // Only the peaks: below them, soft is soft and loud is loud (the owner, 2 December 2026: the dynamics should
+        // be "more obvious and recognizable than subtle"; the browser's own setting squeezed f and p together).
+        const c = compressor as unknown as Partial<Record<'threshold' | 'knee' | 'ratio' | 'attack' | 'release', { value: number }>>;
+        if (c.threshold) c.threshold.value = -10;
+        if (c.knee) c.knee.value = 6;
+        if (c.ratio) c.ratio.value = 6;
+        if (c.attack) c.attack.value = 0.005;
+        if (c.release) c.release.value = 0.2;
         this.master.gain.value = 0.9;
         this.master.connect(compressor);
         compressor.connect(this.ctx.destination);
@@ -662,11 +674,15 @@ export class SongPlayer {
           // Notes stop a touch early, so each is heard on its own; under a slur (owner's request, 21 November 2026)
           // the note before a slurred note sounds its full length into it and the slurred one comes in gently
           // (only within the pass: the first note of a play, or of the stretch each time round, comes in as usual).
-          const into = slurredOn(events, i) && events[i + 1].start < end ? Math.min(LEGATO_S, seconds(events[i + 1]) / 2) : 0;
+          // How it's played (a voice's: the accompaniment plays as written): staccato short, tenuto and legato
+          // joined, ending early for a breath or a caesura after it, stressed for an accent or marcato.
+          const how: NotePlay = acc || !this.art ? { length: 0.95, cut: 0, stress: 1 } : this.art.of(part, e);
+          const into = !how.cut && slurredOn(events, i) && events[i + 1].start < end ? Math.min(LEGATO_S, seconds(events[i + 1]) / 2) : 0;
           const from = slurredOn(events, i - 1) && events[i - 1].start >= passStart - 1e-6 ? Math.min(LEGATO_S, seconds(e) / 2) : 0;
-          const len = into ? Math.max(0.08, seconds(e)) + into : Math.max(0.08, seconds(e) * 0.95);
+          const sounds = how.cut ? this.pace.span(e.start, Math.max(0.01, dur(e) - how.cut)) * spb : seconds(e);
+          const len = into ? Math.max(0.08, seconds(e)) + into : Math.max(0.08, sounds * how.length);
           const shape: NoteShape = {
-            peak: this.loud.at(as, e.start),
+            peak: this.loud.at(as, e.start) * how.stress,
             end: this.loud.heldTo(as, e.start, dur(e)),
             ...(from ? { attack: from } : {}),
             ...(into ? { release: into } : {}),

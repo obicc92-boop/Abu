@@ -53,10 +53,35 @@ export interface Section {
 
 /**
  * A musical marking (src/solfa/expressions.ts): a dynamic (pp…ff), an accent (sfz), a gradual change (cresc.,
- * dim., or their hairpins < and >), tempo (Andante, M. 70, rit., accel., a tempo), or a direction with no set
- * effect on the sound (Maestoso, dolce, legato, With feeling).
+ * dim., or their hairpins < and >), tempo (Andante, M. 70, meno mosso, rit., accel., a tempo, Tempo I), a direction
+ * (Maestoso, dolce, legato, With feeling: played with its `character` where SolfaScores knows one), or a sign on one
+ * note (`sign`: the pause 𝄐, a breath, a caesura, staccato, an accent, tenuto, marcato).
  */
-export type ExpressionKind = 'dynamic' | 'accent' | 'cresc' | 'dim' | 'tempo' | 'rit' | 'accel' | 'atempo' | 'direction';
+export type ExpressionKind = 'dynamic' | 'accent' | 'cresc' | 'dim' | 'tempo' | 'rit' | 'accel' | 'atempo' | 'direction' | 'sign';
+
+/**
+ * A sign on one note (the owner, 2 December 2026: "Let's incorporate long pause symbol as well as other musical signs
+ * and symbols into solfa notation"), written just before the note: the pause (fermata) 𝄐 held longer, a breath ’
+ * before it (the note before ends a little early), a caesura // (a short silence for everyone), and the articulations:
+ * staccato (short), staccatissimo (very short), accent (stressed), tenuto (held its full length), marcato (strongly
+ * stressed).
+ */
+export type SignName = 'pause' | 'breath' | 'caesura' | 'staccato' | 'staccatissimo' | 'accent' | 'tenuto' | 'marcato';
+
+/**
+ * How a direction plays from where it's written, for its part (or every part) until the next: dolce softer and
+ * joined, staccato short, marcato stressed, pesante heavy and broad. Multipliers; 1 (or left out) changes nothing.
+ */
+export interface Character {
+  /** Loudness. */
+  loud?: number;
+  /** How much of its written length a note sounds: 0.5 short (staccato), 1 joined to the next (legato). The player's own is 0.95. */
+  length?: number;
+  /** Extra loudness at each note's start: weight (marcato, pesante). */
+  stress?: number;
+  /** Tempo, for a direction for every part (animato a little faster, sostenuto broader). */
+  tempo?: number;
+}
 
 export interface Expression {
   kind: ExpressionKind;
@@ -70,6 +95,16 @@ export interface Expression {
   level?: number;
   /** A tempo's beats a minute (Andante 76, M. 70). */
   bpm?: number;
+  /** A tempo set from the one before it rather than in beats a minute: meno mosso 0.85, più mosso 1.15. */
+  scale?: number;
+  /** Back to the song's first tempo (Tempo I, tempo primo), not just the one before a rit. (a tempo). */
+  primo?: boolean;
+  /** The sign, for a `sign`. Its beat is its note's own (a half beat in, for one before `.r`). */
+  sign?: SignName;
+  /** How a direction plays (see Character). */
+  character?: Character;
+  /** Played, but not shown on its own: the slowing in "morendo" (shown once, as the word). */
+  hidden?: boolean;
 }
 
 /**

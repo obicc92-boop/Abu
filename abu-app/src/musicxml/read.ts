@@ -5,7 +5,8 @@
  */
 import { XMLParser } from 'fast-xml-parser';
 
-import { readExpression } from '../solfa/expressions';
+import { readExpressions } from '../solfa/expressions';
+import type { SignName } from '../solfa/types';
 import { isSign, REPEAT_SPELLING, readRepeat } from '../solfa/repeats';
 import { sectionName } from '../solfa/sections';
 
@@ -36,7 +37,22 @@ export interface XNote {
   slurStop?: boolean;
   /** Verse 1's syllable on this note. */
   lyric?: { text: string; syllabic: string };
+  /** Signs on the note (`<fermata>`, `<articulations>`): the pause, staccato, an accent, tenuto, marcato. */
+  signs?: SignName[];
+  /** A breath mark or caesura after it (MusicXML puts them on the note they follow; sol-fa before the next). */
+  after?: ('breath' | 'caesura')[];
 }
+
+/** MusicXML's articulations as SolfaScores' signs (src/solfa/expressions.ts). */
+const ARTICULATIONS: Readonly<Record<string, SignName>> = {
+  staccato: 'staccato',
+  staccatissimo: 'staccatissimo',
+  spiccato: 'staccatissimo',
+  accent: 'accent',
+  'strong-accent': 'marcato',
+  tenuto: 'tenuto',
+  'detached-legato': 'tenuto',
+};
 
 /**
  * What a score marks besides its notes, as SolfaScores writes it in braces (docs/solfa-format.md): a part's
@@ -256,6 +272,10 @@ export function readMusicXml(xml: string): XScore {
               const text = dynamicOf(dyn);
               if (text && !chord) direct({ at: start + cursor, bar: mi, part: pi, staff: num(child(el, 'staff'), 1) || 1, kind: 'dynamic', text });
             }
+            // The signs on it: a pause (fermata), and the articulations; a breath or caesura after it.
+            const arts = notations.flatMap((n) => childrenOf(n, 'articulations')).flatMap((a) => kids(a).map(tagOf));
+            const signs = [...(notations.some((n) => childrenOf(n, 'fermata').length) ? ['pause' as const] : []), ...arts.flatMap((a) => (ARTICULATIONS[a] ? [ARTICULATIONS[a]] : []))];
+            const after = arts.flatMap((a) => (a === 'breath-mark' ? ['breath' as const] : a === 'caesura' ? ['caesura' as const] : []));
             const lyrics = childrenOf(el, 'lyric');
             // The part's first verse only: a note it has no syllable for takes none from another verse.
             const verse1 = lyrics.find((l) => (attrs(l).number ?? '1') === verse);
@@ -281,6 +301,8 @@ export function readMusicXml(xml: string): XScore {
               ...(slurs.includes('start') ? { slurStart: true } : {}),
               ...(slurs.includes('stop') ? { slurStop: true } : {}),
               lyric: lyricText ? { text: lyricText, syllabic: text(child(verse1, 'syllabic')) || 'single' } : undefined,
+              ...(signs.length ? { signs: [...new Set(signs)] } : {}),
+              ...(after.length ? { after } : {}),
             });
             if (!chord) {
               chordStart = cursor;
@@ -317,7 +339,7 @@ function dynamicOf(dyn: XNode): string | null {
   for (const c of kids(dyn)) {
     const tag = tagOf(c);
     const written = tag === 'other-dynamics' ? text(c) : tag;
-    const read = written && tag !== '#text' ? readExpression(written) : null;
+    const read = written && tag !== '#text' ? (readExpressions(written)?.[0] ?? null) : null;
     if (read && (read.kind === 'dynamic' || read.kind === 'accent')) return read.text;
   }
   return null;
@@ -379,9 +401,14 @@ function directionsOf(el: XNode): Omit<XDirection, 'at' | 'bar' | 'part'>[] {
             out.push({ kind: 'section', text: section });
             break;
           }
-          const mark = readExpression(words);
-          if (mark?.kind === 'dynamic' || mark?.kind === 'accent' || mark?.kind === 'cresc' || mark?.kind === 'dim') out.push({ kind: 'dynamic', text: mark.text });
-          else if (mark && mark.kind !== 'direction') out.push({ kind: 'tempo', text: mark.text });
+          // Each thing the words say: for its part (a dynamic, a direction such as "dolce"), or for every part (a
+          // tempo, "rit."): "dim. e rit." is both. A direction is kept as printed.
+          for (const mark of readExpressions(words) ?? []) {
+            if (mark.hidden || mark.kind === 'sign') continue;
+            if (mark.kind === 'direction') out.push({ kind: 'dynamic', text: words });
+            else if (mark.kind === 'dynamic' || mark.kind === 'accent' || mark.kind === 'cresc' || mark.kind === 'dim') out.push({ kind: 'dynamic', text: mark.text });
+            else out.push({ kind: 'tempo', text: mark.text });
+          }
           break;
         }
       }

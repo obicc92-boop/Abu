@@ -464,10 +464,52 @@ describe('SongPlayer following the markings', () => {
     const { ctx, player, advance } = setup('time: 2/4\nS  {p}d :d |{f}d :d |', { time: '2/4' });
     await player.play();
     advance(4);
-    expect(peaksAt(ctx, 0.08)).toEqual([0.55]);
-    expect(peaksAt(ctx, 1.08)).toEqual([0.55]);
-    expect(peaksAt(ctx, 2.08)).toEqual([0.93]);
-    expect(peaksAt(ctx, 3.08)).toEqual([0.93]);
+    expect(peaksAt(ctx, 0.08)).toEqual([0.44]);
+    expect(peaksAt(ctx, 1.08)).toEqual([0.44]);
+    expect(peaksAt(ctx, 2.08)).toEqual([0.9]);
+    expect(peaksAt(ctx, 3.08)).toEqual([0.9]);
+  });
+
+  it('plays the signs on notes: staccato short, tenuto joined, an accent and marcato stressed, a breath before a note', async () => {
+    const { ctx, player, advance } = setup('time: 4/4\nS  {stacc}d :{ten}d :{accent}d :{marc}d |d :{breath}d :d .{stacc}d :d |', { time: '4/4' });
+    await player.play();
+    advance(9);
+    // Each note: when it starts, how loud it rises to, and when it has faded (one beat a second).
+    const notes = shapes(ctx).map((n) => ({ at: n.sets[0][1], peak: n.ramps[0][0], len: n.ramps[n.ramps.length - 1][1] - n.sets[0][1] }));
+    const r = (x: number) => Math.round(x * 1000) / 1000;
+    // The note before the breath ends a quarter beat early; the half-beat notes are half as long, the staccato one half again.
+    const lengths = [0.5, 0.995, 0.95, 0.85, 0.75 * 0.95, 0.95, 0.475, 0.25, 0.95];
+    notes.forEach((n, i) => expect(n.len).toBeCloseTo(lengths[i], 9));
+    expect(notes.map((n) => r(n.peak))).toEqual([1, 1.05, 1.3, 1.45, 1, 1, 1, 1, 1]);
+    expect(notes[7].at).toBeCloseTo(6.58, 9); // the half-beat note's staccato is its own
+  });
+
+  it('plays the directions’ touch: staccato short and marcato stressed until another says otherwise', async () => {
+    const { ctx, player, advance } = setup('time: 2/4\nS  {staccato}d :d |{marcato}d :d |{ord.}d :d |', { time: '2/4' });
+    await player.play();
+    advance(7);
+    const notes = shapes(ctx).map((n) => ({ peak: Math.round(n.ramps[0][0] * 100) / 100, len: Math.round((n.ramps[n.ramps.length - 1][1] - n.sets[0][1]) * 1000) / 1000 }));
+    expect(notes).toEqual([
+      { peak: 1, len: 0.5 },
+      { peak: 1, len: 0.5 },
+      { peak: 1.25, len: 0.85 },
+      { peak: 1.25, len: 0.85 },
+      { peak: 1, len: 0.95 },
+      { peak: 1, len: 0.95 },
+    ]);
+  });
+
+  it('waits on a pause and stops for a caesura, everyone together', async () => {
+    const { ctx, player, advance } = setup('time: 4/4\nS  {pause}d :- :d :{caesura}d |\nA  d :- :d :d |', { time: '4/4' });
+    await player.play();
+    advance(8);
+    // The pause holds beats 0–2 for four seconds; the caesura's ¾ of a beat comes before beat 3.
+    const starts = startTimes(ctx);
+    expect(starts).toHaveLength(3);
+    [0.08, 4.08, 5.08 - 1 / 32 + 0.75].forEach((t, i) => expect(starts[i]).toBeCloseTo(t, 9));
+    // The note before the caesura ends ahead of the silence.
+    const third = shapes(ctx).filter((n) => Math.abs(n.sets[0][1] - 4.08) < 1e-6);
+    expect(third.every((n) => n.ramps[n.ramps.length - 1][1] < 5.08)).toBe(true);
   });
 
   it('moves a held note on through a cresc.', async () => {
@@ -476,9 +518,9 @@ describe('SongPlayer following the markings', () => {
     await player.play();
     advance(5);
     const [held] = envelopes(ctx).filter((r) => Math.abs(r[0][1] - 1.13) < 1e-6);
-    expect(held[0][0]).toBeCloseTo(0.55, 9);
-    expect(held[1][0]).toBeCloseTo(0.55 + ((0.93 - 0.55) * 2) / 3, 9);
-    expect(peaksAt(ctx, 4.08)).toEqual([0.93]);
+    expect(held[0][0]).toBeCloseTo(0.44, 9);
+    expect(held[1][0]).toBeCloseTo(0.44 + ((0.9 - 0.44) * 2) / 3, 9);
+    expect(peaksAt(ctx, 4.08)).toEqual([0.9]);
   });
 
   it('goes faster at a tempo mark, with the time running on', async () => {
@@ -1002,7 +1044,7 @@ describe('SongPlayer following repeats and jumps', () => {
     const loud = setup('S  {p}d :r |{f}m :f {D.C.} |', { time: '2/4', key: 7 });
     await loud.player.play();
     loud.advance(8.5);
-    expect([0.08, 2.08, 4.08, 6.08].map((t) => peaksAt(loud.ctx, t)[0])).toEqual([0.55, 0.93, 0.55, 0.93]);
+    expect([0.08, 2.08, 4.08, 6.08].map((t) => peaksAt(loud.ctx, t)[0])).toEqual([0.44, 0.9, 0.44, 0.9]);
 
     // Beats 0 and 1 at 60, beats 2 and 3 at 120; back at the start, 60 again.
     const paced = setup('time: 2/4\n{M. 60}\nS  d :r |{M. 120}m :f {D.C.} |', { time: '2/4', key: 7 });

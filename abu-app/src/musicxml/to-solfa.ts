@@ -7,7 +7,7 @@
  * jumps, key changes ("Doh is F") and sections ("[Chorus]"), as sheets print
  * them (22 November 2026, for staff notation read into sol-fa).
  */
-import { dohForPitch, dohMidi, isLowPart, mod12, tunePart } from '../solfa';
+import { dohForPitch, dohMidi, isLowPart, mod12, tunePart, type SignName } from '../solfa';
 
 import type { XScore } from './read';
 import type { VoiceLine } from './satb';
@@ -66,6 +66,18 @@ const octaveMark = (o: number) => (o > 0 ? "'".repeat(Math.min(o, 2)) : o < 0 ? 
 type Slot = { kind: 'start'; token: string } | { kind: 'hold' } | { kind: 'rest' };
 
 /** One beat's slots as SolfaScores writes them: "d", "-", "", "d.r", "d.,r", "d.r.m", "d,r.m,f"... */
+/** How each sign is written in sol-fa (src/solfa/expressions.ts reads them). */
+const SIGN_WRITTEN: Readonly<Record<SignName, string>> = {
+  pause: 'pause',
+  breath: 'breath',
+  caesura: 'caesura',
+  staccato: 'stacc',
+  staccatissimo: 'staccatissimo',
+  accent: 'accent',
+  tenuto: 'ten',
+  marcato: 'marc',
+};
+
 function writeBeat(slots: Slot[]): string {
   const first = (s: Slot) => (s.kind === 'start' ? s.token : s.kind === 'hold' ? '-' : 'x');
   const later = (s: Slot, prevRest: boolean) => (s.kind === 'start' ? s.token : s.kind === 'rest' && !prevRest ? 'x' : '');
@@ -82,6 +94,9 @@ interface BeatNote {
   end: number;
   midi: number;
   token: string;
+  /** Signs on it, and a breath or caesura after it (written before the next note). */
+  signs?: SignName[];
+  after?: ('breath' | 'caesura')[];
   lyric?: { text: string; syllabic: string };
   /** A slur's first note, and its last (the brackets round them: `(s :f |m)`). */
   opens?: boolean;
@@ -234,7 +249,7 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
         const k = keyAt(bar);
         const s = syllable(n.midi, k.doh - (low ? 12 : 0), k.name[0], n.step, n.alter);
         if (Math.abs(s.octave) > 2) problems.push(`${line.part}: a note is more than two octaves from doh.`);
-        return { start, end: start + n.dur / beatQ, midi: n.midi, token: s.name + octaveMark(s.octave), lyric: n.lyric, slurStart: n.slurStart, slurStop: n.slurStop };
+        return { start, end: start + n.dur / beatQ, midi: n.midi, token: s.name + octaveMark(s.octave), lyric: n.lyric, slurStart: n.slurStart, slurStop: n.slurStop, signs: n.signs, after: n.after };
       })
       .sort((a, b) => a.start - b.start)
       .map(({ slurStart, slurStop, ...n }) => ({ ...n, ...(slurStart ? { opens: true } : {}), ...(slurStop ? { closes: true } : {}) }) as BeatNote & { opens?: boolean; closes?: boolean });
@@ -262,6 +277,8 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
     let ni = 0;
     let rounded = false;
     let last: PlannedNote | null = null;
+    // A breath or caesura after a note: written before the next one.
+    let pending: string[] = [];
     for (let bar = 0; bar < barBeats.length; bar++) {
       for (let b = 0; b < barBeats[bar]; b++) {
         const B = barStart[bar] + b;
@@ -283,7 +300,10 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
           const t = B + k * step;
           const starting = here.find((n) => Math.abs(snap(n.start) - t) < EPS);
           if (starting) {
-            slots.push({ kind: 'start', token: `${starting.opens ? '(' : ''}${starting.token}${starting.closes ? ')' : ''}` });
+            // Its signs in braces just before it (docs/solfa-format.md): {pause}, {stacc}, {accent}, {ten}, {marc}.
+            const signs = [...pending, ...(starting.signs ?? []).map((sg) => `{${SIGN_WRITTEN[sg]}}`)].join('');
+            pending = (starting.after ?? []).map((sg) => `{${sg}}`);
+            slots.push({ kind: 'start', token: `${signs}${starting.opens ? '(' : ''}${starting.token}${starting.closes ? ')' : ''}` });
             // As SolfaScores will play it: a note runs on through holds, and stops at a rest or the next note.
             last = { start: t, dur: step, midi: starting.midi };
             out.push(last);

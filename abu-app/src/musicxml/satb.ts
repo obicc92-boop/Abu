@@ -15,6 +15,9 @@ export interface LineNote {
   lyric?: { text: string; syllabic: string };
   slurStart?: boolean;
   slurStop?: boolean;
+  /** Signs on it (the pause, staccato…), and a breath or caesura after it (read.ts). */
+  signs?: XNote['signs'];
+  after?: XNote['after'];
 }
 
 export interface VoiceLine {
@@ -54,6 +57,8 @@ const toLine = (n: XNote): LineNote => ({
   lyric: n.lyric,
   ...(n.slurStart ? { slurStart: true } : {}),
   ...(n.slurStop ? { slurStop: true } : {}),
+  ...(n.signs?.length ? { signs: n.signs } : {}),
+  ...(n.after?.length ? { after: n.after } : {}),
 });
 
 /** The notes sounding one at a time, choosing the top (or bottom) note of each chord. */
@@ -79,7 +84,10 @@ function single(notes: XNote[], pick: 'top' | 'bottom'): LineNote[] {
     if (prev && prev.start + prev.dur > chosen.start + EPS) prev.dur = chosen.start - prev.start; // never overlap
     // So is a slur, which a program may hang on any note of the chord.
     const slurs = { ...(group.some((g) => g.slurStart) ? { slurStart: true } : {}), ...(group.some((g) => g.slurStop) ? { slurStop: true } : {}) };
-    out.push({ ...toLine(chosen), lyric, ...slurs });
+    // And the signs: a pause or an accent is the whole chord's.
+    const signs = [...new Set(group.flatMap((g) => g.signs ?? []))];
+    const after = [...new Set(group.flatMap((g) => g.after ?? []))];
+    out.push({ ...toLine(chosen), lyric, ...slurs, ...(signs.length ? { signs } : {}), ...(after.length ? { after } : {}) });
   }
   return out;
 }

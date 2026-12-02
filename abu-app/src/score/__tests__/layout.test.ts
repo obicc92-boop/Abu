@@ -371,12 +371,34 @@ describe('hairpins and directions on the score', () => {
   });
 
   it('puts accel. with the tempo marks, and directions in a part’s row or on the line', () => {
-    const [sys] = lay('{Maestoso}\nS  {dolce}d :r /{accel}m :f |\nA  d :d /d :d |');
+    const [sys] = lay('{tutti}\nS  {dolce}d :r /{accel}m :f |\nA  d :d /d :d |');
     expect(sys.marks.map((m) => [m.kind, m.text, m.beat])).toEqual([
-      ['direction', 'Maestoso', 0],
+      ['direction', 'tutti', 0],
       ['accel', 'accel.', 2],
     ]);
     expect(sys.rows[0].marks.map((m) => [m.kind, m.text, m.beat])).toEqual([['direction', 'dolce', 0]]);
+  });
+});
+
+describe('signs on the score', () => {
+  const lay = (text: string) => layoutScore(parseSolfa(text, { time: '4/4' }), { maxBeats: 8 });
+  it('puts each sign over its own note, in its row (or every row, written on a line of its own), and not as a word', () => {
+    const [sys] = lay('S  {pause}d :r .{stacc}m :{accent}f :{breath}s |\nA  d :d :d :d |\n{pause}\nS  d :- :- :- |\nA  d :- :- :- |');
+    const soprano = sys.rows[0].cells;
+    expect(soprano.map((c) => c.signs ?? [])).toEqual([
+      [{ sign: 'pause', at: 0.5 }],
+      // "r.m": the staccato over the m, at the end of the beat as shown.
+      [{ sign: 'staccato', at: 2.5 / 3 }],
+      [{ sign: 'accent', at: 0.5 }],
+      // A breath goes before its note: at the note's left edge.
+      [{ sign: 'breath', at: 0 }],
+      [{ sign: 'pause', at: 0.5 }],
+      [],
+      [],
+      [],
+    ]);
+    expect(sys.rows[1].cells.map((c) => (c.signs ?? []).map((x) => x.sign))).toEqual([[], [], [], [], ['pause'], [], [], []]);
+    expect([...sys.marks, ...sys.rows.flatMap((r) => r.marks)]).toEqual([]);
   });
 });
 
