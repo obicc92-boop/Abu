@@ -44,6 +44,7 @@ import { takePastedDraft } from '@/lib/paste-draft';
 import { askToCheckAgain, clearScanDraft, scanDraft, type ScanDraft } from '@/scan/draft';
 import { tidyNotes } from '@/scan/line-text';
 import { forgetScan } from '@/scan/saved';
+import { markSaved } from '@/import/many';
 import { KEY_NAMES, parseSolfa } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
@@ -471,6 +472,8 @@ function Editor({
         clearScanDraft();
         // The scan is done with: no longer offered to carry on with.
         if (draft.scanId) void forgetScan(draft.scanId);
+        // A song from Many sheets at once: marked saved there.
+        if (draft.importId) await markSaved(draft.importId, saved.id);
       }
       await queryClient.invalidateQueries({ queryKey: ['songs'] });
       await queryClient.invalidateQueries({ queryKey: ['repertoire'] });
@@ -482,8 +485,10 @@ function Editor({
       void queryClient.invalidateQueries({ queryKey: ['home'] });
       const home = { pathname: '/song/[id]', params: { id: saved.id } } as const;
       // An edit goes back to the song's page it came from (fetched afresh), so Back from there leaves the song;
-      // from Write it, step 1 is under this page: both make way for the song.
-      if (editing && router.canGoBack()) router.back();
+      // from Write it, step 1 is under this page: both make way for the song. A song from Many sheets at once goes
+      // back to that list, for the next one.
+      if (!editing && draft?.importId) router.dismissTo({ pathname: '/bring-in', params: { saved: saved.title } });
+      else if (editing && router.canGoBack()) router.back();
       else if (written && isFirstPageOpen()) {
         router.dismiss(2);
         router.push(home);

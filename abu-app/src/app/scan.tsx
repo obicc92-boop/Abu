@@ -34,7 +34,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { ActivityIndicator, Image, Pressable, ScrollView, Switch, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, ApiError, type PickedFile, type ScanLayoutLine, type ScanLineReading } from '@/api/client';
+import { api, type PickedFile } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
 import { MainFill } from '@/components/brand';
 import { PartSheet } from '@/components/part-sheet';
@@ -49,24 +49,19 @@ import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { setPastedSolfa } from '@/lib/paste-draft';
 import { musicXmlToSolfa } from '@/musicxml';
 import { setScanDraft, takeCheckAgain } from '@/scan/draft';
-import { isMusicXml, staffSong } from '@/scan/staff-song';
-import { readStaffPages } from '@/staff';
+import { isMusicXml } from '@/scan/staff-song';
 import { forgetScan, listScans, openScan, saveScan, type SavedScan } from '@/scan/saved';
 import { ago, titleFromFile } from '@/scan/unfinished';
-import { joinLines, linesKeys, timeFor, withTempo } from '@/scan/join';
-import { bestFree, changedShare, joinLine, keepsParts, namesNotWords, problemsByPart, sectionInWords, splitLine, tidyNotes, tidyTitle, withBarsInStep, withWords, wordsOf, wordsPreferring, type LineRow, type LineWords } from '@/scan/line-text';
-import { withAiMarks, withWordsAndMarks } from '@/scan/ai-marks';
+import { joinLines, linesKeys, withTempo } from '@/scan/join';
+import { joinLine, problemsByPart, splitLine, tidyNotes, tidyTitle, type LineRow } from '@/scan/line-text';
+import { lineReader, MARKS_KEY, readSheet, type Heading, type Line, type Readers, type SavedLine, type Stage, type Written } from '@/scan/read-sheet';
 import { readSetting, writeSetting } from '@/lib/storage';
 import { placeCursor } from '@/lib/field-cursor';
 import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
 import { useUndo } from '@/lib/undo';
-import { linesFromLayout } from '@/scan/layout';
-import { findLinesOwn, numberedPage, readLineOwn, type PageLayout } from '@/scan/own-reader';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
-import { cutLine, cutPieces, loadPages, MAX_PAGES, pageForFinding, scanningHere, takePhoto } from '@/scan/pages';
-import { readTypedSheet, type PageText } from '@/scan/pdf-text';
-import type { Box, FoundLine } from '@/scan/types';
-import { KEY_NAMES, keyFromSemitone, parseKey, parseSolfa, parseTime, partName } from '@/solfa';
+import { MAX_PAGES, scanningHere, takePhoto } from '@/scan/pages';
+import { KEY_NAMES, keyFromSemitone, parseKey, parseSolfa, partName } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors, usePartInk } from '@/theme/theme';
 import { fonts, partColor } from '@/theme/tokens';
@@ -76,9 +71,6 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 /** MusicXML files, by type and by name (a browser often gives .mxl no type). */
 const MUSICXML_TYPES = ['application/vnd.recordare.musicxml+xml', 'application/vnd.recordare.musicxml', '.musicxml', '.mxl', '.xml'];
 const TIMES = ['2/4', '3/4', '4/4', '6/8'];
-/** Doh names the server accepts, by semitone. */
-const KEY_PARAM = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-const READING_AT_ONCE = 3;
 /** Voice parts in each line, for photos and scans (0: SolfaScores works it out). Most choir sheets are SATB. */
 const PART_CHOICES: { n: number; label: string }[] = [
   { n: 4, label: '4 · SATB' },
@@ -87,22 +79,12 @@ const PART_CHOICES: { n: number; label: string }[] = [
   { n: 1, label: '1' },
   { n: 0, label: 'Not sure' },
 ];
-/** How a sheet is written, as the person says: sol-fa by hand or typed, or staff notation (notes on five lines). */
-type Written = 'hand' | 'typed' | 'staff';
-/** On this phone: "off" when the person doesn't want an AI to read every line's marks and slurs. */
-const MARKS_KEY = 'abu.scanMarks';
 const WRITTEN_CHOICES: { w: Written; label: string }[] = [
   { w: 'hand', label: 'Handwritten' },
   { w: 'typed', label: 'Typed' },
   { w: 'staff', label: 'Staff notation' },
 ];
-const BLANK_PAGE: PageText = { width: 1, height: 1, chars: [], segs: [], across: [], music: 0, pictured: 1 };
 
-/** The AI readers the Worker has, in the order they're tried. */
-interface Readers {
-  cloudflare: boolean;
-  anthropic: boolean;
-}
 const ROW_HEIGHT = 42;
 /** Room under the rows for the sol-fa keypad, so the row being fixed can be scrolled above it. */
 const KEYPAD_ROOM = 330;
@@ -113,71 +95,10 @@ const BAR_LINE = 2;
 /** The strip of bar numbers above the rows. */
 const NUMBERS_HEIGHT = 18;
 
-interface Line {
-  id: string;
-  /** The page it's on, counting from 1 (and from 0 in `pageIndex`). */
-  page: number;
-  pageIndex: number;
-  parts: string[];
-  /** Rows of words in the line, for finding its rows. */
-  words: number;
-  /** Where its rows of words are on the page (photos and scans), to read them. */
-  wordRows: FoundLine['wordRows'];
-  /** Its words, kept in place under their parts whoever reads the notes. */
-  wordTexts: LineWords[];
-  blob: Blob;
-  url: string;
-  canvas: unknown;
-  width: number;
-  height: number;
-  /** What the app read itself: from the PDF's text, or with SolfaScores' own model. */
-  draft: string;
-  /** From a PDF's text: the same with the parts' bar lines lined up by where they're printed, tried if `draft` fails. */
-  lined?: string;
-  /** Who read it: the PDF's text, SolfaScores' own reader, its staff reader, or an AI that corrected it. */
-  via?: 'text' | 'own' | 'staff' | 'cloudflare' | 'haiku' | 'strong';
-  /** On a sheet the person said is handwritten. */
-  handwritten: boolean;
-  status: 'waiting' | 'reading' | 'read' | 'failed';
-  text: string;
-  doubts: { part: string; bar: number }[];
-  error?: string;
-  checked: boolean;
-  skipped: boolean;
-  /**
-   * A new key from the start of this line ("E♭"): printed above it (a typed PDF), written with it (as the AI
-   * read), or set by the person. Bridge notes in its rows change key where they are.
-   */
-  key?: string;
-  /**
-   * The section starting at this line ("Chorus", "Verse 2"; owner's request, 21 November 2026): printed above it or
-   * before its first row, as a reader found it, or set by the person; saved as `[Chorus]` above it. Null when the
-   * person took one a reader found off.
-   */
-  section?: string | null;
-}
-
-/** A line as an unfinished scan keeps it: everything but its picture (kept apart) and the canvas it was read from. */
-type SavedLine = Omit<Line, 'blob' | 'url' | 'canvas'>;
-
-interface Heading {
-  title: string;
-  composer: string;
-  key: string;
-  time: string;
-  /**
-   * The tempo as printed in the heading ("Larghetto, M. 79", "Andante. M. 70"), or "": the saved song's text
-   * starts with it, as `tempo: …`. (Not in scans left unfinished before it was read.)
-   */
-  tempo?: string;
-}
-
-/** A chosen file, with a picture of it for the tray (photos only). */
 interface Chosen extends PickedFile {
   preview?: string;
 }
 
-type Stage = 'finding' | 'reading' | 'checking';
 
 export default function ScanScreen() {
   const { status } = useSession();
@@ -220,9 +141,11 @@ function Scanner() {
   const [readers, setReaders] = useState<Readers>({ cloudflare: false, anthropic: false });
   // The scan as it's checked, saved on the phone as it changes, to carry on with after leaving (scan/saved.ts).
   const [scanId, setScanId] = useState<string | null>(null);
+  // The song in Many sheets at once this scan was read for (src/import/many.ts), kept with the scan and the song saved.
+  const [importId, setImportId] = useState<string | null>(null);
   const [unfinished, setUnfinished] = useState<SavedScan<SavedLine>[]>([]);
   useEffect(() => {
-    if (phase === 'choose') listScans<SavedLine>().then(setUnfinished);
+    if (phase === 'choose') listScans<SavedLine>().then((all) => setUnfinished(all.filter((x) => !x.importId)));
   }, [phase]);
   // Saved a moment after each change, and straight away on leaving the screen or the page (a back press).
   const unsaved = useRef<(() => void) | null>(null);
@@ -244,6 +167,7 @@ function Scanner() {
           time,
           lines: lines.map(({ blob: _blob, url: _url, canvas: _canvas, ...l }) => l),
           sheet: sheet?.file ? { name: sheet.name, type: sheet.type, size: sheet.size } : null,
+          ...(importId ? { importId } : {}),
         },
         Object.fromEntries(lines.map((l) => [l.id, l.blob])),
         sheet?.file ?? null,
@@ -252,7 +176,7 @@ function Scanner() {
     unsaved.current = save;
     const wait = setTimeout(save, 600);
     return () => clearTimeout(wait);
-  }, [scanId, phase, current, heading, time, lines, chosen]);
+  }, [scanId, importId, phase, current, heading, time, lines, chosen]);
   useEffect(() => {
     const flush = () => unsaved.current?.();
     const page = typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null;
@@ -281,7 +205,7 @@ function Scanner() {
   const carryOn = useCallback(async (id: string) => {
     const got = await openScan<SavedLine>(id);
     if (!got) {
-      setUnfinished(await listScans<SavedLine>());
+      setUnfinished((await listScans<SavedLine>()).filter((x) => !x.importId));
       return setError('That scan couldn’t be opened. Scan the sheet again.');
     }
     const restored: Line[] = got.scan.lines.map((l) => {
@@ -297,13 +221,14 @@ function Scanner() {
     setLines(restored);
     setCurrent(Math.max(0, Math.min(got.scan.current, restored.length - 1)));
     setScanId(id);
+    setImportId(got.scan.importId ?? null);
     setPhase(got.scan.phase);
     // Reopened for the song editor's Edit (the scan wasn't still open under it).
     checkAgain(restored);
   }, [checkAgain]);
   const forget = async (id: string) => {
     await forgetScan(id);
-    setUnfinished(await listScans<SavedLine>());
+    setUnfinished((await listScans<SavedLine>()).filter((x) => !x.importId));
   };
   // Opened from the Songs tab's "Carry on where you left off" (?resume=<scan>): straight back into that scan.
   const { resume } = useLocalSearchParams<{ resume?: string }>();
@@ -364,365 +289,23 @@ function Scanner() {
     if (file) add([{ name: file.name || `Page ${chosen.length + 1}.jpg`, type: file.type || 'image/jpeg', size: file.size, uri: '', file }]);
   };
 
-  /**
-   * A line's reading, with AI only as the last resort. A reading that passes SolfaScores' checker is kept as it is
-   * (the AIs broke more right lines than they fixed when sent every line). One that fails, or one the
-   * person asks to read again, goes to Cloudflare's reader, then Claude if the Worker has a key (Haiku
-   * checks a typed sheet's line, Opus reads it from scratch). A handwritten sheet's line skips Haiku: on the
-   * owner's handwritten sheet Haiku made 1 of 9 failing lines add up where Opus made all 9 (owner's call,
-   * 20 November 2026). An answer is kept only if it passes and keeps every part
-   * (`keepsParts`). Otherwise the line keeps
-   * the app's own reading for the person to fix. Throws only when today's allowance is used up.
-   */
-  /**
-   * A handwritten sheet's line that adds up without Opus, with Opus's copy of its words (given its notes as
-   * read): Cloudflare's reader reads handwritten words poorly (owner's call, 20 November 2026). The app's words
-   * stay under a part Opus gave none for, and all of them if it can't be asked.
-   */
-  const withOpusWords = async (line: Line, text: string, ai: Readers, passes: (t: string) => boolean): Promise<{ text: string; key?: string; section?: string }> => {
-    if (!line.handwritten || !ai.anthropic) return { text };
-    try {
-      const notes = joinLine(splitLine(text).filter((r) => r.part));
-      // With the marks and slurs too, in the same call, when they're wanted: kept only if its notes are the line's.
-      const r = await api.scanLineWords(line.blob, { parts: line.parts, notes, marks: marksAi });
-      // (A new key with the line, read now or before, means its bridge notes are real: never taken for a misread segno.)
-      return { text: withWordsAndMarks(text, r, passes, !!(line.key || r.key)), key: r.key, section: r.section };
-    } catch {
-      return { text };
-    }
-  };
-  /**
-   * A typed sheet's line that reads right already, with the marks and slurs printed with it read by AI when
-   * they're wanted (owner's request, 21 November 2026): Cloudflare's reader first, then Haiku if Cloudflare's is
-   * off, over its day, or gives back other notes. What the line has already (a PDF's own marks and underlines)
-   * stays; an answer that changed a note is ignored (`withMarksAdded`). The line as it was if neither can.
-   */
-  const typedMarks = async (line: Line, text: string, ai: Readers, passes: (t: string) => boolean): Promise<string> => {
-    const got = await withAiMarks(text, {
-      on: marksAi && !line.handwritten && !marksStopped.current,
-      readers: ai,
-      ask: async (by, notes) => (await api.scanMarks(line.blob, { parts: line.parts, notes, by })).text,
-      passes,
-      keyChange: !!line.key,
-    });
-    // Today's allowance is used up: no more marks readings for this sheet (the lines keep what they have).
-    if (got.allowanceOut) marksStopped.current = true;
-    return got.text;
-  };
-  /**
-   * A new key a reader saw written with the line (owner's request, 20 November 2026): kept unless the line has
-   * one already, or bridge notes, which say exactly where each part changes key.
-   */
-  const keyFrom = (line: Line, text: string, key?: string): Partial<Line> => (key && !line.key && !text.includes('=') ? { key } : {});
-  /**
-   * The section a reader found printed at the line's start or just above it ("Chorus", "Verse 2"; owner's report,
-   * 21 November 2026: scanning didn't find "chorus, verses, refrain"): kept unless the line has one already (a
-   * typed PDF's, or one the person set or took off).
-   */
-  const sectionFrom = (line: Line, section?: string | null): Partial<Line> => (section && line.section === undefined ? { section } : {});
-
-  const readOne = async (line: Line, head: Heading, songTime: string, ai: Readers, again = false): Promise<string> => {
-    const passes = (t: string) => splitLine(t).some((r) => r.part && r.text.trim()) && !parseSolfa(t, { time: songTime }).errors.length;
-    // A section's label read as the line's words (a row that's only "CHORUS" over the first part, or "Refrain:"
-    // before a row's words): the line's section, found with no AI, and not words.
-    const printed = sectionInWords(line.wordTexts);
-    const wordTexts = printed.words;
-    let own = withWords(line.draft, wordTexts);
-    // Free repairs first: bar lines every part lost put back in step; the parts' bar lines lined up as
-    // printed; a column of part names read as notes, beat marks left out, parts resting through an upbeat.
-    const beats = parseTime(songTime)?.pulses ?? 4;
-    if (!passes(own)) own = bestFree([own, ...(line.lined ? [withWords(line.lined, wordTexts)] : [])], passes, beats);
-    // Bar lines every part lost alike go back, at the same beats in every part, even when the line still
-    // fails for something else (only bar lines move): the person and the AIs then start from bars in step.
-    if (!passes(own)) own = withBarsInStep(own, beats) ?? own;
-    // A typed sheet's line read from its picture (a photo or a scan): Opus reads it afresh even when the app's own
-    // reading adds up (owner's call, 28 November 2026: on a printed hymn book, own readings that added up had still
-    // dropped upbeats and last notes and changed notes; Opus read nearly every line right). Kept only if it adds up
-    // and keeps every part; otherwise the app's own reading goes on as before, and Opus isn't asked again.
-    let askedOpus = false;
-    if (!again && !line.handwritten && line.via === 'own' && ai.anthropic) {
-      askedOpus = true;
-      try {
-        const semitone = parseKey(head.key)?.semitone;
-        const r = await api.scanLine(line.blob, { parts: line.parts, time: songTime || undefined, key: semitone === undefined ? undefined : KEY_PARAM[semitone] });
-        let text = withWords(r.text, wordsPreferring(wordsOf(r.text), wordTexts));
-        if (!passes(text)) text = bestFree([text], passes, beats);
-        if (passes(text) && (!own.trim() || keepsParts(text, own))) {
-          update(line.id, { status: 'read', text, doubts: r.doubts, checked: false, via: 'strong', ...keyFrom(line, text, r.key), ...sectionFrom(line, r.section ?? printed.section) });
-          return text;
-        }
-      } catch {
-        // Out of the day's allowance, or Opus out of reach: the app's own reading, as before.
-      }
-    }
-    if (!again && passes(own)) {
-      const { text, key, section } = line.handwritten ? await withOpusWords(line, own, ai, passes) : { text: await typedMarks(line, own, ai, passes), key: undefined, section: undefined };
-      update(line.id, { status: 'read', text, checked: false, ...keyFrom(line, text, key), ...sectionFrom(line, section ?? printed.section) });
-      return text;
-    }
-    update(line.id, { status: 'reading', error: undefined });
-    const semitone = parseKey(head.key)?.semitone;
-    const opts = { parts: line.parts, time: songTime || undefined, key: semitone === undefined ? undefined : KEY_PARAM[semitone] };
-    const draft = (again && line.text) || own;
-    const tries: [NonNullable<Line['via']>, () => Promise<ScanLineReading>][] = [];
-    if (ai.cloudflare && draft.trim()) tries.push(['cloudflare', () => api.scanFix(line.blob, { ...opts, draft })]);
-    if (ai.anthropic && draft.trim() && !line.handwritten) tries.push(['haiku', () => api.scanCheck(line.blob, { ...opts, draft })]);
-    if (ai.anthropic && !askedOpus) tries.push(['strong', () => api.scanLine(line.blob, opts)]);
-    let problem = '';
-    let opusWords: LineWords[] = [];
-    let opusSection: string | undefined;
-    for (const [via, ask] of tries) {
-      try {
-        const r = await ask();
-        // Opus reads handwritten words far better than Cloudflare's reader: its words are kept, and the app's only
-        // under a part it gave none for (owner's call, 20 November 2026). A correction keeps the app's words.
-        if (via === 'strong') {
-          opusWords = wordsOf(r.text);
-          opusSection = r.section;
-        }
-        let text = withWords(r.text, via === 'strong' ? wordsPreferring(opusWords, wordTexts) : wordTexts);
-        // An answer that only lacks what the free repairs mend (a part's rest through an upbeat left out) is mended
-        // as the app's own readings are: Opus read a boxed sheet's first line right but for the tenor's empty upbeat.
-        if (!passes(text)) text = bestFree([text], passes, beats);
-        // Kept only if it adds up and still has every part (an answer that drops or empties a part adds up too).
-        // A correction (Cloudflare's or Haiku's) is kept only if it changed a fifth of the reading or less: on
-        // handwriting the ones that rewrote more were mostly wrong though they added up; Opus reads it afresh.
-        const corrected = via === 'cloudflare' || via === 'haiku';
-        if (passes(text) && keepsParts(text, draft) && !(corrected && changedShare(text, draft) > 0.2)) {
-          // (Not when the person asked again: the words may be theirs.)
-          let key = r.key;
-          let section = r.section;
-          if (corrected && !again) ({ text, key = r.key, section = r.section } = await withOpusWords(line, text, ai, passes));
-          update(line.id, { status: 'read', text, doubts: r.doubts, checked: false, via, ...keyFrom(line, text, key), ...sectionFrom(line, section ?? printed.section) });
-          return text;
-        }
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 429) {
-          update(line.id, { status: draft.trim() ? 'read' : 'failed', text: draft, error: e.message, ...sectionFrom(line, printed.section) });
-          throw e;
-        }
-        problem = (e as Error).message;
-      }
-    }
-    // Nothing better: the line keeps the app's own reading, for the person to fix, with Opus's words if it read
-    // the line (its notes weren't kept, but its words, and the section it saw, are still the best read).
-    const mine = again ? draft : own;
-    const text = opusWords.length ? withWords(mine, wordsPreferring(opusWords, wordsOf(mine))) : mine;
-    update(line.id, {
-      status: text.trim() ? 'read' : 'failed',
-      text,
-      checked: false,
-      error: text.trim() ? undefined : problem || 'This line couldn’t be read. Type it in, or leave it out.',
-      ...sectionFrom(line, opusSection ?? printed.section),
-    });
-    return text;
-  };
+  // Reads a line again when the person asks (src/scan/read-sheet.ts), its answer put in the line as it's checked.
+  const readAgain = (l: Line) => lineReader({ marksAi, marksStopped, update }).readOne(l, heading, time, readers, true).catch(() => null);
 
   const read = async () => {
     marksStopped.current = false;
     setScanId(`${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+    setImportId(null);
     setPhase('reading');
     setLines([]);
     setNote(null);
-    setStage('finding');
-    setDone({ n: 0, of: 1 });
     try {
-      const ai: Readers = (await api.scanAllowance().catch(() => null))?.readers ?? { cloudflare: false, anthropic: false };
-      setReaders(ai);
       const blobs = await Promise.all(chosen.map(async (f) => ({ file: f.file ?? (await (await fetch(f.uri)).blob()), type: f.type })));
-      const { pages, more } = await loadPages(blobs);
-      if (more) setNote(`Only the first ${MAX_PAGES} pages are read at a time.`);
-      const found: Line[] = [];
-      let head: Heading = { title: '', composer: '', key: '', time: '', tempo: '' };
-      const add = async (
-        p: number,
-        box: Box,
-        l: { parts: string[]; words: number; wordRows?: FoundLine['wordRows']; text?: string; lined?: string; draft?: string; key?: string; section?: string; via?: Line['via'] },
-      ) => {
-        const cut = await cutLine(pages[p], box);
-        const text = l.text ?? '';
-        const wordRows = l.wordRows ?? [];
-        found.push({
-          id: `${p}-${found.length}`,
-          page: p + 1,
-          pageIndex: p,
-          parts: l.parts,
-          words: l.words,
-          wordRows,
-          wordTexts: text ? wordsOf(text) : wordRows.map((w) => ({ after: w.after, text: '' })),
-          ...cut,
-          // A boxed sheet's lines come read already (boxes.ts); they still go through the checker and the AIs.
-          draft: text || l.draft || '',
-          ...(l.lined ? { lined: l.lined } : {}),
-          via: l.via ?? (text ? 'text' : 'own'),
-          handwritten: written === 'hand',
-          status: text ? 'read' : 'waiting',
-          text,
-          doubts: [],
-          checked: false,
-          skipped: false,
-          ...(l.key ? { key: l.key } : {}),
-          ...(l.section ? { section: l.section } : {}),
-        });
-      };
-
-      // Staff notation (owner's request, 22 November 2026): read on the phone by SolfaScores' staff reader (src/staff),
-      // then written in sol-fa as a MusicXML file is (src/musicxml), a line of music for each system on the sheet.
-      if (written === 'staff') {
-        const reading = await readStaffPages(pages, { progress: (n: number, of: number) => setDone({ n, of }) });
-        const song = staffSong(reading);
-        // The title printed above the music, from a PDF's own text.
-        const texts = pages.map((p) => (p.text && p.text.pictured <= 0.5 ? p.text : null));
-        const printed = texts.some(Boolean) ? readTypedSheet(texts.map((t) => t ?? BLANK_PAGE)) : null;
-        head = { title: song.title || printed?.title || '', composer: song.composer, key: song.key, time: song.time, tempo: song.tempo || printed?.tempo || '' };
-        for (const [i, l] of song.lines.entries()) {
-          const system = reading.systems[song.systemOf[i]];
-          if (system) await add(system.page, system.box, { parts: song.parts, words: 0, text: l.rows, key: l.key, section: l.section, via: 'staff' });
-        }
-        if (!found.length) {
-          setPhase('choose');
-          return setError('No staff notation was found on this sheet. Try a clearer, straighter photo of the whole page.');
-        }
-        if (song.problems.some((p) => p.startsWith('The time signature changes'))) setNote('The time signature changes in this piece. SolfaScores keeps one time for a song, so check the bars after the change.');
-        setLines([...found]);
-        setHeading(head);
-        setTime(song.time);
-        setCurrent(0);
-        setPhase('check');
-        return;
-      }
-
-      // 1. A typed PDF: read from its own text. A page that's one big picture (a scan) is read as a picture.
-      // A handwritten PDF is read from its pictures: any text in it is a scanner's guess at the writing.
-      const texts = pages.map((p) => (written !== 'hand' && p.text && p.text.pictured <= 0.5 ? p.text : null));
-      const typed = texts.some(Boolean) ? readTypedSheet(texts.map((t) => t ?? BLANK_PAGE)) : null;
-      const typedLines = typed && !typed.staff ? typed.lines : [];
-      if (typed && typedLines.length) head = { title: typed.title, composer: '', key: typed.key, time: typed.time, tempo: typed.tempo };
-      setDone({ n: 0, of: pages.length });
-      for (let p = 0; p < pages.length; p++) {
-        const onPage = typedLines.filter((l) => l.page === p);
-        if (onPage.length) {
-          const s = pages[p].pointScale ?? 1;
-          for (const l of onPage) await add(p, { left: l.box[0] * s, top: l.box[1] * s, right: l.box[2] * s, bottom: l.box[3] * s }, l);
-        } else {
-          // 2. A photo or scanned page: the lines found by where the ink is, with SolfaScores' own model.
-          let onPicture: FoundLine[] = [];
-          let layout: PageLayout | undefined;
-          try {
-            const found = await findLinesOwn(pages[p].canvas, partsWanted);
-            // A tilted photo comes back straightened: its lines are cut from that.
-            pages[p] = { ...pages[p], canvas: found.page };
-            onPicture = found.lines;
-            layout = found.layout;
-          } catch {
-            // SolfaScores' reader didn't load: Claude finds the lines if it can.
-          }
-          // Claude groups the rows the app found into lines and parts, seeing the page (owner's request, 28 November
-          // 2026: sheets mix three-part choruses, one-part verses, a cantor over the choir, and "it needs some
-          // reasoning"). Its answer is kept only if it can be used; otherwise, or past the day's allowance, the
-          // app's own lines stay. Not for a boxed sheet, read box by box already.
-          // A page Claude says has no music (verses printed as text) gives no lines, and isn't looked at again.
-          let grouped: ScanLayoutLine[] | null = null;
-          if (layout && ai.anthropic && layout.rows.length) {
-            try {
-              const asked = numberedPage(layout);
-              grouped = (await api.scanLayout(asked.image, asked.rows)).lines;
-              if (grouped) onPicture = linesFromLayout(grouped, layout.rows, layout.k);
-            } catch {
-              // The app's own lines.
-            }
-          }
-          if (!onPicture.length && !grouped && ai.anthropic) {
-            // 3. The last resort: Claude finds the lines.
-            const small = await pageForFinding(pages[p]);
-            const page = await api.scanPage(small.blob, small.width, small.height);
-            head = { title: head.title || page.title, composer: head.composer || page.composer, key: head.key || page.key, time: head.time || page.time, tempo: head.tempo || page.tempo || '' };
-            onPicture = page.lines.map((l) => ({ box: { top: l.top * small.scale, bottom: l.bottom * small.scale, left: l.left * small.scale, right: l.right * small.scale }, parts: l.parts, words: l.words, wordRows: [] }));
-          }
-          for (const l of onPicture) await add(p, l.box, l);
-          // The heading above the first page's music (title, composer, key, time, and the tempo as printed), read by
-          // Cloudflare's reader: SolfaScores' model reads only notes. On 51 handwritten pages it found the time on 28,
-          // all right, and the key on 36 of 50, one wrong. (Not asked for a tempo alone: most sheets print none.)
-          if (p === 0 && ai.cloudflare && onPicture.length && (!head.title || !head.key || !head.time)) {
-            const h = pages[p].height;
-            const top = Math.min(...onPicture.map((l) => l.box.top));
-            try {
-              const cut = await cutLine(pages[p], { left: 0, top: 0, right: pages[p].width, bottom: Math.min(h, Math.max(top + 0.01 * h, 0.12 * h)) });
-              URL.revokeObjectURL(cut.url);
-              const read = await api.scanHeading(cut.blob);
-              head = { title: head.title || read.title, composer: head.composer || read.composer, key: head.key || read.key, time: head.time || read.time, tempo: head.tempo || read.tempo || '' };
-            } catch {
-              // No heading read: the time comes from the bars, and the person can set the key.
-            }
-          }
-        }
-        setLines([...found]);
-        setDone({ n: p + 1, of: pages.length });
-      }
-      if (!found.length) {
-        setPhase('choose');
-        return setError('No lines of sol-fa were found on this sheet. Try a clearer, straighter photo of the whole page.');
-      }
-      setHeading(head);
-
-      // SolfaScores' own model reads the lines found in pictures, in the browser (free).
-      setStage('reading');
-      const waiting = found.filter((l) => l.status === 'waiting');
-      for (let i = 0; i < waiting.length; i++) {
-        setDone({ n: i, of: waiting.length });
-        if (waiting[i].draft) continue;
-        try {
-          waiting[i].draft = (await readLineOwn(waiting[i].canvas, waiting[i].parts, waiting[i].words)).text;
-        } catch {
-          waiting[i].draft = '';
-        }
-      }
-      // Rows of words in pictures: SolfaScores' model reads only notes, so Cloudflare's reader reads them.
-      if (ai.cloudflare) {
-        const rows = waiting.flatMap((l) => l.wordRows.map((w, k) => ({ l, w, k })));
-        let next = 0;
-        const worker = async () => {
-          while (next < rows.length) {
-            const { l, w, k } = rows[next++];
-            try {
-              const cut = w.pieces ? await cutPieces(pages[l.pageIndex], w.pieces) : await cutLine(pages[l.pageIndex], w.box);
-              URL.revokeObjectURL(cut.url);
-              const words = (await api.scanWords(cut.blob)).words;
-              // A reader asked for the words sometimes names the notes instead ("fa - mi - re - doh").
-              l.wordTexts[k] = { after: w.after, text: namesNotWords(words) ? '' : words };
-            } catch {
-              // No words for this row: the person can type them.
-            }
-          }
-        };
-        await Promise.all(Array.from({ length: READING_AT_ONCE }, worker));
-      }
-
-      // The time, as printed or from the bars read; then lines that fail the checker get AI help.
-      const songTime = timeFor(head.time, found.map((l) => l.draft).filter(Boolean));
-      setStage('checking');
-      setDone({ n: 0, of: found.length });
-      let next = 0;
-      let finished = 0;
-      let stopped = false;
-      const read: string[] = [];
-      const worker = async () => {
-        while (!stopped && next < found.length) {
-          const line = found[next++];
-          try {
-            const text = await readOne(line, head, songTime, ai);
-            if (text) read.push(text);
-          } catch (e) {
-            // Out of today's allowance: the other lines keep what the app read.
-            stopped = true;
-            setNote((e as Error).message);
-          }
-          setDone({ n: ++finished, of: found.length });
-        }
-      };
-      await Promise.all(Array.from({ length: READING_AT_ONCE }, worker));
-      if (stopped) for (const l of found.slice(next)) update(l.id, { status: l.draft.trim() ? 'read' : 'failed', text: withWords(l.draft, l.wordTexts) });
-      setTime(timeFor(head.time, read.length ? read : found.map((l) => l.draft)));
+      const got = await readSheet(blobs, { written: written ?? 'typed', partsWanted, marksAi }, { lines: setLines, stage: setStage, done: (n, of) => setDone({ n, of }), note: setNote });
+      setReaders(got.ai);
+      setLines(got.lines);
+      setHeading(got.heading);
+      setTime(got.time);
       setCurrent(0);
       setPhase('check');
     } catch (e) {
@@ -771,6 +354,7 @@ function Scanner() {
       solfa,
       sheet: chosen[0] ?? null,
       scanId: scanId ?? undefined,
+      ...(importId ? { importId } : {}),
       // Each kept line is a line of music of its own in the song (joinLines), so the editor can send a bar back to its line.
       lineIds: kept.map((k) => k.id),
       // And its picture goes with it, for the admin's check line by line and, checked, to teach the readers.
@@ -831,7 +415,7 @@ function Scanner() {
       note={note}
       update={update}
       canReadAgain={readers.cloudflare || readers.anthropic}
-      readAgain={(l) => readOne(l, heading, time, readers, true).catch(() => null)}
+      readAgain={readAgain}
       onFinish={() => setPhase('finish')}
     />
   );
@@ -921,6 +505,14 @@ function ChooseStep(props: {
           <IconButton icon={<CameraIcon color={colors.onPrimary} />} label="Take a photo" onPress={props.onPhoto} />
           <IconButton icon={<FileIcon color={colors.ink} />} label="Choose a PDF or photos" kind="ghost" onPress={props.onChoose} />
           <Text style={[styles.tip, { textAlign: 'center' }]}>A MusicXML file from MuseScore, Sibelius or Finale opens straight into sol-fa.</Text>
+          {/* Many songs at once (the owner, 2 December 2026): a folder, many files, a zip, or sheets shared from WhatsApp. */}
+          <Pressable onPress={() => router.push('/bring-in')} accessibilityRole="button" style={({ pressed }) => [styles.manyRow, pressed && { opacity: 0.85 }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleLabel}>Many songs at once</Text>
+              <Text style={styles.small}>A whole folder, a zip, or sheets shared from WhatsApp or Google Drive</Text>
+            </View>
+            <Text style={styles.manyArrow}>›</Text>
+          </Pressable>
           {error ? <ErrorText message={error} /> : null}
           <Text style={styles.tip}>Best results: the whole page, flat and straight, in good light. Typed sheets read best; handwritten ones need more checking.</Text>
         </>
@@ -1683,6 +1275,8 @@ const useStyles = makeStyles((colors) => ({
   small: { fontFamily: fonts.body, fontSize: 12.5, color: colors.muted },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 4 },
   toggleLabel: { fontFamily: fonts.bold, fontSize: 14.5, color: colors.ink },
+  manyRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
+  manyArrow: { fontFamily: fonts.bold, fontSize: 22, color: colors.muted },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tray: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },

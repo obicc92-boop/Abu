@@ -13,5 +13,18 @@
     { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
-  ]
+  ],
+  "share_target": {
+    "action": "/bring-in/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "files": [
+        {
+          "name": "sheets",
+          "accept": ["application/pdf", ".pdf", "image/jpeg", "image/png", "image/webp", "image/heic", ".jpg", ".jpeg", ".png", ".webp", ".heic", "application/zip", ".zip", "application/vnd.recordare.musicxml", "application/vnd.recordare.musicxml+xml", ".mxl", ".musicxml"]
+        }
+      ]
+    }
+  }
 }

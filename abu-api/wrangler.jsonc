@@ -15,7 +15,9 @@
     // other pages and files are served directly.
     // /_expo/*: the app's own files, so one that's gone (an update replaced it) is "not found", not the app's page:
     // a phone still running the app from before asks for it (src/index.ts).
-    "run_worker_first": ["/api/*", "/song/*", "/join", "/_expo/*"],
+    // /bring-in/share: sheets shared to the installed app from another app, which the service worker takes
+    // (abu-app/public/share-sw.js); one that reaches the Worker (no service worker yet) is sent on to say so.
+    "run_worker_first": ["/api/*", "/song/*", "/join", "/_expo/*", "/bring-in/share"],
     // /song/old100 serves song/old100.html
     "html_handling": "auto-trailing-slash",
     // The web app is a single-page app: any other path loads it, and its router takes over.

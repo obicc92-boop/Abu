@@ -28,6 +28,8 @@ export interface ScanDraft {
   kind?: 'hand' | 'typed' | 'staff';
   /** A MusicXML file's accompaniment (its piano or organ, note for note), kept with the song as it's saved. */
   accompaniment?: Accompaniment;
+  /** The song in Many sheets at once it came from (src/import/many.ts): marked saved there, and the editor goes back to it. */
+  importId?: string;
 }
 
 let current: ScanDraft | null = null;

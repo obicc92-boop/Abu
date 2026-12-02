@@ -1394,6 +1394,8 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === '/api' || pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
     if (pathname.startsWith('/_expo/')) return appFile(request, env);
+    // Sheets shared to the installed app before its service worker could take them (abu-app/public/share-sw.js).
+    if (pathname === '/bring-in/share') return Response.redirect(new URL('/bring-in?shared=lost', request.url).href, 303);
     return sitePage(request, env);
   },
   /** The regular round (wrangler.jsonc's crons): covers for live songs that have none (src/auto-covers.ts). */

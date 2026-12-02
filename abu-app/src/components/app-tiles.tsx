@@ -10,12 +10,13 @@ import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop, Text as SvgText } 
 
 import { fonts } from '@/theme/tokens';
 
-export type TileKind = 'write' | 'scan' | 'paste' | 'library' | 'sing' | 'message' | 'plan' | 'notice' | 'setlist' | 'signin';
+export type TileKind = 'write' | 'scan' | 'many' | 'paste' | 'library' | 'sing' | 'message' | 'plan' | 'notice' | 'setlist' | 'signin';
 
 /** Each tile's gradient, top left to bottom right: gold, the tenors' teal, the basses' blue, graphite, pink, the main colours, the sopranos' red. */
 const GRADIENTS: Record<TileKind, [string, string]> = {
   write: ['#F7C14B', '#E0791C'],
   scan: ['#36C2A6', '#137062'],
+  many: ['#4FB8E8', '#1E5FA6'],
   paste: ['#7C8AF0', '#3343A6'],
   library: ['#5C5C68', '#22222A'],
   sing: ['#F2668F', '#B8235C'],
@@ -45,6 +46,14 @@ const GLYPHS: Record<TileKind, ReactNode> = {
       <Rect x={7.5} y={7} width={9} height={10} rx={1.5} fill={SOLID} />
       <Path d="M9.5 10h5M9.5 13.8h3" stroke={W} strokeWidth={1.5} strokeLinecap="round" />
       <Path d="M5 12h14" stroke={W} strokeWidth={1.9} strokeLinecap="round" />
+    </>
+  ),
+  many: (
+    <>
+      <Rect x={9.5} y={3} width={11} height={13.5} rx={2} fill={SOLID} stroke={W} strokeWidth={1.6} />
+      <Rect x={6.5} y={5.5} width={11} height={13.5} rx={2} fill={SOLID} stroke={W} strokeWidth={1.6} />
+      <Rect x={3.5} y={8} width={11} height={13.5} rx={2} fill="rgba(255,255,255,0.32)" stroke={W} strokeWidth={1.8} />
+      <Path d="M6.3 12.5h5.4M6.3 15.5h5.4M6.3 18.5h3" stroke={W} strokeWidth={1.5} strokeLinecap="round" />
     </>
   ),
   paste: (

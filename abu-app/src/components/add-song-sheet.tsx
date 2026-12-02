@@ -37,7 +37,12 @@ interface Way {
 export function AddSongSheet({ open, onClose, onLibrary }: { open: boolean; onClose: () => void; onLibrary?: () => void }) {
   const ways: Way[] = [
     { title: 'Write it', sub: 'Part by part, with the sol-fa keys', tile: 'write', go: () => router.push('/write') },
-    ...(Platform.OS === 'web' ? [{ title: 'Scan a sheet', sub: 'Sol-fa or staff notation: a PDF, photos or MusicXML', tile: 'scan' as const, go: () => router.push('/scan') }] : []),
+    ...(Platform.OS === 'web'
+      ? [
+          { title: 'Scan a sheet', sub: 'Sol-fa or staff notation: a PDF, photos or MusicXML', tile: 'scan' as const, go: () => router.push('/scan') },
+          { title: 'Many sheets at once', sub: 'A folder, a zip, or sheets shared from WhatsApp', tile: 'many' as const, go: () => router.push('/bring-in') },
+        ]
+      : []),
     { title: 'Paste sol-fa', sub: 'Text you already have, from a chat or a document', tile: 'paste', go: () => router.push('/paste') },
     { title: 'From the library', sub: 'Songs other choirs have shared', tile: 'library', go: onLibrary ?? (() => openLibrary({ focus: true })) },
   ];

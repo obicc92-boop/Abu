@@ -11,7 +11,7 @@ import type { SavedScan } from './saved';
 
 export type { SavedScan } from './saved';
 
-/** At most this many unfinished scans are kept; the oldest goes. */
+/** At most this many unfinished scans are kept; the oldest goes. (Not counting those read in Many sheets at once.) */
 const MOST = 5;
 
 let stores: { scans: UseStore; pictures: UseStore } | null = null;
@@ -44,7 +44,7 @@ export async function saveScan<L>(scan: SavedScan<L>, pictures: Record<string, B
       written.add(sheetKey(scan.id));
     }
     await set(scan.id, scan, s.scans);
-    for (const old of (await listScans()).slice(MOST)) await forgetScan(old.id);
+    for (const old of (await listScans()).filter((x) => !x.importId).slice(MOST)) await forgetScan(old.id);
   } catch {
     // Storage full or blocked (a private window): the scan carries on, unsaved.
   }
