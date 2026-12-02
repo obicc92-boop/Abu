@@ -7,6 +7,8 @@ import {
   decoderDelay,
   INSTRUMENTS,
   isInstrument,
+  LAYER_SOUND_BYTES,
+  MANIFEST_VERSION,
   nearestSample,
   partVoice,
   sampleFor,
@@ -134,11 +136,18 @@ describe('the sounds in public/sounds', () => {
     }
     expect(INSTRUMENTS.map((i) => `${i.label} ${i.bytes ? sizeText(i.bytes) : ''}`.trim())).toEqual([
       'Synth',
-      'Piano 470 KB',
+      'Piano 480 KB',
       'Strings 370 KB',
       'Choir 220 KB',
       'Choir 2 260 KB',
     ]);
+    // The layers' own sounds (only an accompaniment's layers play them), with their decoder check.
+    for (const name of ['trumpet', 'timpani'] as const) {
+      const set = manifest[name];
+      const files = set.notes.reduce((n, note) => n + statSync(join(SOUNDS, note.file)).size, 0);
+      expect(set.totalBytes).toBe(files);
+      expect(LAYER_SOUND_BYTES[name]).toBe(files + statSync(join(SOUNDS, set.click)).size);
+    }
   });
 
   it('cover the parts’ range, with loops where the sound holds on', () => {
@@ -149,7 +158,12 @@ describe('the sounds in public/sounds', () => {
         const midis = notes.map((n) => n.midi);
         expect(midis).toEqual([...midis].sort((a, b) => a - b));
       }
-      if (voiced) {
+      if (name === 'trumpet' || name === 'timpani') {
+        // A trumpet in D's range (D4 to D6, played up or down by Key), from A3 to C6; the timpani's five drums, F♯2 to
+        // F♯3, for a D and an A (or the key's doh and soh) a tone or two either way.
+        const midis = set.notes.map((n) => n.midi);
+        expect([midis[0], midis[midis.length - 1]]).toEqual(name === 'trumpet' ? [57, 84] : [42, 54]);
+      } else if (voiced) {
         // Every 4 semitones: the men from a bass's A♯2 (a low E is played 6 lower) to a tenor's F♯4, the women from an
         // alto's A♯3 to a soprano's F♯5 (a high A is played 3 higher).
         const [women, men] = groups.map((g) => g.map((n) => n.midi));
@@ -162,13 +176,13 @@ describe('the sounds in public/sounds', () => {
       }
       for (const n of set.notes) {
         expect(n.gain).toBeGreaterThan(0);
-        if (name === 'piano') expect(n.loopStart).toBeUndefined();
+        if (name === 'piano' || name === 'timpani') expect(n.loopStart).toBeUndefined();
         else expect(n.loopStart! < n.loopEnd! && n.loopEnd! < n.seconds).toBe(true);
       }
     }
     expect(manifest.choir.notes.some((n) => n.cents)).toBe(true);
     expect(manifest['choir-old'].notes.some((n) => n.cents)).toBe(true);
-    expect(Object.keys(manifest).sort()).toEqual(['choir', 'choir-old', 'piano', 'strings']);
+    expect(Object.keys(manifest).sort()).toEqual(['choir', 'choir-old', 'piano', 'strings', 'timpani', 'trumpet']);
   });
 
   it('knows its own names', () => {
@@ -196,7 +210,9 @@ describe('SoundLibrary', () => {
     expect(strings!.samples[0].loop!.end).toBeCloseTo(first.loopEnd! + 0.0345, 4);
     expect(strings!.samples[0].gain).toBe(first.gain);
     // Every file asked for with the version, so a new set isn't taken from what the phone kept.
-    expect(fetched.every((u) => u.endsWith(`?v=${SOUNDS_VERSION}`))).toBe(true);
+    // The list of them by its own version: a sound added to it is fetched, while the files phones have kept still play.
+    expect(fetched.filter((u) => !u.includes('manifest.json')).every((u) => u.endsWith(`?v=${SOUNDS_VERSION}`))).toBe(true);
+    expect(fetched.filter((u) => u.includes('manifest.json'))).toEqual([`/sounds/manifest.json?v=${MANIFEST_VERSION}`]);
     expect(fetched).toHaveLength(1 + 1 + manifest.strings.notes.length);
 
     // Asked again: nothing more fetched. Another instrument shares the list of notes and, at the same rate, the check.

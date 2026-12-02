@@ -2,11 +2,12 @@
  * The accompaniment on a song's page (the owner's yes to the mock-up, 1 December 2026; src/solfa/accompaniment.ts):
  * a row under the parts, on or off, with the instrument it plays on, and its options in a sheet: the instrument,
  * how loud, the accompaniment on its own (to sing a part over it), and For the pianist (the sheet, line by line).
+ * An accompaniment with layers (the Hallelujah's trumpets and timpani over its strings) has each on or off there too.
  */
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
-import { ACC_INSTRUMENTS, ACC_STYLES, type AccInstrument, type AccStyle } from '@/solfa';
+import { ACC_INSTRUMENTS, ACC_STYLES, accName, type AccInstrument, type AccStyle } from '@/solfa';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
@@ -27,7 +28,12 @@ export interface AccState {
   chords: boolean;
   /** The song's verses: its first and those after it. */
   verses: number;
+  /** Its layers (Trumpets, Timpani), each on or off. */
+  layers?: { label: string; on: boolean }[];
 }
+
+/** "Strings, trumpets and timpani": the accompaniment and the layers turned on. */
+const playingName = (acc: Pick<AccState, 'label' | 'layers'>) => accName(acc, (acc.layers ?? []).filter((l) => l.on));
 
 export type AccOptions = Partial<Pick<AccState, 'intro' | 'introBars' | 'interlude' | 'allVerses' | 'chords'>>;
 
@@ -60,7 +66,7 @@ export function AccompanimentRow({ acc, onToggle, onOptions }: { acc: AccState; 
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={styles.title}>Accompaniment</Text>
         <Text style={styles.small} numberOfLines={1}>
-          {acc.source === 'score' ? `${acc.label} · from the score` : `Made by SolfaScores · ${ACC_STYLES.find((x) => x.name === acc.style)?.label ?? 'Hymn'}`}
+          {acc.source === 'score' ? `${playingName(acc)} · from the score` : `Made by SolfaScores · ${ACC_STYLES.find((x) => x.name === acc.style)?.label ?? 'Hymn'}`}
         </Text>
       </View>
       <Pressable onPress={onOptions} accessibilityRole="button" accessibilityLabel={`Accompaniment options: ${instrumentName(acc.instrument)}`} style={styles.pill}>
@@ -80,12 +86,15 @@ export function AccompanimentSheet(props: {
   onStyle(s: AccStyle): void;
   onOptions(change: AccOptions): void;
   onLevel(level: number): void;
+  /** A layer turned on or off. */
+  onLayer?: (label: string, on: boolean) => void;
   alone: boolean;
   onAlone(): void;
   /** For the pianist: the song's sheet, when it has one to show. */
   onPianist?: () => void;
 }) {
-  const { open, onClose, acc, onInstrument, onStyle, onOptions, onLevel, alone, onAlone, onPianist } = props;
+  const { open, onClose, acc, onInstrument, onStyle, onOptions, onLevel, onLayer, alone, onAlone, onPianist } = props;
+  const layers = acc.layers ?? [];
   /** A row of choices, one picked. */
   const choices = <T extends string | number>(label: string, items: { value: T; label: string; hint?: string }[], value: T, pick: (v: T) => void) => (
     <View style={{ gap: 8 }}>
@@ -128,7 +137,7 @@ export function AccompanimentSheet(props: {
       title="Accompaniment"
       subtitle={
         acc.source === 'score'
-          ? `Written in the original score for ${acc.label.toLowerCase()}. It moves with Tempo and Key.`
+          ? `Written in the original score for ${accName(acc, layers).toLowerCase()}. It moves with Tempo and Key.`
           : 'None is written for this song, so SolfaScores plays one from its own parts.'
       }
     >
@@ -141,11 +150,31 @@ export function AccompanimentSheet(props: {
               onStyle,
             )
           : choices(
-              'PLAY IT ON',
+              layers.length ? `PLAY THE ${acc.label.toUpperCase()} ON` : 'PLAY IT ON',
               ACC_INSTRUMENTS.map((x) => ({ value: x.name, label: x.label })),
               acc.instrument,
               onInstrument,
             )}
+        {layers.length && onLayer ? (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.kicker}>WITH</Text>
+            <View style={styles.choices}>
+              {layers.map((l) => (
+                <Pressable
+                  key={l.label}
+                  onPress={() => onLayer(l.label, !l.on)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: l.on }}
+                  aria-checked={l.on}
+                  accessibilityLabel={l.label}
+                  style={[styles.choice, l.on && { borderColor: colors.link, backgroundColor: colors.accentTint }]}
+                >
+                  <Text style={[styles.choiceText, l.on && { color: colors.link }]}>{`${l.on ? '✓ ' : ''}${l.label}`}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : null}
         {choices(
           'LOUDNESS',
           LEVELS.map((l) => ({ value: l.level, label: l.label })),

@@ -814,7 +814,7 @@ function About() {
         Wilkins, P. Seetharaman, A. Wahl, B. Pardo), via epic-choir by thepok, CC BY 4.0
         (https://creativecommons.org/licenses/by/4.0/), https://doi.org/10.5281/zenodo.1442513. Trimmed, looped, converted
         to mono and re-encoded. Choir 2: Fluid (R3) SoundFont, Copyright (c) 2000-2002, 2008 Frank Wen, MIT licence.
-        Strings: public domain recordings. The licences in full: solfascores.com/sounds/LICENSES.txt
+        Strings, trumpet and timpani: public domain recordings. The licences in full: solfascores.com/sounds/LICENSES.txt
       </Text>
       {/* The staff reader learned in part from PDMX, whose licence asks for this credit (src/staff/README.md). */}
       <Text style={styles.aboutText}>

@@ -9,7 +9,7 @@ import { partLevel } from '@/audio/engine';
 import { useSongPage } from '@/audio/now-playing';
 import { DEMO_SONGS, type DemoSong } from '@/data/demo-songs';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
-import { ACC_PART, accompanimentEvents, accompanimentOnly, chordNames, KEY_NAMES, mod12, parseSolfa, songChords } from '@/solfa';
+import { ACC_PART, accName, accompanimentEvents, accompanimentOnly, chordNames, KEY_NAMES, mod12, parseSolfa, songChords } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -103,7 +103,13 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   // and its sheet's lines, for For the pianist.
   const accData = useQuery({ queryKey: ['accompaniment', song.id], queryFn: () => api.accompaniment(song.id), enabled: !!apiSong, staleTime: 60_000 }).data ?? null;
   const sheetLines = useQuery({ queryKey: ['song-lines', song.id], queryFn: () => api.songLines(song.id), enabled: !!apiSong && !!accData }).data ?? [];
-  const accOnly = useMemo(() => (accData ? accompanimentOnly(parsed, accData) : []), [parsed, accData]);
+  // Its layers turned on (the Hallelujah's trumpets and timpani): where it plays alone is where they or it play, each
+  // stretch named for those heard there.
+  const layersOn = useMemo(() => {
+    const on = p.accompaniment?.layers ?? [];
+    return (accData?.layers ?? []).filter((l) => on.find((x) => x.label === l.label)?.on ?? true);
+  }, [accData, p.accompaniment?.layers]);
+  const accOnly = useMemo(() => (accData ? accompanimentOnly(parsed, accData, layersOn) : []), [parsed, accData, layersOn]);
   const [accOpen, setAccOpen] = useState(false);
   const barActions: BarActions = {
     canPlay: true,
@@ -178,7 +184,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           transpose={p.transpose}
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
-          accompaniment={p.accompaniment?.on && accData ? { label: accData.label, only: accOnly } : null}
+          accompaniment={p.accompaniment?.on && accData ? { label: accName(accData, layersOn), only: accOnly } : null}
           tempo={p.tempo}
           chords={chords}
           lyricsFaint={!!section && section.verse > 1}
@@ -197,6 +203,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
               onStyle={p.setAccStyle}
               onOptions={p.setAccOptions}
               onLevel={p.setAccLevel}
+              onLayer={p.setAccLayer}
               alone={p.mix.solo === ACC_PART}
               onAlone={() => p.toggleSolo(ACC_PART)}
               onPianist={

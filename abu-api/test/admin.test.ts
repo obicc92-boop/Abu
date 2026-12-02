@@ -228,6 +228,16 @@ describe('Songs with their original sheet line by line', () => {
     expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, piano)).status).toBe(200);
     // Heard by the group meanwhile.
     expect((await send<{ notes: number[][]; checked: boolean }>(`/songs/${song.id}/accompaniment`, 'GET', adaeze.cookie)).body).toMatchObject({ label: 'Piano', checked: false, notes: piano.notes });
+    expect((await send<{ layers?: unknown }>(`/songs/${song.id}/accompaniment`, 'GET', adaeze.cookie)).body.layers).toBeUndefined();
+    // With layers (Handel's trumpets and timpani over the strings), each on its own sound; a layer that isn't one is refused.
+    const layered = { ...piano, label: 'Strings', instrument: 'strings', layers: [{ label: 'Trumpets', instrument: 'trumpet', notes: [[2, 1, 12]] }, { label: 'Timpani', instrument: 'timpani', notes: [[2, 1, -12]] }] };
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, { ...layered, layers: [{ label: 'Kazoo', instrument: 'kazoo', notes: [[0, 1, 0]] }] })).status).toBe(400);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, { ...layered, layers: [{ label: 'Trumpets', instrument: 'trumpet', notes: [] }] })).status).toBe(400);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, layered)).status).toBe(200);
+    expect((await send(`/songs/${song.id}/accompaniment`, 'GET', adaeze.cookie)).body).toMatchObject({ label: 'Strings', instrument: 'strings', layers: layered.layers });
+    // Put again without them: they go.
+    expect((await send(`/songs/${song.id}/accompaniment`, 'PUT', emeka.cookie, piano)).status).toBe(200);
+    expect((await send<{ layers?: unknown }>(`/songs/${song.id}/accompaniment`, 'GET', adaeze.cookie)).body.layers).toBeUndefined();
     // One more to check: its line, its verses and its accompaniment.
     const queued = async () => (await send<{ waiting: (Song & { sheet_lines: number; lines_checked: number })[] }>('/admin/songs', 'GET', admin.cookie)).body.waiting.find((x) => x.id === song.id)!;
     expect(await queued()).toMatchObject({ sheet_lines: 3, lines_checked: 0 });

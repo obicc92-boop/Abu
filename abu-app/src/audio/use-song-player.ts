@@ -136,7 +136,13 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   const accOn = acc ? accPrefs.on : accPrefs.madeOn;
   const [accChoice, setAccChoice] = useState<{ for: Accompaniment | null; instrument: AccInstrument } | null>(null);
   const accInstrument = accChoice && accChoice.for === accPlayed ? accChoice.instrument : (accPlayed?.instrument ?? 'piano');
-  useEffect(() => player.setAccompaniment({ on: accOn, instrument: accInstrument, level: accPrefs.level }), [player, accOn, accPrefs.level, accInstrument]);
+  // Its layers (the Hallelujah's trumpets and timpani), each on unless turned off, song by song.
+  const [layersChoice, setLayersChoice] = useState<{ for: Accompaniment | null; off: string[] } | null>(null);
+  const layersOff = useMemo(() => (layersChoice && layersChoice.for === accPlayed ? layersChoice.off : []), [layersChoice, accPlayed]);
+  useEffect(
+    () => player.setAccompaniment({ on: accOn, instrument: accInstrument, level: accPrefs.level, layersOff }),
+    [player, accOn, accPrefs.level, accInstrument, layersOff],
+  );
   // A play of the whole song: its introduction (its last or first bars, the accompaniment alone), and every verse,
   // with an interlude (its last bars) between, as the options say.
   const performance = useMemo((): Performance => {
@@ -199,13 +205,24 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   return {
     /** The song's accompaniment (written, or one SolfaScores makes) and how it plays; null for a song with no notes. */
     accompaniment: accPlayed
-      ? { ...accPrefs, source: accPlayed.source, label: accPlayed.label, on: accOn, instrument: accInstrument, verses: 1 + (song?.extraVerses.length ?? 0) }
+      ? {
+          ...accPrefs,
+          source: accPlayed.source,
+          label: accPlayed.label,
+          on: accOn,
+          instrument: accInstrument,
+          verses: 1 + (song?.extraVerses.length ?? 0),
+          /** Its layers, each on or off. */
+          layers: (accPlayed.layers ?? []).map((l) => ({ label: l.label, on: !layersOff.includes(l.label) })),
+        }
       : null,
     /** Where a play of the whole song is: its introduction, an interlude, or a verse; null when stopped. */
     section,
     setAccOn: (on: boolean) => setAccPrefs(acc ? { on } : { madeOn: on }),
     setAccLevel: (level: number) => setAccPrefs({ level }),
     setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: accPlayed, instrument }),
+    /** A layer (Trumpets) on or off, for this song. */
+    setAccLayer: (label: string, on: boolean) => setLayersChoice({ for: accPlayed, off: on ? layersOff.filter((l) => l !== label) : [...new Set([...layersOff, label])] }),
     /** The made accompaniment's style; its instrument follows. */
     setAccStyle: (style: AccStyle) => {
       setAccPrefs({ style });

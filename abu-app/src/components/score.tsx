@@ -121,7 +121,7 @@ interface ScoreProps {
    * lines in their colours, lit up as the music passes, with a count to the voices' entry (AccRest). A shorter gap
    * is left as the sheet has it.
    */
-  accompaniment?: { label: string; only: { from: number; to: number }[] } | null;
+  accompaniment?: { label: string; only: { from: number; to: number; label?: string }[] } | null;
   /** The pace played, in beats a minute, for the lines lit where only the accompaniment plays to move with it. */
   tempo?: number;
   /** Chord names over the sol-fa, from the beat each starts (src/solfa/made-accompaniment.ts). */
@@ -266,7 +266,8 @@ export function Score({
         from: Math.max(r.from, s.start),
         to: Math.min(r.to, end),
         whole: r,
-        label: accompaniment.label,
+        // Named for what plays there, where it has layers (the Hallelujah's introduction: "Strings").
+        label: r.label ?? accompaniment.label,
         kind: (r.from <= 0 ? 'intro' : r.to >= song.total ? 'close' : 'interlude') as AccAlone['kind'],
       }));
     return here.length ? here : undefined;

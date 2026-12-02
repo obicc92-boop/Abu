@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { OLD100 } from '@/data/demo-songs';
-import { midiToHz, parseSolfa } from '@/solfa';
+import { ACC_PART, midiToHz, parseSolfa, type Accompaniment } from '@/solfa';
 
-import { defaultTempo, FOCUS_LEVEL, LEGATO_S, partLevel, SongPlayer, TICK_MS, type MixSettings } from '../engine';
+import { ACC_BASE, defaultTempo, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
 import { CLICK_AT, NOTE_SHAPES, SoundLibrary } from '../instruments';
 import type { AudioContextLike } from '../types';
 
@@ -331,6 +331,74 @@ describe('SongPlayer', () => {
     });
   });
 
+  describe('with layers (Handel’s trumpets and timpani over the strings)', () => {
+    // Old Hundredth in G (doh G4): the strings' me (B4) on beat 0, the trumpets' soh (D5) with it, and the timpani's
+    // doh an octave down (G3) on beat 1.
+    const layered: Pick<Accompaniment, 'notes' | 'layers'> = {
+      notes: [[0, 1, 4]],
+      layers: [
+        { label: 'Trumpets', instrument: 'trumpet', notes: [[0, 1, 7]] },
+        { label: 'Timpani', instrument: 'timpani', notes: [[1, 1, -12]] },
+      ],
+    };
+    const withLayers = () => {
+      const t = setup();
+      t.player.load(t.song, 7, layered);
+      t.player.setTempo(60);
+      return t;
+    };
+
+    it('plays each layer as a part of its own, with the accompaniment and the voices', async () => {
+      const { ctx, player, advance } = withLayers();
+      expect(player.hasAccompaniment).toBe(true);
+      await player.play();
+      advance(1.2);
+      expect(pitchesAt(ctx, 0.08)).toEqual(expect.arrayContaining([74, 71].map((m) => round(midiToHz(m)))));
+      // The timpani, until its recording is ready: a short struck tone (not held for its beat).
+      expect(pitchesAt(ctx, 1.08)).toContain(round(midiToHz(55)));
+    });
+
+    it('turns a layer off, or all of it with the accompaniment', async () => {
+      const { ctx, player, advance } = withLayers();
+      player.setAccompaniment({ on: true, instrument: 'strings', level: 1, layersOff: ['Trumpets'] });
+      await player.play();
+      expect(pitchesAt(ctx, 0.08)).not.toContain(round(midiToHz(74)));
+      expect(pitchesAt(ctx, 0.08)).toContain(round(midiToHz(71)));
+      player.stop();
+      advance(0.5);
+      player.setAccompaniment({ on: false, instrument: 'strings', level: 1 });
+      const at = ctx.currentTime + 0.08;
+      await player.play();
+      expect(pitchesAt(ctx, at)).not.toContain(round(midiToHz(74)));
+      expect(pitchesAt(ctx, at)).not.toContain(round(midiToHz(71)));
+    });
+
+    it('gives each layer its own volume, which the accompaniment’s loudness and the mix move together', async () => {
+      const { ctx, player } = withLayers();
+      await player.play();
+      // After the master and the four parts: the strings, the trumpets, the timpani.
+      const levels = () => ctx.gains.slice(5, 8).map((g) => round(g.gain.value));
+      expect(levels()).toEqual([ACC_BASE, ACC_BASE * LAYER_LEVEL.trumpet!, ACC_BASE * LAYER_LEVEL.timpani!].map(round));
+      player.setAccompaniment({ on: true, instrument: 'strings', level: 0.5, layersOff: ['Timpani'] });
+      expect(levels()).toEqual([ACC_BASE * 0.5, ACC_BASE * 0.5 * LAYER_LEVEL.trumpet!, 0].map(round));
+      // "Accompaniment only" (its solo) keeps the layers; a voice's solo silences them.
+      player.setAccompaniment({ on: true, instrument: 'strings', level: 1 });
+      player.setMix({ muted: {}, solo: ACC_PART, mine: null, focus: false });
+      expect(levels().every((v) => v > 0)).toBe(true);
+      expect(round(ctx.gains[1].gain.value)).toBe(0);
+      player.setMix({ muted: {}, solo: 'S', mine: null, focus: false });
+      expect(levels()).toEqual([0, 0, 0]);
+    });
+
+    it('plays the layers alone in an introduction', async () => {
+      const { ctx, player } = withLayers();
+      player.setPerformance({ intro: { from: 0, to: 2 }, interlude: null, verses: 1 });
+      await player.play();
+      // The introduction: the strings and trumpets, and no voices.
+      expect(pitchesAt(ctx, 0.08)).toEqual([74, 71].map((m) => round(midiToHz(m))));
+    });
+  });
+
   describe('a play of the whole song: introduction, verses, interludes', () => {
     const TWO_BARS = 'S  d :r :m :f | s :- :- :- |\nA  d :d :d :d | m :- :- :- |';
     const keys = { notes: [[0, 4, 0], [4, 4, 7]] as [number, number, number][] };
@@ -527,6 +595,39 @@ describe('SongPlayer playing slurs', () => {
 
 describe('SongPlayer playing recorded instruments', () => {
   const asCtx = (ctx: FakeContext) => ctx as unknown as AudioContextLike;
+
+  it('plays an accompaniment’s layers on their own recordings: the trumpet held, the timpani struck and ringing on', async () => {
+    const sounds = recorded();
+    // In D (doh D4, the Hallelujah's key): the trumpets' D5 for two beats, the timpani's A2 for one (a short stroke).
+    const { ctx, player, song, advance } = setup('S  d :- |- :- |', { time: '2/4', key: 2 }, sounds);
+    player.load(song, 2, {
+      notes: [],
+      layers: [
+        { label: 'Trumpets', instrument: 'trumpet', notes: [[0, 2, 12]] },
+        { label: 'Timpani', instrument: 'timpani', notes: [[1, 0.25, -17]] },
+      ],
+    });
+    player.setTempo(60);
+    await Promise.all([sounds.library.load(asCtx(ctx), 'trumpet'), sounds.library.load(asCtx(ctx), 'timpani')]);
+    await player.play();
+    advance(1.5);
+    const trumpet = ctx.sources.find((s) => s.buffer!.file.startsWith('trumpet/'))!;
+    const timpani = ctx.sources.find((s) => s.buffer!.file.startsWith('timpani/'))!;
+    // D5 from the trumpet's own D5, looped while held; A2 from the drum tuned to B♭2, played a semitone lower.
+    expect(trumpet.buffer!.file).toBe('trumpet/D5.m4a');
+    expect(trumpet.loop).toBe(true);
+    expect(trumpet.playbackRate.value).toBeCloseTo(2 ** ((noteFile('trumpet/D5.m4a').cents ?? 0) / 100 / 12), 9);
+    expect(timpani.buffer!.file).toBe('timpani/Bb2.m4a');
+    expect(timpani.loop).toBe(false);
+    expect(timpani.playbackRate.value).toBeCloseTo(2 ** (-1 / 12), 9);
+    // Struck on its beat, it rings on past its quarter beat, and the stroke of a roll (a quarter of a second) is lighter.
+    expect(timpani.at).toBeCloseTo(1.08, 6);
+    const env = timpani.to[0] as FakeGain;
+    const fade = env.gain.ramps[env.gain.ramps.length - 1];
+    expect(fade[1]).toBeGreaterThanOrEqual(1.08 + TIMPANI_RING_S);
+    expect(env.gain.ramps[0][0]).toBeCloseTo(noteFile('timpani/Bb2.m4a').gain * (0.25 < 0.12 ? 0.5 : 1), 9);
+    expect(ctx.started).toHaveLength(3); // only the sopranos' synth notes: none for the layers
+  });
 
   it('plays each note from the nearest recording, at the speed for its pitch, into its part', async () => {
     const sounds = recorded();

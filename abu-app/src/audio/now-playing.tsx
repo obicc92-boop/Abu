@@ -155,6 +155,7 @@ const IDLE: Player = {
   setAccOn: nothing,
   setAccLevel: nothing,
   setAccInstrument: nothing,
+  setAccLayer: nothing,
   setAccStyle: nothing,
   setAccOptions: nothing,
   section: null,

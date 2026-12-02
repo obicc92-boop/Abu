@@ -79,8 +79,9 @@ const { count, size, warnings } = await generateSW({
     },
     {
       // A recorded instrument (src/audio/instruments.ts), kept the first time it's fetched, so it plays without data.
-      // The files never change under the same ?v= (SOUNDS_VERSION), so the saved copy is used first.
-      urlPattern: /\/sounds\/.+\.(?:mp3|json)(?:\?.*)?$/,
+      // The files never change under the same ?v= (SOUNDS_VERSION; the list of them, MANIFEST_VERSION), so the saved copy
+      // is used first. The MP3s, and the AAC recordings only an accompaniment's layers play.
+      urlPattern: /\/sounds\/.+\.(?:mp3|m4a|json)(?:\?.*)?$/,
       handler: 'CacheFirst',
       options: {
         cacheName: 'abu-sounds',

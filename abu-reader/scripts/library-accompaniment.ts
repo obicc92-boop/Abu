@@ -12,7 +12,12 @@
  * only if that upload's voices sing every note of the song's at the same beat (in one key or another: the
  * accompaniment is moved by the same step), so its bars are the song's.
  *
- *   npx tsx scripts/library-accompaniment.ts
+ * Its "layers" ([{ parts, label }]) are more of the upload's instruments, each played on its own sound beside the
+ * main one (the owner, 2 December 2026: Handel's trumpets and timpani over the Hallelujah's strings, "add … as extra
+ * layers"; abu-app/src/solfa/accompaniment.ts, AccLayer), taken note for note the same way.
+ *
+ *   npx tsx scripts/library-accompaniment.ts                         every song
+ *   npx tsx scripts/library-accompaniment.ts --only hallelujah-chorus  one work (the others' checks kept)
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,13 +26,17 @@ import { accompanimentOf, musicXmlToSolfa, readMusicXml, unzipMxl } from '../../
 import type { XScore } from '../../abu-app/src/musicxml/read';
 import { accompanimentParts } from '../../abu-app/src/musicxml/satb';
 import { parseSolfa } from '../../abu-app/src/solfa';
-import { instrumentFor } from '../../abu-app/src/solfa/accompaniment';
+import { instrumentFor, layerSoundFor, type AccLayer } from '../../abu-app/src/solfa/accompaniment';
 
 const PDMX = process.env.PDMX_DIR ?? '/Users/somtoo/Desktop/Somtoo projects/Sonkomusic app/apps/reader/data/pdmx';
 const dir = join(__dirname, '..', 'data', 'library');
 const songs = JSON.parse(readFileSync(join(dir, 'final-review.json'), 'utf8')) as { work: string; title: string; mxl: string; time: string; doh: number; original: string }[];
 const live = JSON.parse(readFileSync(join(dir, 'songs-now.json'), 'utf8')) as { id: string; title: string; solfa: string }[];
-const works = JSON.parse(readFileSync(join(__dirname, 'library-works.json'), 'utf8')) as { id: string; accompaniment?: { mxl: string; parts?: string; label?: string } }[];
+const works = JSON.parse(readFileSync(join(__dirname, 'library-works.json'), 'utf8')) as {
+  id: string;
+  accompaniment?: { mxl: string; parts?: string; label?: string; layers?: { parts: string; label: string }[] };
+}[];
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const q = (s: string) => `'${s.replace(/'/g, "''")}'`;
 const KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const KEY_OF: Record<string, number> = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11 };
@@ -58,6 +67,7 @@ function sameVoices(song: Record<string, number[][]>, other: Record<string, numb
 
 const sql: string[] = [];
 for (const s of songs) {
+  if (only && s.work !== only) continue;
   const row = live.find((r) => r.title.toLowerCase() === s.title.toLowerCase());
   if (!row) continue;
   // The beats and doh of the song as the database has it (its key kept beside it), which the player goes by.
@@ -66,6 +76,7 @@ for (const s of songs) {
   let score: XScore;
   let label: string | undefined;
   let note = '';
+  const layers: AccLayer[] = [];
   if (from) {
     const bytes = new Uint8Array(readFileSync(join(PDMX, from.mxl)));
     const c = musicXmlToSolfa(bytes);
@@ -80,6 +91,16 @@ for (const s of songs) {
     score = { ...all, parts: all.parts.filter((p) => !accompanimentParts(all).includes(p) || keep.has(p)).map((p) => (keep.has(p) ? { ...p, notes: p.notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + shift })) } : p)) };
     label = from.label;
     note = ` from ${from.mxl.split('/').pop()!.slice(0, 12)}…${shift ? ` moved ${shift > 0 ? '+' : ''}${shift}` : ''} (${[...keep].map((p) => p.name.replace(/\s+/g, ' ')).join(', ')})`;
+    // Each layer the same way: the voices, and only its own instruments.
+    for (const layer of from.layers ?? []) {
+      const mine = new Set(accompanimentParts(all).filter((p) => new RegExp(layer.parts, 'i').test(p.name)));
+      if (!mine.size) throw new Error(`${s.work}: no part for the layer ${layer.label} (/${layer.parts}/)`);
+      const layerScore = { ...all, parts: all.parts.filter((p) => !accompanimentParts(all).includes(p) || mine.has(p)).map((p) => (mine.has(p) ? { ...p, notes: p.notes.map((n) => ({ ...n, midi: n.midi === null ? null : n.midi + shift })) } : p)) };
+      const got = accompanimentOf(layerScore, text);
+      if (!got?.notes.length) throw new Error(`${s.work}: the layer ${layer.label} has no notes`);
+      layers.push({ label: layer.label, instrument: layerSoundFor(layer.label), notes: got.notes });
+      note += `; ${layer.label} (${[...mine].map((p) => p.name.replace(/\s+/g, ' ')).join(', ')}): ${got.notes.length} notes, from beat ${got.notes[0][0]}`;
+    }
   } else {
     score = readMusicXml(unzipMxl(new Uint8Array(readFileSync(join(PDMX, s.mxl)))));
   }
@@ -89,10 +110,11 @@ for (const s of songs) {
   const total = parseSolfa(text).total;
   const lastEnd = Math.max(...acc.notes.map(([st, d]) => st + d));
   console.log(`${s.work.padEnd(22)} ${acc.label.padEnd(12)} ${acc.instrument.padEnd(8)} ${acc.notes.length} notes, to beat ${lastEnd} of ${total}${note}`);
+  const layersSql = layers.length ? q(JSON.stringify(layers)) : 'null';
   sql.push(
-    `insert into song_accompaniments (song_id, source, label, instrument, notes) values (${q(row.id)}, 'score', ${q(acc.label)}, '${acc.instrument}', ${q(JSON.stringify(acc.notes))})
-     on conflict (song_id) do update set source = 'score', label = excluded.label, instrument = excluded.instrument, notes = excluded.notes, checked_by = null, checked_at = null;`,
+    `insert into song_accompaniments (song_id, source, label, instrument, notes, layers) values (${q(row.id)}, 'score', ${q(acc.label)}, '${acc.instrument}', ${q(JSON.stringify(acc.notes))}, ${layersSql})
+     on conflict (song_id) do update set source = 'score', label = excluded.label, instrument = excluded.instrument, notes = excluded.notes, layers = excluded.layers, checked_by = null, checked_at = null;`,
   );
 }
-writeFileSync(join(dir, 'accompaniment.sql'), sql.join('\n') + '\n');
+writeFileSync(join(dir, only ? `accompaniment-${only}.sql` : 'accompaniment.sql'), sql.join('\n') + '\n');
 console.log(sql.length, 'songs with an accompaniment');

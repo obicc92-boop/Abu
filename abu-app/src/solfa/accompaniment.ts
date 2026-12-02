@@ -17,6 +17,28 @@ export const ACC_INSTRUMENTS: readonly { name: AccInstrument; label: string }[] 
   { name: 'strings', label: 'Strings' },
 ];
 
+/**
+ * What a layer plays on (see AccLayer): the accompaniment's own instruments, or one of the orchestra's that only a
+ * layer plays (recorded: public/sounds, built by scripts/sounds/orchestra.mjs).
+ */
+export type LayerSound = AccInstrument | 'trumpet' | 'timpani';
+export const LAYER_SOUNDS: readonly LayerSound[] = ['piano', 'organ', 'strings', 'trumpet', 'timpani'];
+
+/** One note: start (a beat of the song as written), length in beats, and semitones from doh where it starts. */
+export type AccNote = [start: number, dur: number, fromDoh: number];
+
+/**
+ * More of the score's instruments, played beside the main accompaniment, each on its own sound (the owner, 2 December
+ * 2026, to Handel's trumpets and timpani over the Hallelujah Chorus's strings: "add … as extra layers"). The
+ * instrument chosen for the accompaniment is the main one's; a layer keeps its own, and can be turned off.
+ */
+export interface AccLayer {
+  /** What it's for, as the score names it ("Trumpets", "Timpani"). */
+  label: string;
+  instrument: LayerSound;
+  notes: AccNote[];
+}
+
 export interface Accompaniment {
   /** Written in the score the song came from, or made by SolfaScores from its parts. */
   source: 'score' | 'made';
@@ -25,7 +47,42 @@ export interface Accompaniment {
   /** The instrument it starts on. */
   instrument: AccInstrument;
   /** Every note: start (a beat of the song as written), length in beats, and semitones from doh where it starts. */
-  notes: [start: number, dur: number, fromDoh: number][];
+  notes: AccNote[];
+  /** The score's other instruments, each on its own sound; none for most songs. */
+  layers?: AccLayer[];
+}
+
+/** The most layers an accompaniment has, and notes in all (the main one's and its layers'). */
+export const MAX_LAYERS = 4;
+const MAX_NOTES = 20000;
+
+/** The part the player plays a layer as: Acc2, Acc3… (the main accompaniment is ACC_PART). */
+export const layerPart = (i: number): string => `${ACC_PART}${i + 2}`;
+/** Whether a part the player plays is the accompaniment or one of its layers. */
+export const isAccPart = (part: string): boolean => part === ACC_PART || /^Acc\d+$/.test(part);
+
+/** "Strings", "Strings and trumpets", "Strings, trumpets and timpani": the main one's name and its layers'. */
+export function accName(acc: Pick<Accompaniment, 'label'>, layers: readonly Pick<AccLayer, 'label'>[] = []): string {
+  const names = [acc.label, ...layers.map((l) => l.label.toLowerCase())];
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
+}
+
+/** Every note it plays: the main one's and its layers'. */
+export function allAccNotes(acc: Pick<Accompaniment, 'notes' | 'layers'>): AccNote[] {
+  return [...acc.notes, ...(acc.layers ?? []).flatMap((l) => l.notes)];
+}
+
+/**
+ * The accompaniment from beat `from` to `to` of the song, moved to start at 0: the notes starting there (cut at
+ * `to`), the main one's and each layer's; a layer with none there is left out. Null if nothing plays there.
+ */
+export function accompanimentWithin(acc: Accompaniment, from: number, to: number): Accompaniment | null {
+  const cut = (notes: AccNote[]) =>
+    notes.filter(([start]) => start > from - 1e-6 && start < to - 1e-6).map(([start, dur, fromDoh]): AccNote => [start - from, Math.min(dur, to - start), fromDoh]);
+  const layers = (acc.layers ?? []).map((l) => ({ ...l, notes: cut(l.notes) })).filter((l) => l.notes.length);
+  const notes = cut(acc.notes);
+  if (!notes.length && !layers.length) return null;
+  return { source: acc.source, label: acc.label, instrument: acc.instrument, notes, ...(layers.length ? { layers } : {}) };
 }
 
 /** The instrument a score's part is for, from its name. */
@@ -33,6 +90,13 @@ export function instrumentFor(name: string): AccInstrument {
   if (/organ|harmonium/i.test(name)) return 'organ';
   if (/violin|viola|cello|contrabass|double bass|strings/i.test(name)) return 'strings';
   return 'piano';
+}
+
+/** What a layer of a score's part plays on, from its name: a trumpet or the timpani, else as `instrumentFor`. */
+export function layerSoundFor(name: string): LayerSound {
+  if (/trumpet|tromba|clarin/i.test(name)) return 'trumpet';
+  if (/timpani|kettle ?drum|pauken/i.test(name)) return 'timpani';
+  return instrumentFor(name);
 }
 
 /** The notes as the player's events (semitones from doh as degree and octave). */
@@ -44,21 +108,41 @@ export function accompanimentEvents(acc: Pick<Accompaniment, 'notes'>): NoteEven
 
 /**
  * Where only the accompaniment plays: stretches of whole beats (from, to) where no part sings and it does, as the
- * song is written. An introduction, an interlude or a close, shown on the score in place of the parts' rests.
+ * song is written. An introduction, an interlude or a close, shown on the score in place of the parts' rests. With
+ * layers (the ones playing: `layers`, all of them unless given), each stretch is named for those heard in it
+ * ("Strings" where the trumpets and timpani wait).
  */
-export function accompanimentOnly(song: Pick<ParsedSong, 'parts' | 'events' | 'total'>, acc: Pick<Accompaniment, 'notes'>): { from: number; to: number }[] {
+export function accompanimentOnly(
+  song: Pick<ParsedSong, 'parts' | 'events' | 'total'>,
+  acc: Pick<Accompaniment, 'notes' | 'label' | 'layers'>,
+  layers: readonly AccLayer[] = acc.layers ?? [],
+): { from: number; to: number; label?: string }[] {
   const sounding = (events: { start: number; dur: number }[], b: number) => events.some((e) => e.start < b + 1 - 1e-6 && e.start + e.dur > b + 1e-6);
+  const timed = (notes: AccNote[]) => notes.map(([start, dur]) => ({ start, dur }));
   const voices = song.parts.flatMap((p) => song.events[p] ?? []);
-  const notes = acc.notes.map(([start, dur]) => ({ start, dur }));
-  const out: { from: number; to: number }[] = [];
+  const main = timed(acc.notes);
+  const each = layers.map((l) => ({ label: l.label, notes: timed(l.notes) }));
+  const out: { from: number; to: number; label?: string }[] = [];
   for (let b = 0; b < song.total; b++) {
-    if (sounding(voices, b) || !sounding(notes, b)) continue;
+    if (sounding(voices, b) || !(sounding(main, b) || each.some((l) => sounding(l.notes, b)))) continue;
     const last = out[out.length - 1];
     if (last && last.to === b) last.to = b + 1;
     else out.push({ from: b, to: b + 1 });
   }
-  return out;
+  if (!each.length) return out;
+  const heard = (notes: { start: number; dur: number }[], r: { from: number; to: number }) => notes.some((e) => e.start < r.to - 1e-6 && e.start + e.dur > r.from + 1e-6);
+  return out.map((r) => {
+    const named = each.filter((l) => heard(l.notes, r));
+    const label = heard(main, r) ? accName(acc, named) : accName({ label: named[0]?.label ?? acc.label }, named.slice(1));
+    return { ...r, label };
+  });
 }
+
+const readNotes = (x: unknown): AccNote[] | null =>
+  Array.isArray(x) &&
+  x.every((n) => Array.isArray(n) && n.length === 3 && n.every((v) => typeof v === 'number' && Number.isFinite(v)) && n[0] >= 0 && n[1] > 0 && Math.abs(n[2]) <= 48)
+    ? (x as AccNote[])
+    : null;
 
 /** An accompaniment as sent to or kept by the server, checked; null if it isn't one. */
 export function readAccompaniment(x: unknown): Accompaniment | null {
@@ -67,9 +151,17 @@ export function readAccompaniment(x: unknown): Accompaniment | null {
   if (a.source !== 'score' && a.source !== 'made') return null;
   if (typeof a.label !== 'string' || a.label.length > 60) return null;
   if (!ACC_INSTRUMENTS.some((i) => i.name === a.instrument)) return null;
-  if (!Array.isArray(a.notes) || a.notes.length > 20000) return null;
-  const ok = a.notes.every(
-    (n) => Array.isArray(n) && n.length === 3 && n.every((v) => typeof v === 'number' && Number.isFinite(v)) && n[0] >= 0 && n[1] > 0 && Math.abs(n[2]) <= 48,
-  );
-  return ok ? { source: a.source, label: a.label, instrument: a.instrument as AccInstrument, notes: a.notes as Accompaniment['notes'] } : null;
+  const notes = readNotes(a.notes);
+  if (!notes) return null;
+  const layers: AccLayer[] = [];
+  if (a.layers !== undefined && a.layers !== null) {
+    if (!Array.isArray(a.layers) || a.layers.length > MAX_LAYERS) return null;
+    for (const l of a.layers as Record<string, unknown>[]) {
+      const ln = l && typeof l === 'object' ? readNotes(l.notes) : null;
+      if (!ln || !ln.length || typeof l.label !== 'string' || !l.label.trim() || l.label.length > 60 || !LAYER_SOUNDS.includes(l.instrument as LayerSound)) return null;
+      layers.push({ label: l.label, instrument: l.instrument as LayerSound, notes: ln });
+    }
+  }
+  if (notes.length + layers.reduce((n, l) => n + l.notes.length, 0) > MAX_NOTES) return null;
+  return { source: a.source, label: a.label, instrument: a.instrument as AccInstrument, notes, ...(layers.length ? { layers } : {}) };
 }

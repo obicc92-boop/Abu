@@ -11,6 +11,7 @@ Put them in one folder (`<sources>` below), laid out as shown.
 | Piano | Salamander Grand Piano V3 by Alexander Holm (https://archive.org/details/SalamanderGrandPianoV3), as the MP3s Tone.js hosts at https://tonejs.github.io/audio/salamander/: `Ds2 Fs2 A2 C3 Ds3 Fs3 A3 C4 Ds4 Fs4 A4 C5 Ds5 Fs5 A5 C6` `.mp3` | CC BY 3.0: credit needed (Me's footer and `public/sounds/LICENSES.txt`) | `salamander_tonejs/Ds2.mp3` … |
 | Strings | VSCO 2 Community Edition, https://github.com/sgossner/VSCO-2-CE (tree `440300901dfe9275fd84e0b7763af1f8443ae62e`), the section sustains with vibrato. VSCO names notes an octave low; rename each to the pitch it sounds and its section (table below) | CC0: no credit needed. The app shows no company names, so the studio isn't named in it | `src_strings/E2_cello.wav` … |
 | Choir | epic-choir v1.0 by thepok, https://github.com/thepok/epic-choir (tag `v1.0`, commit `38df98f5dbb1`), the release zips `epic-choir-v1.0-A.zip`, `-S.zip`, `-B.zip` and `-T.zip` (about 170 MB each; only the 12 files below are used). Made from VocalSet 1.2 (Wilkins, Seetharaman, Wahl, Pardo 2018), https://doi.org/10.5281/zenodo.1442513 | CC BY 4.0, VocalSet's and epic-choir's: credit needed, with a note of what was changed (`public/sounds/LICENSES.txt`, Me's footer) | `epic_choir/samples/A/A_ah_mf_As3.wav` … (the zips unpacked into one folder: they share the `samples/` tree) |
+| Trumpet and timpani (an accompaniment's layers only) | VSCO 2 Community Edition, as the strings: `Brass/Trumpet/sus/Sum_SHTrumpet_sus_<A2 C3 D#3 G3 A#3 D4 F4 A4 C5>_v3_rr1.wav` and `Percussion/Timpani/Timpani<1-5>_Hit_v3_rr1_Sum.wav`, each note at the pitch the SFZ branch's `TrumpetSus.sfz` and `Timpani.sfz` give it (`pitch_keycenter`: the trumpet's names are an octave low; the drums are F♯2, B♭2, C♯3, E3 and F♯3) | CC0 | `vsco_trumpet/…`, `vsco_timpani/…` (the file names as they are) |
 | Choir 2 | Preset 52, "Choir Aahs", of FluidR3_GM.sf2 by Frank Wen (for example Debian's or Ubuntu's `fluid-soundfont-gm` package, `/usr/share/sounds/sf2/FluidR3_GM.sf2`), pulled with `sf2pull.mjs` | MIT: the notice must go with the samples (`public/sounds/LICENSES.txt`) and the credit is in Me's footer | `fluid_sf2/52/` |
 
 The strings, from the repository's `Strings/` folder:
@@ -53,8 +54,15 @@ node build.mjs <sources> ../../public/sounds  # the MP3s and manifest.json (abou
 node calib.mjs ../../public/sounds            # click-44100.mp3 and click-32000.mp3
 ```
 
+The trumpet and timpani (2 December 2026, for Handel's trumpets and timpani over the Hallelujah Chorus's strings) are built on their own, with macOS's AAC encoder and nothing installed, and added to the manifest beside the others (left as they are):
+
+```sh
+node orchestra.mjs <sources> ../../public/sounds  # trumpet/, timpani/, click-aac-44100.m4a, and their entries in manifest.json
+```
+
 Then:
 
+- Bump `MANIFEST_VERSION` in `src/audio/instruments.ts` when the manifest changes, and `SOUNDS_VERSION` only when files already listed change.
 - Bump `SOUNDS_VERSION` in `src/audio/instruments.ts`, so phones fetch the new files and not the copies they've kept.
 - Update the sizes in `INSTRUMENTS` there, and the manifest's size (`MANIFEST_BYTES`). A test checks them against `public/sounds`.
 
@@ -78,4 +86,7 @@ The build is deterministic: rebuilt on 21 November 2026 with the new choir added
   - for the choir, `voice`: `women` or `men`;
   - `gain`, so each note plays at about the same loudness (RMS 0.3 over its first second; the synth plays at about 0.4), with no peak above 2. The recordings vary a lot: the violins are 12 dB under the cellos;
   - for the choirs, `cents`: how much higher to play it to be in tune. FluidR3's choir samples are up to 45 cents flat and the SoundFont doesn't correct them; epic-choir's are within about 10.
+- **Trumpet** (`orchestra.mjs`): 9 notes, A3 to C6, every 3 or 4 semitones (Handel's trumpets in D play D4 to D6), the loud held notes without vibrato. Looped as the choir is (`loops` and `unroll` from `choir.mjs`, from about 1 s, a 0.25 s crossfade), each loop tested through the codec (`wrapTest`), and tuned by its loop (`cents`). Mono, 44.1 kHz, AAC at 56 kbps in `.m4a`.
+- **Timpani** (`orchestra.mjs`): the five drums, F♯2 to F♯3, struck; each stroke 2.5 s with its last 0.6 s faded, not looped. The player lets a stroke ring on past its written note (`TIMPANI_RING_S` in `src/audio/engine.ts`) and plays a written-out roll's strokes lighter.
+- **The AAC click** (`click-aac-44100.m4a`): as the MP3 clicks below. Browsers and Apple's decoder take the encoder's priming out of an `.m4a` (Chrome decodes the click at exactly 0.5 s), but the player measures it all the same.
 - **Clicks:** `click-<rate>.mp3` is 1 s of silence with one click at exactly 0.5 s, encoded like the samples. MP3 decoders put different amounts of silence at the start (Chrome about 34.5 ms, Apple about 18 ms). Once on each phone, the player decodes the click, finds it, and moves every loop point and start by that much, so the loops don't click.

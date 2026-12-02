@@ -19,14 +19,17 @@ interface Row {
   label: string;
   instrument: Accompaniment['instrument'];
   notes: string;
+  /** Its layers, as JSON (migration 0023); null for most songs. */
+  layers: string | null;
   checked_at: string | null;
 }
 
 export async function getAccompaniment(db: D1Database, viewer: string | null, songId: string): Promise<SongAccompaniment> {
   await getSong(db, songId, viewer);
-  const r = await db.prepare('select source, label, instrument, notes, checked_at from song_accompaniments where song_id = ?').bind(songId).first<Row>();
+  const r = await db.prepare('select source, label, instrument, notes, layers, checked_at from song_accompaniments where song_id = ?').bind(songId).first<Row>();
   if (!r) throw notFound('This song has no accompaniment.');
-  return { source: r.source, label: r.label, instrument: r.instrument, notes: JSON.parse(r.notes), checked: !!r.checked_at };
+  const layers = r.layers ? (JSON.parse(r.layers) as Accompaniment['layers']) : undefined;
+  return { source: r.source, label: r.label, instrument: r.instrument, notes: JSON.parse(r.notes), ...(layers?.length ? { layers } : {}), checked: !!r.checked_at };
 }
 
 async function mayChange(db: D1Database, me: string, songId: string, admin: boolean) {
@@ -44,10 +47,10 @@ export async function putAccompaniment(db: D1Database, me: string, songId: strin
   await mayChange(db, me, songId, admin);
   await db
     .prepare(
-      `insert into song_accompaniments (song_id, source, label, instrument, notes, checked_by, checked_at, updated_at) values (?1, ?2, ?3, ?4, ?5, null, null, ?6)
-       on conflict (song_id) do update set source = ?2, label = ?3, instrument = ?4, notes = ?5, checked_by = null, checked_at = null, updated_at = ?6`,
+      `insert into song_accompaniments (song_id, source, label, instrument, notes, layers, checked_by, checked_at, updated_at) values (?1, ?2, ?3, ?4, ?5, ?7, null, null, ?6)
+       on conflict (song_id) do update set source = ?2, label = ?3, instrument = ?4, notes = ?5, layers = ?7, checked_by = null, checked_at = null, updated_at = ?6`,
     )
-    .bind(songId, acc.source, acc.label, acc.instrument, JSON.stringify(acc.notes), nowIso())
+    .bind(songId, acc.source, acc.label, acc.instrument, JSON.stringify(acc.notes), nowIso(), acc.layers?.length ? JSON.stringify(acc.layers) : null)
     .run();
 }
 

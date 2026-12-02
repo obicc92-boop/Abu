@@ -604,7 +604,17 @@
   "accompaniment": {
    "mxl": "./mxl/9/51/QmRWyqUWwEgrJXGQVxMgBo1XyAu9sVnAfjf7jGWfQjbiiJ.mxl",
    "parts": "violin|viola|violoncello|contrabass",
-   "label": "Strings"
+   "label": "Strings",
+   "layers": [
+    {
+     "parts": "trumpet",
+     "label": "Trumpets"
+    },
+    {
+     "parts": "timpani",
+     "label": "Timpani"
+    }
+   ]
   }
  },
  {
