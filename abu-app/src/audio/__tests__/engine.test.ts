@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { OLD100 } from '@/data/demo-songs';
 import { ACC_PART, midiToHz, parseSolfa, type Accompaniment } from '@/solfa';
 
-import { ACC_BASE, defaultTempo, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
+import { ACC_BASE, defaultTempo, ENSEMBLE, ENSEMBLE_LEVEL, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
+import { HALL_GAP_S, HALL_RT60, HALL_S, HALL_SEND, hallImpulse } from '../hall';
 import { CLICK_AT, NOTE_SHAPES, SoundLibrary } from '../instruments';
 import type { AudioContextLike } from '../types';
 
@@ -112,6 +113,35 @@ class FakeContext {
   }
 }
 
+/** The hall's reverb (src/audio/hall.ts): what it plays, and whether it scales it again. */
+class FakeConvolver extends FakeNode {
+  buffer: { getChannelData(i: number): Float32Array } | null = null;
+  normalize = true;
+}
+class FakePanner extends FakeNode {
+  pan = new FakeParam(0);
+}
+/** A phone whose audio has a hall and puts sounds to the left and right (the plain fake has neither: heard dry). */
+class FakeRoomContext extends FakeContext {
+  sampleRate = 8000;
+  convolvers: FakeConvolver[] = [];
+  panners: FakePanner[] = [];
+  createConvolver() {
+    const c = new FakeConvolver();
+    this.convolvers.push(c);
+    return c;
+  }
+  createBuffer(channels: number, length: number, sampleRate: number) {
+    const data = Array.from({ length: channels }, () => new Float32Array(length));
+    return { sampleRate, duration: length / sampleRate, getChannelData: (i: number) => data[i] };
+  }
+  createStereoPanner() {
+    const p = new FakePanner();
+    this.panners.push(p);
+    return p;
+  }
+}
+
 const round = (hz: number) => Math.round(hz * 100) / 100;
 /** The notes' envelopes (the only gains that ramp), each as its ramps. */
 const envelopes = (ctx: FakeContext) => ctx.gains.map((g) => g.gain.ramps).filter((r) => r.length);
@@ -166,8 +196,8 @@ function recorded(offline: () => boolean = () => false) {
   return { library, decode };
 }
 
-function setup(text = OLD100, opts: { time: string; key?: number } = { time: '4/4', key: 7 }, sounds?: ReturnType<typeof recorded>) {
-  const ctx = new FakeContext();
+function setup(text = OLD100, opts: { time: string; key?: number } = { time: '4/4', key: 7 }, sounds?: ReturnType<typeof recorded>, make: () => FakeContext = () => new FakeContext()) {
+  const ctx = make();
   if (sounds) ctx.decoder = sounds.decode;
   const onBeat = jest.fn<(b: number) => void>();
   const onFinish = jest.fn<() => void>();
@@ -735,7 +765,8 @@ describe('SongPlayer playing recorded instruments', () => {
     await sounds.library.load(asCtx(choir.ctx), 'choir');
     choir.player.setInstrument('choir');
     await choir.player.play();
-    const [sung, tenor] = choir.ctx.sources;
+    // Each part's first singer (the others come in a little later: see the hall's tests below).
+    const [sung, tenor] = choir.ctx.sources.filter((x) => Math.abs(x.at - 0.08) < 1e-9);
     const gb4 = noteFile('choir/women/Gb4.mp3');
     const gb3 = noteFile('choir/men/Gb3.mp3');
     expect([sung.buffer!.file, tenor.buffer!.file]).toEqual(['choir/women/Gb4.mp3', 'choir/men/Gb3.mp3']);
@@ -1117,5 +1148,108 @@ describe('defaultTempo', () => {
     expect(defaultTempo(parseSolfa('S  d :r /m :f |{Andante}s :- /- :- |', { time: '4/4' }))).toBe(84);
     expect(defaultTempo(parseSolfa('S  d :r :m |', { time: '3/4' }))).toBe(96);
     expect(defaultTempo(parseSolfa('S  d :r /m :f |', { time: '4/4' }))).toBe(84);
+  });
+});
+
+describe('the hall, and the choir’s parts sung by several', () => {
+  const asCtx = (ctx: FakeContext) => ctx as unknown as AudioContextLike;
+  const energy = (x: Float32Array, from = 0, to = x.length) => {
+    let e = 0;
+    for (let i = from; i < to; i++) e += x[i] * x[i];
+    return e;
+  };
+
+  it('makes a room’s answer: a gap, then echoes dying away, wide, and as loud as what goes in', () => {
+    const rate = 8000;
+    const [left, right] = hallImpulse(rate);
+    expect(left).toHaveLength(HALL_S * rate);
+    expect(hallImpulse(rate)[0]).toEqual(left); // the same every time
+    const gap = Math.round(HALL_GAP_S * rate);
+    expect(left.slice(0, gap).every((v) => v === 0)).toBe(true);
+    expect(left[gap + 200]).not.toBe(0);
+    expect(energy(left)).toBeCloseTo(1, 6);
+    expect(energy(right)).toBeCloseTo(1, 6);
+    // Down 60 dB (a millionth of the energy) by HALL_RT60: the first fifth of a second against the last.
+    expect(energy(left, 0, rate / 5) / energy(left, left.length - rate / 5)).toBeGreaterThan(1e5);
+    expect(HALL_RT60).toBeLessThan(HALL_S);
+    // The two sides are different echoes.
+    expect(Array.from(left.slice(gap, gap + 40))).not.toEqual(Array.from(right.slice(gap, gap + 40)));
+  });
+
+  it('plays every part into the hall as well as the master: the choir more than the synth, the organ by its own', async () => {
+    const { ctx, player } = setup('S  d :r |\nA  m1 :f1 |', { time: '2/4', key: 7 }, undefined, () => new FakeRoomContext());
+    const room = ctx as FakeRoomContext;
+    player.load(parseSolfa('S  d :r |\nA  m1 :f1 |', { time: '2/4' }), 7, { notes: [[0, 2, 0]] });
+    player.setAccompaniment({ on: true, instrument: 'organ', level: 1 });
+    await player.play();
+    expect(room.convolvers).toHaveLength(1);
+    const [hall] = room.convolvers;
+    const master = ctx.gains[0];
+    expect(hall.to).toEqual([master]);
+    expect(hall.normalize).toBe(false); // already as loud as what goes in
+    expect(hall.buffer!.getChannelData(0)).toEqual(hallImpulse(8000)[0]);
+    // Each part: into the master, and through its own send into the hall.
+    const parts = ctx.gains.filter((g) => g.to[0] === master && g.to.length === 2);
+    expect(parts).toHaveLength(3); // sopranos, altos, the accompaniment
+    const sends = parts.map((g) => g.to[1] as FakeGain);
+    expect(sends.every((x) => x.to[0] === hall)).toBe(true);
+    expect(sends.map((x) => x.gain.value).sort()).toEqual([HALL_SEND.synth, HALL_SEND.synth, HALL_SEND.organ].sort());
+    player.setInstrument('choir');
+    expect(sends.map((x) => x.gain.value).sort()).toEqual([HALL_SEND.choir, HALL_SEND.choir, HALL_SEND.organ].sort());
+    player.stop();
+  });
+
+  it('is heard dry, as before, where the phone’s audio has no hall', async () => {
+    const { ctx, player } = setup('S  d :r |', { time: '2/4', key: 7 });
+    await player.play();
+    const master = ctx.gains[0];
+    expect(ctx.gains.filter((g) => g.to[0] === master).every((g) => g.to.length === 1)).toBe(true);
+    player.stop();
+  });
+
+  it('sings each choir note with three singers, a little out of tune, late and to the sides; a solo with one', async () => {
+    const sounds = recorded();
+    const { ctx, player } = setup('S  d :- |\nSoloT  d :- |', { time: '2/4', key: 7 }, sounds, () => new FakeRoomContext());
+    const room = ctx as FakeRoomContext;
+    await sounds.library.load(asCtx(ctx), 'choir');
+    player.setInstrument('choir');
+    await player.play();
+    const gb4 = noteFile('choir/women/Gb4.mp3');
+    const sopranos = ctx.sources.filter((x) => x.buffer!.file === 'choir/women/Gb4.mp3');
+    const solo = ctx.sources.filter((x) => x.buffer!.file.startsWith('choir/men/'));
+    expect(sopranos).toHaveLength(ENSEMBLE.length);
+    expect(solo).toHaveLength(1);
+    const base = 67 - 66 + (gb4.cents ?? 0) / 100;
+    sopranos.forEach((x, i) => {
+      const singer = ENSEMBLE[i];
+      expect(x.playbackRate.value).toBeCloseTo(2 ** ((base + singer.cents / 100) / 12), 9);
+      expect(x.at).toBeCloseTo(0.08 + singer.late, 9);
+      expect(x.offset).toBeCloseTo(DELAY + singer.into, 9);
+      expect(x.loop).toBe(true);
+      // Each about as loud as 1/√3 of one, fading in (the later ones over at least 60 ms, so they don't click).
+      const env = x.to[0] as FakeGain;
+      expect(env.gain.ramps[0][0]).toBeCloseTo(gb4.gain * ENSEMBLE_LEVEL, 9);
+      expect(env.gain.ramps[0][1] - x.at).toBeCloseTo(singer.late ? 0.06 : NOTE_SHAPES.choir.attack, 9);
+    });
+    // The first stands in the middle, the others left and right, all into the sopranos' gain.
+    expect(room.panners.map((x) => x.pan.value)).toEqual(ENSEMBLE.filter((x) => x.pan).map((x) => x.pan));
+    const sopranosGain = (sopranos[0].to[0] as FakeGain).to[0];
+    expect(room.panners.every((x) => x.to[0] === sopranosGain)).toBe(true);
+    // The solo: one voice, in the middle, at its full level.
+    expect((solo[0].to[0] as FakeGain).gain.ramps[0][0]).toBeCloseTo(noteFile(solo[0].buffer!.file).gain, 9);
+    player.stop();
+  });
+
+  it('keeps the old choir (already a choir’s recording) and the other sounds to one each', async () => {
+    const sounds = recorded();
+    for (const name of ['choir-old', 'strings', 'piano'] as const) {
+      const { ctx, player } = setup('S  d :- |', { time: '2/4', key: 7 }, sounds, () => new FakeRoomContext());
+      await sounds.library.load(asCtx(ctx), name);
+      player.setInstrument(name);
+      await player.play();
+      expect(ctx.sources).toHaveLength(1);
+      expect((ctx as FakeRoomContext).panners).toHaveLength(0);
+      player.stop();
+    }
   });
 });

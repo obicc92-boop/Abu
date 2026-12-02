@@ -53,8 +53,20 @@ export interface AudioBufferSourceNodeLike extends AudioNodeLike {
   onended: ((event: never) => unknown) | null | undefined;
 }
 
+/** The hall's reverb: what comes in, heard as in a room (src/audio/hall.ts). */
+export interface ConvolverNodeLike extends AudioNodeLike {
+  buffer: AudioBufferLike | null;
+  normalize: boolean;
+}
+
+/** Puts a sound to the left or right (-1 to 1): a choir part's singers stand side by side. */
+export interface StereoPannerNodeLike extends AudioNodeLike {
+  readonly pan: AudioParamLike;
+}
+
 export interface AudioContextLike {
   readonly currentTime: number;
+  readonly sampleRate: number;
   readonly state: string;
   readonly destination: AudioNodeLike;
   resume(): Promise<unknown>;
@@ -66,4 +78,9 @@ export interface AudioContextLike {
   /** For the recorded instruments (src/audio/instruments.ts). Without them, the synth plays. */
   createBufferSource?(): AudioBufferSourceNodeLike;
   decodeAudioData?(data: ArrayBuffer): Promise<AudioBufferLike>;
+  /** For the hall (src/audio/hall.ts). Without them, the music is heard dry, as before. */
+  createConvolver?(): ConvolverNodeLike;
+  createBuffer?(channels: number, length: number, sampleRate: number): AudioBufferLike;
+  /** For a choir part's singers standing side by side. Without it, they stand in one place. */
+  createStereoPanner?(): StereoPannerNodeLike;
 }

@@ -43,8 +43,9 @@ import {
   type LoudnessCurve,
   type TempoCurve,
 } from './expression-curve';
+import { HALL_SEND, makeHall } from './hall';
 import { NOTE_SHAPES, sampleFor, sounds, type Instrument, type LoadedInstrument, type SoundLibrary } from './instruments';
-import type { AudioContextLike, GainNodeLike } from './types';
+import type { AudioContextLike, AudioNodeLike, GainNodeLike } from './types';
 
 /** How often the scheduler runs. */
 export const TICK_MS = 25;
@@ -104,6 +105,25 @@ const TIMPANI_SYNTH_S = 0.4;
  */
 export const TIMPANI_RING_S = 1.2;
 const ROLL_STROKE_S = 0.12;
+
+/**
+ * A choir part as several singers, not one (the owner, 2 December 2026: "do the free improvement now", after hearing
+ * the choir is one woman's and one man's recordings): each note of the choir's sung three times together, the
+ * others a little sharp or flat, a little late, from further into the recording (so their vibrato and breath don't
+ * line up) and standing to the left and right, as singers side by side do. A solo stays one voice.
+ * cents: how far out of tune; late: seconds behind; into: seconds further into the recording; pan: -1 left to 1 right.
+ */
+export const ENSEMBLE: readonly { cents: number; late: number; into: number; pan: number }[] = [
+  { cents: 0, late: 0, into: 0, pan: 0 },
+  { cents: 9, late: 0.017, into: 0.13, pan: -0.4 },
+  { cents: -7, late: 0.029, into: 0.27, pan: 0.4 },
+];
+/** Each singer's level, so three sound about as loud as one did (three unlike sounds add up to √3 times one). */
+export const ENSEMBLE_LEVEL = 0.62;
+/** A singer coming in from inside the recording fades in over this at least, so it doesn't click. */
+const ENSEMBLE_FADE_S = 0.06;
+/** Whether a part's choir notes are sung by several: every choir part but a solo, on the choir of single voices. */
+export const sungByMany = (instrument: string, part: string): boolean => instrument === 'choir' && !/^solo/i.test(part);
 
 /** The accompaniment's volume under the voices at its default loudness (1): softer than one part. */
 export const ACC_BASE = 0.12;
@@ -217,6 +237,9 @@ export class SongPlayer {
   private ctx: AudioContextLike | null = null;
   private master: GainNodeLike | null = null;
   private readonly gains = new Map<string, GainNodeLike>();
+  /** The hall every part is heard in (src/audio/hall.ts), and how much of each part goes to it; none without one. */
+  private hall: AudioNodeLike | null = null;
+  private readonly sends = new Map<string, GainNodeLike>();
   /** Every oscillator and recording sounding or waiting to, to stop them all at once. */
   private readonly live = new Set<{ stop(when?: number): void }>();
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -317,6 +340,7 @@ export class SongPlayer {
   setInstrument(name: Instrument): void {
     this.instrument = name;
     if (this.ctx) void this.library.load(this.ctx, name);
+    this.applyLevels();
   }
 
   setMix(mix: MixSettings): void {
@@ -502,6 +526,7 @@ export class SongPlayer {
         this.master.gain.value = 0.7;
         this.master.connect(this.ctx.destination);
       }
+      this.hall = makeHall(this.ctx, this.master);
     }
     if (this.ctx.state !== 'running') {
       try {
@@ -782,41 +807,56 @@ export class SongPlayer {
    * `len` and `shape` are as for `voice`: given an `attack`, it's slurred from the note before, so it comes in
    * gently (strings and choir from their held sound, with no fresh bow or breath); given a `release`, it fades into
    * the slurred note after it. Otherwise the fade starts where the synth's does and runs on for the instrument's
-   * own release.
+   * own release. A choir part's note is sung by several (`ENSEMBLE`, `sungByMany`), each its own recording playing.
    */
   private recording(part: string, inst: LoadedInstrument, midi: number, t: number, len: number, shape: NoteShape): void {
     const c = this.ctx!;
     const s = sampleFor(inst, part, midi);
     const own = NOTE_SHAPES[inst.name];
     const { peak = 1, end = peak } = shape;
-    const attack = shape.attack ?? own.attack;
-    const hold = t + Math.max(0.06, attack, len - (shape.release ?? RELEASE_S));
-    const silent = shape.release !== undefined ? t + len : hold + own.release;
+    const from = shape.attack !== undefined && s.loop ? s.loop.start : s.offset;
+    const singers = sungByMany(inst.name, part) ? ENSEMBLE : ENSEMBLE.slice(0, 1);
+    const level = singers.length > 1 ? s.gain * ENSEMBLE_LEVEL : s.gain;
+    for (const singer of singers) {
+      // A singer after the first comes in a little late, from inside the recording, fading in.
+      const at = t + singer.late;
+      const attack = singer.late ? Math.max(ENSEMBLE_FADE_S, shape.attack ?? own.attack) : (shape.attack ?? own.attack);
+      const hold = at + Math.max(0.06, attack, len - (shape.release ?? RELEASE_S));
+      const silent = shape.release !== undefined ? at + len : hold + own.release;
+      let start = from + singer.into;
+      if (s.loop && start >= s.loop.end) start = s.loop.start + ((start - s.loop.start) % (s.loop.end - s.loop.start));
 
-    const src = c.createBufferSource!();
-    src.buffer = s.buffer;
-    src.playbackRate.value = 2 ** ((midi - s.midi + s.tune) / 12);
-    if (s.loop) {
-      src.loop = true;
-      src.loopStart = s.loop.start;
-      src.loopEnd = s.loop.end;
+      const src = c.createBufferSource!();
+      src.buffer = s.buffer;
+      src.playbackRate.value = 2 ** ((midi - s.midi + s.tune + singer.cents / 100) / 12);
+      if (s.loop) {
+        src.loop = true;
+        src.loopStart = s.loop.start;
+        src.loopEnd = s.loop.end;
+      }
+      const env = c.createGain();
+      env.gain.setValueAtTime(0, at);
+      env.gain.linearRampToValueAtTime(peak * level, at + attack);
+      if (end === peak) env.gain.setValueAtTime(peak * level, hold);
+      else env.gain.linearRampToValueAtTime(end * level, hold);
+      env.gain.linearRampToValueAtTime(0, silent);
+      src.connect(env);
+      const side = singer.pan ? c.createStereoPanner?.() : undefined;
+      if (side) {
+        side.pan.value = singer.pan;
+        env.connect(side);
+        side.connect(this.gainFor(part));
+      } else env.connect(this.gainFor(part));
+      src.onended = () => {
+        this.live.delete(src);
+        src.disconnect();
+        env.disconnect();
+        side?.disconnect();
+      };
+      src.start(at, s.loop || !singer.into ? start : from);
+      src.stop(silent + 0.05);
+      this.live.add(src);
     }
-    const env = c.createGain();
-    env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(peak * s.gain, t + attack);
-    if (end === peak) env.gain.setValueAtTime(peak * s.gain, hold);
-    else env.gain.linearRampToValueAtTime(end * s.gain, hold);
-    env.gain.linearRampToValueAtTime(0, silent);
-    src.connect(env);
-    env.connect(this.gainFor(part));
-    src.onended = () => {
-      this.live.delete(src);
-      src.disconnect();
-      env.disconnect();
-    };
-    src.start(t, shape.attack !== undefined && s.loop ? s.loop.start : s.offset);
-    src.stop(silent + 0.05);
-    this.live.add(src);
   }
 
   private gainFor(part: string): GainNodeLike {
@@ -826,6 +866,13 @@ export class SongPlayer {
       g.gain.value = 0;
       g.connect(this.master!);
       this.gains.set(part, g);
+      if (this.hall) {
+        const send = this.ctx!.createGain();
+        send.gain.value = 0;
+        g.connect(send);
+        send.connect(this.hall);
+        this.sends.set(part, send);
+      }
       this.applyLevel(part, g);
     }
     return g;
@@ -839,6 +886,8 @@ export class SongPlayer {
   private applyLevel(part: string, g: GainNodeLike): void {
     const level = isAccPart(part) ? partLevel(ACC_PART, this.mix) * this.accLevel(part) : partLevel(part, this.mix) * (PART_BASE[part] ?? DEFAULT_BASE);
     g.gain.setTargetAtTime(level, this.ctx!.currentTime, 0.03);
+    // How much of it is heard in the hall: by what it plays on (a voice part on the sound chosen).
+    this.sends.get(part)?.gain.setTargetAtTime(HALL_SEND[isAccPart(part) ? this.accSoundOf(part) : this.instrument] ?? 0.2, this.ctx!.currentTime, 0.05);
   }
 
   /** An accompaniment's part's volume: none while it's off (or the layer is), a layer's by what it plays on. */
