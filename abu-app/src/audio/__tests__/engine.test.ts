@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { OLD100 } from '@/data/demo-songs';
 import { ACC_PART, midiToHz, parseSolfa, type Accompaniment } from '@/solfa';
 
-import { ACC_BASE, defaultTempo, ENSEMBLE, ENSEMBLE_LEVEL, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
+import { ACC_BASE, defaultTempo, ENSEMBLE, ENSEMBLE_LEVEL, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, READY_WAIT_S, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
 import { HALL_GAP_S, HALL_RT60, HALL_S, HALL_SEND, hallImpulse } from '../hall';
 import { CLICK_AT, NOTE_SHAPES, SoundLibrary } from '../instruments';
 import type { AudioContextLike } from '../types';
@@ -170,10 +170,11 @@ const noteFile = (file: string) => Object.values(manifest).flatMap((i) => i.note
 /** The silence this fake phone's decoder puts first (Chrome's). */
 const DELAY = 0.0345;
 
-/** A library of the real sounds, `offline` while that says so. */
-function recorded(offline: () => boolean = () => false) {
+/** A library of the real sounds, `offline` while that says so, each download held until `gate` (if given) opens. */
+function recorded(offline: () => boolean = () => false, gate?: Promise<unknown>) {
   const files = new Map<ArrayBuffer, string>();
   const library = new SoundLibrary('/sounds/', async (url: string) => {
+    if (gate) await gate;
     const file = url.replace(/^\/sounds\//, '').replace(/\?.*$/, '');
     const ok = !offline();
     return {
@@ -784,18 +785,47 @@ describe('SongPlayer playing recorded instruments', () => {
     expect(old.ctx.sources.map((s) => s.buffer!.file)).toEqual(['choir-old/Gb4.mp3', 'choir-old/Gb3.mp3']);
   });
 
-  it('plays the synth until the recordings are ready, then the recordings', async () => {
+  it('waits for the recordings before the first note, so it isn’t the synth’s', async () => {
+    // The owner, 2 December 2026: the first note sounded like another instrument, the second like the choir.
     const sounds = recorded();
     const { ctx, player, advance } = setup('S  d :d |d :d |d :d |', { time: '2/4', key: 7 }, sounds);
     player.setInstrument('piano');
-    await player.play(); // starts loading; the first note can't wait, so it's the synth's
-    expect(ctx.started).toHaveLength(3);
-    expect(ctx.sources).toHaveLength(0);
-    expect(sounds.library.state('piano')).toBe('loading');
-    await sounds.library.load(asCtx(ctx), 'piano'); // the same download
+    await player.play();
+    expect(sounds.library.state('piano')).toBe('ready');
+    advance(3);
+    expect(ctx.started).toHaveLength(0);
+    expect(ctx.sources.map((s) => Math.round(s.at * 1000) / 1000)).toEqual([0.08, 1.08, 2.08, 3.08]);
+  });
+
+  it('starts on the synth when the recordings take too long, and they take over as they arrive', async () => {
+    let open!: () => void;
+    const sounds = recorded(() => false, new Promise<void>((r) => (open = r)));
+    const { ctx, player, advance } = setup('S  d :d |d :d |d :d |', { time: '2/4', key: 7 }, sounds);
+    player.setInstrument('piano');
+    const playing = player.play();
+    await jest.advanceTimersByTimeAsync(READY_WAIT_S * 1000 - 100);
+    expect(ctx.started).toHaveLength(0); // still waiting
+    await jest.advanceTimersByTimeAsync(100);
+    expect(await playing).toBe(true);
+    expect(ctx.started).toHaveLength(3); // the first note, the synth's
+    open();
+    await sounds.library.load(asCtx(ctx), 'piano'); // the same download, now through
     advance(3);
     expect(ctx.started).toHaveLength(3);
-    expect(ctx.sources.map((s) => Math.round(s.at * 1000) / 1000)).toEqual([1.08, 2.08, 3.08]);
+    expect(ctx.sources.map((s) => Math.round(s.at * 1000) / 1000)).toEqual([1.08, 2.08, 3.08]); // (the audio clock waited too)
+  });
+
+  it('doesn’t start after all when stopped while waiting', async () => {
+    let open!: () => void;
+    const sounds = recorded(() => false, new Promise<void>((r) => (open = r)));
+    const { ctx, player, advance } = setup('S  d :d |', { time: '2/4', key: 7 }, sounds);
+    player.setInstrument('piano');
+    const playing = player.play();
+    player.stop();
+    open();
+    expect(await playing).toBe(false);
+    advance(2);
+    expect(ctx.started.length + ctx.sources.length).toBe(0);
   });
 
   it('carries on with the synth when the recordings can’t download', async () => {

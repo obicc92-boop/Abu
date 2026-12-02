@@ -44,7 +44,7 @@ import {
   type TempoCurve,
 } from './expression-curve';
 import { HALL_SEND, makeHall } from './hall';
-import { NOTE_SHAPES, sampleFor, sounds, type Instrument, type LoadedInstrument, type SoundLibrary } from './instruments';
+import { NOTE_SHAPES, sampleFor, sounds, type Instrument, type Loadable, type LoadedInstrument, type SoundLibrary } from './instruments';
 import type { AudioContextLike, AudioNodeLike, GainNodeLike } from './types';
 
 /** How often the scheduler runs. */
@@ -53,6 +53,14 @@ export const TICK_MS = 25;
 export const LOOKAHEAD_S = 0.2;
 /** Gap between pressing play and the first note. */
 export const START_DELAY_S = 0.08;
+/**
+ * How long a play waits for the sound chosen (and the accompaniment's) to be ready before its first note, in seconds
+ * (the owner, 2 December 2026: "sometimes… at the first note… it uses a different sound, maybe string… but then the
+ * second note then goes to the… choir"; the first chord was the synth's while the recordings were still being
+ * decoded). Kept on the phone, they're ready in a moment; past this (a first download on a slow connection), the
+ * synth starts and the recordings take over as they arrive.
+ */
+export const READY_WAIT_S = 3;
 /** A note's rise to full and its fade at the end. */
 export const ATTACK_S = 0.05;
 export const RELEASE_S = 0.1;
@@ -368,9 +376,30 @@ export class SongPlayer {
 
   /** The recordings the accompaniment and its layers play on, loading now if they can (else when the song next plays). */
   private loadAccSounds(): void {
-    if (!this.ctx || !this.hasAccompaniment) return;
+    if (!this.ctx) return;
+    for (const sound of this.accSounds()) void this.library.load(this.ctx, sound);
+  }
+
+  /** What the accompaniment and its layers play on that's recorded (the organ is drawn by the synth). */
+  private accSounds(): Exclude<LayerSound, 'organ'>[] {
+    if (!this.hasAccompaniment) return [];
     const wanted = new Set<LayerSound>([...(this.acc.length ? [this.accompaniment.instrument] : []), ...this.layers.map((l) => l.sound)]);
-    for (const sound of wanted) if (sound !== 'organ') void this.library.load(this.ctx, sound);
+    return [...wanted].filter((s): s is Exclude<LayerSound, 'organ'> => s !== 'organ');
+  }
+
+  /**
+   * Gets ready the recordings a play is about to use: the sound chosen, and the accompaniment's while it's on. At
+   * once when they're ready (or the synth is chosen); else when they are, or have failed, or after READY_WAIT_S,
+   * whichever is first (the synth then plays until they arrive). An accompaniment turned off loads too, unwaited.
+   */
+  private async soundsReady(ctx: AudioContextLike): Promise<void> {
+    const wanted: Loadable[] = [this.instrument, ...(this.accompaniment.on ? this.accSounds() : [])];
+    const loads = wanted.map((s) => this.library.load(ctx, s));
+    this.loadAccSounds();
+    if (wanted.every((s) => s === 'synth' || this.library.loaded(ctx, s))) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([Promise.all(loads), new Promise<void>((r) => (timer = setTimeout(r, READY_WAIT_S * 1000)))]);
+    clearTimeout(timer);
   }
 
   /** The introduction, interludes and verses of a play of the whole song, from its next play. */
@@ -536,13 +565,13 @@ export class SongPlayer {
       }
     }
     if (token !== this.playToken) return false;
+    // The first note on the sound chosen, not the synth: waited for while its recordings get ready (READY_WAIT_S).
+    await this.soundsReady(this.ctx);
+    if (token !== this.playToken) return false;
 
     this.clearTimer();
     this.stopVoices();
     const ctx = this.ctx;
-    // Not waited for: the synth plays until the recordings are ready.
-    void this.library.load(ctx, this.instrument);
-    this.loadAccSounds();
     this.playing = true;
     this.range = looping;
     this.until = looping || opts.until === undefined ? null : opts.until;
