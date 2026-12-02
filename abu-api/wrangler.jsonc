@@ -6,6 +6,8 @@
   "name": "abu",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
+  // Every half hour: covers for live songs that have none (src/auto-covers.ts, coverLiveSongs).
+  "triggers": { "crons": ["*/30 * * * *"] },
   "assets": {
     "directory": "../abu-app/dist",
     "binding": "ASSETS",

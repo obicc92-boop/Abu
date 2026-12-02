@@ -7,7 +7,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
-import { autoCoverSong, autoCoverTag, coverWhatHomeShowed, knownTag, PER_VISIT, RETRY_HOURS } from '../src/auto-covers';
+import { autoCoverSong, autoCoverTag, coverLiveSongs, coverWhatHomeShowed, knownTag, PER_ROUND, PER_VISIT, RETRY_HOURS, ROUND_RETRY_HOURS } from '../src/auto-covers';
 import { coverMaker, sceneWriter } from '../src/covers';
 import type { HomeFeed } from '../src/domain/home';
 import { call, publish, send, signUp } from './helpers';
@@ -174,40 +174,59 @@ describe('A visit to Home', () => {
     expect(make).toHaveBeenCalledTimes(PER_VISIT.songs + PER_VISIT.collections);
   });
 
-  it('with room left, covers live songs for everyone it didn’t show, oldest first; not songs kept to a group, waiting, or whose cover was taken away', async () => {
-    // The owner, 2 December 2026: four library songs put live were never on Home, so never got a cover.
-    const ada = await signUp('Ada Obi');
-    const shown = await songOf(ada.cookie, 'Shown On Home');
-    const kept = await songOf(ada.cookie, 'Kept To A Group');
-    const waiting = await songOf(ada.cookie, 'Still Waiting');
-    const removed = await songOf(ada.cookie, 'Cover Taken Away');
-    const unseen: string[] = [];
-    for (let i = 0; i < 3; i++) unseen.push(await songOf(ada.cookie, `Never On Home ${i}`));
-    // The ones that mustn't be covered, the oldest of all, so they'd be first if they were taken.
-    await env.DB.prepare(`update songs set created_at = '2000-01-01T00:00:00.000Z' where id in (?, ?, ?)`).bind(kept, waiting, removed).run();
-    await env.DB.prepare(`update songs set audience = 'group' where id = ?`).bind(kept).run();
-    await env.DB.prepare(`update songs set review = 'pending' where id = ?`).bind(waiting).run();
-    await env.DB.prepare(`update songs set cover_tried_at = 'never' where id = ?`).bind(removed).run();
-    const candidates = (
-      await env.DB.prepare(
-        `select id from songs where cover_key is null and audience = 'everyone' and review = 'approved' and cover_tried_at is null and id != ? order by created_at, id`,
-      )
-        .bind(shown)
-        .all<{ id: string }>()
-    ).results.map((r) => r.id);
-    expect(candidates).toEqual(expect.arrayContaining(unseen));
-    await coverWhatHomeShowed({ ...env, AUTO_COVERS: 'on' } as Env, feedWith([shown], []));
-    const covered = async (id: string) => !!(await coverOf(id))?.cover_key;
-    expect(await covered(shown)).toBe(true);
-    for (const id of candidates.slice(0, PER_VISIT.songs - 1)) expect(await covered(id)).toBe(true);
-    for (const id of [kept, waiting, removed]) expect(await covered(id)).toBe(false);
-    expect(make).toHaveBeenCalledTimes(PER_VISIT.songs);
-  });
-
   it('starts none while AUTO_COVERS is off', async () => {
     const ada = await signUp('Ada Obi');
     const id = await songOf(ada.cookie, 'Left Alone');
     await coverWhatHomeShowed(env, feedWith([id], ['Marian']));
     expect(make).not.toHaveBeenCalled();
+  });
+});
+
+describe('The regular round', () => {
+  // The owner, 2 December 2026: four library songs put live were never on Home, so never got a cover.
+  const on = () => ({ ...env, AUTO_COVERS: 'on' }) as Env;
+  const covered = async (id: string) => !!(await coverOf(id))?.cover_key;
+
+  it('covers live songs for everyone that have none, oldest first, one at a time; not songs kept to a group, waiting, or whose cover was taken away', async () => {
+    const ada = await signUp('Ada Obi');
+    const kept = await songOf(ada.cookie, 'Kept To A Group');
+    const waiting = await songOf(ada.cookie, 'Still Waiting');
+    const removed = await songOf(ada.cookie, 'Cover Taken Away');
+    const live: string[] = [];
+    for (let i = 0; i < PER_ROUND + 1; i++) live.push(await songOf(ada.cookie, `Never On Home ${i}`));
+    // Only these in the round: the oldest of all are the ones it mustn't take.
+    await env.DB.prepare(`update songs set cover_tried_at = 'never' where cover_key is null and id not in (${[kept, waiting, ...live].map(() => '?').join(',')})`)
+      .bind(kept, waiting, ...live)
+      .run();
+    await env.DB.prepare(`update songs set created_at = '2000-01-01T00:00:00.000Z' where id in (?, ?, ?)`).bind(kept, waiting, removed).run();
+    await env.DB.prepare(`update songs set audience = 'group' where id = ?`).bind(kept).run();
+    await env.DB.prepare(`update songs set review = 'pending' where id = ?`).bind(waiting).run();
+    let running = 0;
+    let most = 0;
+    make.mockImplementation(async () => {
+      most = Math.max(most, ++running);
+      await new Promise((r) => setTimeout(r, 5));
+      running--;
+      return MADE;
+    });
+    expect(await coverLiveSongs(on())).toBe(PER_ROUND);
+    expect(most).toBe(1); // one after another
+    for (const id of live.slice(0, PER_ROUND)) expect(await covered(id)).toBe(true);
+    for (const id of [kept, waiting, removed, live[PER_ROUND]]) expect(await covered(id)).toBe(false);
+    expect(await coverLiveSongs(on())).toBe(1); // the next round, the one left
+    expect(await coverLiveSongs(env)).toBe(0); // off while AUTO_COVERS is
+  });
+
+  it('tries again an hour after a try that failed or was cut off, not sooner', async () => {
+    const ada = await signUp('Ada Obi');
+    const id = await songOf(ada.cookie, 'Cut Off Once');
+    await env.DB.prepare(`update songs set cover_tried_at = 'never' where cover_key is null and id != ?`).bind(id).run();
+    const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+    await env.DB.prepare('update songs set cover_tried_at = ? where id = ?').bind(ago(ROUND_RETRY_HOURS / 2), id).run();
+    expect(await coverLiveSongs(on())).toBe(0);
+    await env.DB.prepare('update songs set cover_tried_at = ? where id = ?').bind(ago(ROUND_RETRY_HOURS + 0.1), id).run();
+    expect(ROUND_RETRY_HOURS).toBeLessThan(RETRY_HOURS);
+    expect(await coverLiveSongs(on())).toBe(1);
+    expect(await covered(id)).toBe(true);
   });
 });

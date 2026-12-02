@@ -28,7 +28,7 @@ const KNOWN_TAGS = new Map(TAG_GROUPS.flatMap((g) => g.tags).map((t) => [t.toLow
 /** A tag the app suggests, as the app writes it; null for any other. */
 export const knownTag = (tag: string): string | null => KNOWN_TAGS.get(tag.trim().toLowerCase()) ?? null;
 
-const retryBefore = () => new Date(Date.now() - RETRY_HOURS * 3600_000).toISOString();
+const retryBefore = (hours = RETRY_HOURS) => new Date(Date.now() - hours * 3600_000).toISOString();
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Whether today's allowance for everyone has room for one more cover. */
@@ -57,13 +57,13 @@ async function picture(env: Env, prompt: string): Promise<{ bytes: Uint8Array; t
  * Gives a song without a cover one made by AI. Returns whether it did. Does nothing if the song has a cover, if
  * another try is under way or failed lately, or if today's allowance is used up.
  */
-export async function autoCoverSong(env: Env, songId: string): Promise<boolean> {
+export async function autoCoverSong(env: Env, songId: string, retryHours = RETRY_HOURS): Promise<boolean> {
   if (!(await roomToday(env.DB))) return false;
   const now = nowIso();
   const claim = await env.DB.prepare(
     'update songs set cover_tried_at = ? where id = ? and cover_key is null and (cover_tried_at is null or cover_tried_at < ?)',
   )
-    .bind(now, songId, retryBefore())
+    .bind(now, songId, retryBefore(retryHours))
     .run();
   if (!claim.meta.changes) return false;
   const song = await env.DB.prepare('select title, composer, tags from songs where id = ?').bind(songId).first<{ title: string; composer: string; tags: string }>();
@@ -111,22 +111,41 @@ export async function autoCoverTag(env: Env, tag: string): Promise<boolean> {
  * ones Home never happened to show (the owner, 2 December 2026: And Can It Be, Eternal Father, Jesus Paid It All and
  * Praise to the Lord had none, put live from the library and never on Home).
  */
-async function liveWithoutCover(db: D1Database, limit: number): Promise<string[]> {
-  if (limit <= 0) return [];
+async function liveWithoutCover(db: D1Database, limit: number, retryHours: number): Promise<string[]> {
   const rows = await db
     .prepare(
       `select id from songs where cover_key is null and audience = 'everyone' and review = 'approved'
          and (cover_tried_at is null or cover_tried_at < ?) order by created_at, id limit ?`,
     )
-    .bind(retryBefore(), limit)
+    .bind(retryBefore(retryHours), limit)
     .all<{ id: string }>();
   return rows.results.map((r) => r.id);
 }
 
+/** Songs the regular round covers each time, one after another (each about 18 s). */
+export const PER_ROUND = 5;
+/**
+ * How soon the round tries again a song whose try failed or was cut off, in hours. Work after a request's answer
+ * is stopped 30 s after it (so three covers made at once for Home could be cut off, leaving And Can It Be marked as
+ * tried, with no cover and no error, 2 December 2026); the round runs on its own, with time for each.
+ */
+export const ROUND_RETRY_HOURS = 1;
+
+/**
+ * The regular round (a Cron Trigger, wrangler.jsonc): covers for live songs for everyone that have none, oldest
+ * first, one at a time. Returns how many it made.
+ */
+export async function coverLiveSongs(env: Env): Promise<number> {
+  if (env.AUTO_COVERS !== 'on') return 0;
+  let made = 0;
+  for (const id of await liveWithoutCover(env.DB, PER_ROUND, ROUND_RETRY_HOURS)) if (await autoCoverSong(env, id, ROUND_RETRY_HOURS)) made++;
+  return made;
+}
+
 /**
  * After Home's feed has gone out: covers for a few of the songs and one of the collections it showed that have
- * none, and, with room left, for live songs it didn't show that have none. Runs after the answer (waitUntil), so
- * nobody waits for the AI; the covers show the next time a list loads.
+ * none. Runs after the answer (waitUntil), so nobody waits for the AI; the covers show the next time Home loads.
+ * Songs Home never shows are covered by the regular round (`coverLiveSongs`).
  */
 export async function coverWhatHomeShowed(env: Env, feed: HomeFeed): Promise<void> {
   if (env.AUTO_COVERS !== 'on') return;
@@ -134,7 +153,6 @@ export async function coverWhatHomeShowed(env: Env, feed: HomeFeed): Promise<voi
   for (const s of [...feed.trending, ...feed.newest, ...feed.recent, ...feed.discover]) if (!s.cover_key) songs.add(s.id);
   for (const c of feed.composers) if (!c.cover.cover_key) songs.add(c.cover.id);
   for (const c of feed.collections) for (const s of c.covers) if (!s.cover_key) songs.add(s.id);
-  if (songs.size < PER_VISIT.songs) for (const id of await liveWithoutCover(env.DB, PER_VISIT.songs - songs.size)) songs.add(id);
   const tags = feed.collections.filter((c) => !c.cover_key && knownTag(c.tag)).map((c) => c.tag);
   await Promise.allSettled([
     ...[...songs].slice(0, PER_VISIT.songs).map((id) => autoCoverSong(env, id)),

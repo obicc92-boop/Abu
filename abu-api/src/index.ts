@@ -115,7 +115,7 @@ import { homeFeed } from './domain/home';
 import { newId, requireMember } from './domain/access';
 import { refundCover, reserveCover } from './domain/covers';
 import { coverMaker, MAX_IDEA, oneLine, pictureType, promptFor } from './covers';
-import { autoCoverSong, coverWhatHomeShowed } from './auto-covers';
+import { autoCoverSong, coverLiveSongs, coverWhatHomeShowed } from './auto-covers';
 import { scanAllowance, useScan } from './domain/scan';
 import { checkImage, checkLine, cloudflareReady, fixLine, partOf, readHeading, readLayout, readLine, readLineWords, readMarks, readPage, readWords, scanningReady, scanReaders } from './scan';
 import { AppError, badRequest, forbidden, notFound } from './errors';
@@ -1395,5 +1395,9 @@ export default {
     if (pathname === '/api' || pathname.startsWith('/api/')) return app.fetch(request, env, ctx);
     if (pathname.startsWith('/_expo/')) return appFile(request, env);
     return sitePage(request, env);
+  },
+  /** The regular round (wrangler.jsonc's crons): covers for live songs that have none (src/auto-covers.ts). */
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(coverLiveSongs(env).then((n) => n && console.log(`auto covers: ${n} made`), (e) => console.error('auto covers:', e)));
   },
 } satisfies ExportedHandler<Env>;
