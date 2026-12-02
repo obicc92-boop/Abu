@@ -7,20 +7,32 @@ interface IconProps {
   color: ColorValue;
 }
 
-export function HomeIcon({ size = 24, color }: IconProps) {
+/**
+ * The tabs' icons, drawn solid for the tab you're on (the owner, 2 December 2026, with a screenshot of TikTok's bar:
+ * "only highlight inside the icon and not outside it"), as lines otherwise.
+ */
+interface TabIconProps extends IconProps {
+  filled?: boolean;
+}
+
+export function HomeIcon({ size = 24, color, filled = false }: TabIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
+      {/* Solid, the door left open. */}
+      <Path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z" fill={filled ? color : 'none'} stroke={color} strokeWidth={2} strokeLinejoin="round" />
     </Svg>
   );
 }
 
-export function SongsIcon({ size = 24, color }: IconProps) {
+export function SongsIcon({ size = 24, color, filled = false }: TabIconProps) {
+  const fill = filled ? color : 'none';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path d="M9 18V5l11-2v13" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={6.5} cy={18} r={2.5} fill="none" stroke={color} strokeWidth={2} />
-      <Circle cx={17.5} cy={16} r={2.5} fill="none" stroke={color} strokeWidth={2} />
+      {/* Solid: the beam thick, the notes' heads full. */}
+      {filled ? <Path d="M9 5l11-2v4L9 9z" fill={color} stroke={color} strokeWidth={2} strokeLinejoin="round" /> : null}
+      <Circle cx={6.5} cy={18} r={2.5} fill={fill} stroke={color} strokeWidth={2} />
+      <Circle cx={17.5} cy={16} r={2.5} fill={fill} stroke={color} strokeWidth={2} />
     </Svg>
   );
 }
@@ -34,22 +46,32 @@ export function CalendarIcon({ size = 24, color }: IconProps) {
   );
 }
 
-export function PeopleIcon({ size = 24, color }: IconProps) {
+export function PeopleIcon({ size = 24, color, filled = false }: TabIconProps) {
+  const fill = filled ? color : 'none';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={9} cy={8} r={3.5} fill="none" stroke={color} strokeWidth={2} />
-      <Path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />
-      <Circle cx={17} cy={9} r={2.6} fill="none" stroke={color} strokeWidth={2} />
-      <Path d="M17.5 14.6c2.3.3 3.6 2 4 4.6" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={9} cy={8} r={3.5} fill={fill} stroke={color} strokeWidth={2} />
+      <Path d={`M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5${filled ? 'z' : ''}`} fill={fill} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={17} cy={9} r={2.6} fill={fill} stroke={color} strokeWidth={2} />
+      {/* The one behind: a shoulder, solid, clear of the one in front. */}
+      <Path
+        d={filled ? 'M17.5 14.6c2.3.3 3.6 2 4 4.6h-3.2c-.3-1.7-.9-3.2-1.9-4.4.4-.2.7-.2 1.1-.2z' : 'M17.5 14.6c2.3.3 3.6 2 4 4.6'}
+        fill={fill}
+        stroke={color}
+        strokeWidth={2}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </Svg>
   );
 }
 
-export function PersonIcon({ size = 24, color }: IconProps) {
+export function PersonIcon({ size = 24, color, filled = false }: TabIconProps) {
+  const fill = filled ? color : 'none';
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={12} cy={8} r={4} fill="none" stroke={color} strokeWidth={2} />
-      <Path d="M4.5 20.5c.8-4 3.8-6.2 7.5-6.2s6.7 2.2 7.5 6.2" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" />
+      <Circle cx={12} cy={8} r={4} fill={fill} stroke={color} strokeWidth={2} />
+      <Path d={`M4.5 20.5c.8-4 3.8-6.2 7.5-6.2s6.7 2.2 7.5 6.2${filled ? 'z' : ''}`} fill={fill} stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

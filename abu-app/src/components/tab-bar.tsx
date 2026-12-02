@@ -1,6 +1,7 @@
 /**
  * The tabs' bar, as on Suno (owner's request, 21 November 2026, from Suno's screens): the tab you're on has its
- * icon in a pill. The names stay small under the icons, for choir members finding their way on a cheap phone. The
+ * icon drawn solid and its name in black, nothing round it (the owner, 2 December 2026, with TikTok's bar: "only
+ * highlight inside the icon and not outside it"; it had been white in a black pill). The names stay small under the icons, for choir members finding their way on a cheap phone. The
  * song playing sits over them (`MiniPlayer`). In the middle, a round gradient "+" opens the Create sheet
  * (src/components/create-sheet.tsx; the owner's wish, 30 November 2026: it was here first, then floated on the Songs
  * tab from 21 November), round and raised a little over the bar in the app's orange-to-pink, as the floating one
@@ -47,8 +48,8 @@ export function TabBar({ state, descriptors, emitter, navigateToTab, insets }: B
         style={styles.tab}
         hitSlop={4}
       >
-        <View style={[styles.pill, focused && styles.pillOn]}>
-          {options.tabBarIcon?.({ focused, color: focused ? colors.onInk : colors.muted, size: 22 })}
+        <View style={styles.pill}>
+          {options.tabBarIcon?.({ focused, color: focused ? colors.ink : colors.muted, size: 22 })}
           {/* How many are unread (Chats). */}
           {options.tabBarBadge !== undefined ? (
             <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.sand }]}>
@@ -102,8 +103,8 @@ const useStyles = makeStyles((colors) => ({
   bar: { flexDirection: 'row', alignItems: 'center' },
   // The name right under its icon (the owner's report, 30 November 2026: too much space between them), so the bar is lower.
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 44 },
-  pill: { width: 50, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  pillOn: { backgroundColor: colors.ink },
+  // Where the icon sits (and its badge, at its corner).
+  pill: { width: 50, height: 26, alignItems: 'center', justifyContent: 'center' },
   label: { fontFamily: fonts.bold, fontSize: 11, lineHeight: 13, color: colors.muted },
   labelOn: { fontFamily: fonts.heavy, color: colors.ink },
   // Round and raised a little over the bar, as the "+" that floated on the Songs tab was (the owner's wish).

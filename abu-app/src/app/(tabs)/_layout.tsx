@@ -51,15 +51,15 @@ export default function TabsLayout() {
   const personal = !group || group.type === 'personal';
   return (
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.sand } }}>
-      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <HomeIcon color={color} /> }} />
-      <Tabs.Screen name="songs" options={{ title: 'Songs', tabBarIcon: ({ color }) => <SongsIcon color={color} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color, focused }) => <HomeIcon color={color} filled={focused} /> }} />
+      <Tabs.Screen name="songs" options={{ title: 'Songs', tabBarIcon: ({ color, focused }) => <SongsIcon color={color} filled={focused} /> }} />
       <Tabs.Screen
         name="group"
         options={{
           title: personal ? 'Groups' : 'Group',
           // New messages show here, from anywhere in the app: the chats are on the Group tab.
           tabBarBadge: unread.data?.total ? (unread.data.total > 99 ? '99+' : unread.data.total) : undefined,
-          tabBarIcon: ({ color }) => <PeopleIcon color={color} />,
+          tabBarIcon: ({ color, focused }) => <PeopleIcon color={color} filled={focused} />,
         }}
       />
       <Tabs.Screen
@@ -71,11 +71,11 @@ export default function TabsLayout() {
           tabBarBadge: admin?.waiting ? admin.waiting : undefined,
           tabBarIcon: ({ color, focused }) =>
             signedIn && profile ? (
-              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: focused ? colors.onInk : 'transparent' }}>
+              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: focused ? colors.ink : 'transparent' }}>
                 <Avatar name={profile.display_name} part={group?.part} size={22} photo={profile.avatar_key} />
               </View>
             ) : (
-              <PersonIcon color={color} />
+              <PersonIcon color={color} filled={focused} />
             ),
         }}
       />
