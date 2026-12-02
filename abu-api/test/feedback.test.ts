@@ -1,7 +1,8 @@
 // Feedback on SolfaScores (src/domain/feedback.ts; the owner, 2 December 2026: "a feedback channel on the project…
-// write comments and drop audio as feedback… compile the feedbacks at a place so we don't lose it"): everyone signed in
-// posts and replies (words, a voice note, photos) and sees everyone's; an admin marks it done; its writer or an admin
-// deletes it; the admins are told of each post, its writer of each reply and when it's done.
+// write comments and drop audio as feedback… compile the feedbacks at a place so we don't lose it"; and "the feedback
+// is only meant for the admin to see it"): anyone signed in posts (words, a voice note, photos); only its writer and
+// the admins see it, its files and its replies; an admin marks it done; its writer or an admin deletes it; the admins
+// are told of each post, its writer of each reply and when it's done.
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
@@ -26,21 +27,27 @@ async function upload(cookie: string, type: string, bytes = new Uint8Array([1, 2
 }
 
 describe('Feedback', () => {
-  it('is posted with words, a voice note and photos, and seen by everyone signed in, not by anyone else', async () => {
+  it('is posted with words, a voice note and photos, and seen by its writer and the admins, not by anyone else', async () => {
     const ada = await signUp('Adaeze Obi');
     const chidi = await signUp('Chidi Eze');
+    const admin = await asAdmin();
     const voice = (await upload(ada.cookie, 'audio/webm')).body.key;
     const photo = (await upload(ada.cookie, 'image/jpeg')).body.key;
     expect(voice).toMatch(/^feedback\/.+\.webm$/);
     const posted = await send<Post>('/feedback', 'POST', ada.cookie, { body: 'The pause in Adoramus is missing', voice_key: voice, voice_ms: 4200, photos: [{ key: photo, width: 1080, height: 2340 }] });
     expect(posted.status).toBe(201);
     expect(posted.body).toMatchObject({ body: 'The pause in Adoramus is missing', voice: { key: voice, ms: 4200 }, photos: [{ key: photo, width: 1080, height: 2340 }], status: 'open', author: { name: 'Adaeze Obi' } });
-    // Everyone signed in sees it, and its files.
-    const seen = await send<Post[]>('/feedback', 'GET', chidi.cookie);
-    expect(seen.body.map((p) => p.id)).toContain(posted.body.id);
-    const file = await call(`/feedback-media/${voice.replace(/^feedback\//, '')}`, { cookie: chidi.cookie });
-    expect(file.status).toBe(200);
-    expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    // Its writer and the admins see it, and its files.
+    for (const who of [ada, admin]) {
+      expect((await send<Post[]>('/feedback', 'GET', who.cookie)).body.map((p) => p.id)).toContain(posted.body.id);
+      const file = await call(`/feedback-media/${voice.replace(/^feedback\//, '')}`, { cookie: who.cookie });
+      expect(file.status).toBe(200);
+      expect(new Uint8Array(await file.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3, 4]));
+    }
+    // Not anyone else, whatever they ask for: not the post, its voice note or its photo.
+    for (const show of ['all', 'open', 'done', 'mine']) expect((await send<Post[]>(`/feedback?show=${show}`, 'GET', chidi.cookie)).body.map((p) => p.id)).not.toContain(posted.body.id);
+    expect((await call(`/feedback-media/${voice.replace(/^feedback\//, '')}`, { cookie: chidi.cookie })).status).toBe(404);
+    expect((await call(`/feedback-media/${photo.replace(/^feedback\//, '')}`, { cookie: chidi.cookie })).status).toBe(404);
     // Not someone signed out.
     expect((await send('/feedback', 'GET', undefined)).status).toBe(401);
     expect((await call(`/feedback-media/${voice.replace(/^feedback\//, '')}`)).status).toBe(401);
@@ -65,9 +72,17 @@ describe('Feedback', () => {
     const admin = await asAdmin();
     await send('/me', 'GET', admin.cookie);
     const post = (await send<Post>('/feedback', 'POST', ada.cookie, { body: 'Can the sheet open inside the app?' })).body;
-    const replied = await send<Post>(`/feedback/${post.id}/replies`, 'POST', chidi.cookie, { body: 'Yes please, same here' });
+    // Someone else can't reply to it; an admin can, with a voice note its writer can hear; and its writer can again.
+    expect((await send(`/feedback/${post.id}/replies`, 'POST', chidi.cookie, { body: 'Same here' })).status).toBe(404);
+    const said = (await upload(admin.cookie, 'audio/webm')).body.key;
+    const replied = await send<Post>(`/feedback/${post.id}/replies`, 'POST', admin.cookie, { body: 'We’re on it', voice_key: said, voice_ms: 3000 });
     expect(replied.status).toBe(201);
-    expect(replied.body.replies.map((r) => [r.author?.name, r.body])).toEqual([['Chidi Eze', 'Yes please, same here']]);
+    expect((await call(`/feedback-media/${said.replace(/^feedback\//, '')}`, { cookie: ada.cookie })).status).toBe(200);
+    expect((await call(`/feedback-media/${said.replace(/^feedback\//, '')}`, { cookie: chidi.cookie })).status).toBe(404);
+    expect((await send<Post>(`/feedback/${post.id}/replies`, 'POST', ada.cookie, { body: 'Thank you' })).body.replies.map((r) => [r.author?.name, r.body])).toEqual([
+      ['Admin', 'We’re on it'],
+      ['Adaeze Obi', 'Thank you'],
+    ]);
     // Only an admin marks it done.
     expect((await send(`/feedback/${post.id}/status`, 'POST', chidi.cookie, { status: 'done' })).status).toBe(403);
     const done = await send<Post>(`/feedback/${post.id}/status`, 'POST', admin.cookie, { status: 'done' });
@@ -78,8 +93,9 @@ describe('Feedback', () => {
     // The alerts, once the answers have gone.
     await new Promise((r) => setTimeout(r, 50));
     const titles = async (cookie: string) => (await send<{ alerts: { title: string }[] }>('/alerts', 'GET', cookie)).body.alerts.map((a) => a.title);
-    expect(await titles(admin.cookie)).toEqual(expect.arrayContaining(['Feedback from Adaeze Obi', 'Chidi Eze replied to feedback']));
-    expect(await titles(ada.cookie)).toEqual(expect.arrayContaining(['Chidi Eze replied to feedback', 'Your feedback is done']));
+    expect(await titles(admin.cookie)).toEqual(expect.arrayContaining(['Feedback from Adaeze Obi', 'Adaeze Obi replied to feedback']));
+    expect(await titles(ada.cookie)).toEqual(expect.arrayContaining(['Admin replied to feedback', 'Your feedback is done']));
+    expect(await titles(chidi.cookie)).toEqual([]);
     // The admins see how many are open.
     const me = await send<{ admin: { feedback: number } }>('/me', 'GET', admin.cookie);
     expect(typeof me.body.admin.feedback).toBe('number');
@@ -91,7 +107,7 @@ describe('Feedback', () => {
     const admin = await asAdmin();
     const voice = (await upload(ada.cookie, 'audio/webm')).body.key;
     const post = (await send<Post>('/feedback', 'POST', ada.cookie, { voice_key: voice, voice_ms: 1000 })).body;
-    const reply = (await send<Post>(`/feedback/${post.id}/replies`, 'POST', chidi.cookie, { body: 'Agreed' })).body.replies[0];
+    const reply = (await send<Post>(`/feedback/${post.id}/replies`, 'POST', admin.cookie, { body: 'Agreed' })).body.replies[0];
     expect((await send(`/feedback/${post.id}`, 'DELETE', chidi.cookie)).status).toBe(403);
     expect((await send(`/feedback/replies/${reply.id}`, 'DELETE', ada.cookie)).status).toBe(403);
     expect((await send(`/feedback/replies/${reply.id}`, 'DELETE', admin.cookie)).status).toBe(200);

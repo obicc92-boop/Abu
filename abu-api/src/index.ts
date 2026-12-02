@@ -86,7 +86,7 @@ import { leaderTodo } from './domain/todo';
 import { AN_ADMIN, approveEdit, declineEdit, songEdits, withdrawEdit } from './domain/song-edits';
 import { deleteAccount } from './domain/account';
 import { alertPeople, listAlerts, markAlertsRead, recentAlerts, type Alert } from './alerts';
-import { createFeedback, deleteFeedback, deleteFeedbackReply, feedbackPrefix, listFeedback, openFeedback, replyToFeedback, setFeedbackStatus, type FeedbackShow } from './domain/feedback';
+import { createFeedback, deleteFeedback, deleteFeedbackReply, feedbackPrefix, listFeedback, mayHear, openFeedback, replyToFeedback, setFeedbackStatus, type FeedbackShow } from './domain/feedback';
 import { myPractice, partReadiness, practiceSummary, recordPlay, setKnowsPart } from './domain/practice';
 import {
   addToRepertoire,
@@ -1210,7 +1210,7 @@ const gist = (body: string, voice: unknown, photos = 0) => (body ? body.slice(0,
 app.get('/feedback', async (c) => {
   const show = c.req.query('show');
   const shown: FeedbackShow = show === 'open' || show === 'done' || show === 'mine' ? show : 'all';
-  return c.json(await listFeedback(c.env.DB, c.get('userId'), shown, c.req.query('before') || undefined));
+  return c.json(await listFeedback(c.env.DB, c.get('userId'), shown, c.req.query('before') || undefined, c.get('admin')));
 });
 app.post('/feedback', async (c) => {
   const me = c.get('userId');
@@ -1241,9 +1241,10 @@ app.post('/feedback/media', async (c) => {
   await c.env.CHAT_MEDIA.put(key, file, { httpMetadata: { contentType: (c.req.header('content-type') ?? type).trim() }, customMetadata: { by: c.get('userId') } });
   return c.json({ key, type }, 201);
 });
-/** A post's recording or photo, to anyone signed in (feedback is everyone's to read); in parts when asked. */
+/** A post's recording or photo, only to whoever may read the post (its writer, the admins); in parts when asked. */
 app.get('/feedback-media/:user/:file', async (c) => {
   const key = `feedback/${c.req.param('user')}/${c.req.param('file')}`;
+  if (!(await mayHear(c.env.DB, c.get('userId'), key, c.get('admin')))) throw notFound('That file is gone.');
   const range = c.req.header('range');
   const file = await c.env.CHAT_MEDIA.get(key, range ? { range: c.req.raw.headers } : {});
   if (!file) throw notFound('That file is gone.');
@@ -1261,7 +1262,7 @@ app.post('/feedback/:id/replies', async (c) => {
   const me = c.get('userId');
   const b = await body(c);
   if (typeof b.voice_key === 'string' && b.voice_key && !(await c.env.CHAT_MEDIA.head(b.voice_key))) throw badRequest('The voice note didn’t arrive. Try again.');
-  const { reply, post } = await replyToFeedback(c.env.DB, me, c.req.param('id'), b);
+  const { reply, post } = await replyToFeedback(c.env.DB, me, c.req.param('id'), b, c.get('admin'));
   // Its writer and the admins told (not whoever replied).
   const to = [...new Set([...(post.author ? [post.author.id] : []), ...(await adminIds(c.env.DB))])].filter((p) => p !== me);
   c.executionCtx.waitUntil(

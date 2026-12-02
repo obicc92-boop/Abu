@@ -2,9 +2,10 @@
  * Feedback on SolfaScores, in one place (the owner, 2 December 2026: "a feedback channel on the project where current
  * users like composers, arrangers, those who upload their works, can write comments and drop audio as feedback… It
  * will even help to compile the feedbacks at a place so we don't lose it when it's posted on WhatsApp"): write, or
- * record a voice note, add screenshots, and say which song it's about (from a song's page); everyone's posts under it,
- * newest first, with replies in words or a voice note. An admin marks one done (its writer is told); Open shows what's
- * still to do. Server: abu-api/src/domain/feedback.ts.
+ * record a voice note, add screenshots, and say which song it's about (from a song's page); your posts under it, newest
+ * first, with the admins' replies in words or a voice note. Only its writer and the admins see a post (the owner, the
+ * same day: "the feedback is only meant for the admin to see it"): an admin sees everyone's, marks one done (its writer
+ * is told), and Open shows what's still to do. Server: abu-api/src/domain/feedback.ts.
  */
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -23,12 +24,20 @@ import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
-const SHOWS: { show: FeedbackShow; label: string }[] = [
+/** The lists: an admin's of everyone's, with their own as Mine; anyone else's of their own. */
+const SHOWS: { show: FeedbackShow; label: string; admin?: boolean }[] = [
   { show: 'all', label: 'All' },
   { show: 'open', label: 'Open' },
   { show: 'done', label: 'Done' },
-  { show: 'mine', label: 'Mine' },
+  { show: 'mine', label: 'Mine', admin: true },
 ];
+/** What an empty list says, an admin's and anyone else's. */
+const EMPTY: Record<FeedbackShow, [string, string]> = {
+  all: ['No feedback yet.', 'You haven’t sent any yet.'],
+  open: ['Nothing open: everything is done.', 'None of yours is waiting.'],
+  done: ['None marked done yet.', 'None of yours is marked done yet.'],
+  mine: ['You haven’t sent any yet.', 'You haven’t sent any yet.'],
+};
 const MAX_PHOTOS = 4;
 
 /** When, for a post or reply: "just now", "5 min ago", "3 hours ago", "yesterday", "4 days ago", else the day (24-12-2026). */
@@ -64,23 +73,24 @@ export default function FeedbackScreen() {
     return (
       <Page>
         <TopBar back title="Feedback" />
-        <Body muted>Sign in to send feedback and see everyone’s.</Body>
+        <Body muted>Sign in to send feedback to the SolfaScores team.</Body>
         <Button label="Sign in" onPress={() => router.push('/auth')} />
       </Page>
     );
   }
   return (
     <Page>
-      <TopBar back title="Feedback" subtitle="Ideas, problems and wishes, from everyone using SolfaScores" />
+      <TopBar back title="Feedback" subtitle={s.admin ? 'Ideas, problems and wishes, from everyone using SolfaScores' : 'Ideas, problems and wishes, for the SolfaScores team'} />
       <Composer songId={songId ?? null} />
+      <Kicker>{s.admin ? 'Everyone’s feedback' : 'What you’ve sent'}</Kicker>
       <View style={styles.shows}>
-        {SHOWS.map((x) => (
+        {SHOWS.filter((x) => s.admin || !x.admin).map((x) => (
           <Chip key={x.show} label={x.label} on={show === x.show} onPress={() => setShow(x.show)} />
         ))}
       </View>
       {posts.isPending ? <Loading /> : null}
       {posts.error ? <ErrorText message={posts.error.message} /> : null}
-      {!posts.isPending && !list.length ? <Body muted>{show === 'open' ? 'Nothing open: everything is done.' : show === 'mine' ? 'You haven’t sent any yet.' : 'No feedback yet. Be the first.'}</Body> : null}
+      {!posts.isPending && !list.length ? <Body muted>{EMPTY[show][s.admin ? 0 : 1]}</Body> : null}
       {list.map((p) => (
         <Post key={p.id} post={p} picked={p.id === postId} />
       ))}
@@ -227,7 +237,7 @@ function Composer({ songId }: { songId: string | null }) {
       </View>
       {photoError ? <ErrorText message={photoError} /> : null}
       {send.error ? <ErrorText message={send.error.message} /> : null}
-      <Text style={styles.small}>Everyone using SolfaScores sees what’s sent here, and can reply.</Text>
+      <Text style={styles.small}>Only you and the SolfaScores team see what you send here. They reply here, and you’re told.</Text>
     </Card>
   );
 }

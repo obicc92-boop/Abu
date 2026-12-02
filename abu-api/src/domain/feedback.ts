@@ -2,9 +2,12 @@
  * Feedback on SolfaScores, in one place (the owner, 2 December 2026: "a feedback channel on the project where current
  * users like composers, arrangers, those who upload their works, can write comments and drop audio as feedback… It
  * will even help to compile the feedbacks at a place so we don't lose it when it's posted on WhatsApp"; migration
- * 0025). Anyone signed in posts (words, a voice note, up to four photos, the song it's about) and replies, and sees
- * everyone's, as in the WhatsApp group it replaces; an admin marks a post done (or open again); its writer, or an
- * admin, deletes it. Files are sent up first (POST /api/feedback/media), each under feedback/<who sent it>/.
+ * 0025). Anyone signed in posts (words, a voice note, up to four photos, the song it's about). **Only the admins see
+ * it** (the owner, the same day: "the feedback is only meant for the admin to see it and correct the mistakes…
+ * not for everybody to see it"): each person sees their own posts and the admins' replies, and replies to their own;
+ * the admins see and answer everyone's, and mark a post done (or open again); its writer, or an admin, deletes it.
+ * Files are sent up first (POST /api/feedback/media), each under feedback/<who sent it>/, and served only to whoever
+ * may read the post they're in (`mayHear`).
  */
 import { badRequest, forbidden, notFound } from '../errors';
 import { newId, nowIso } from './access';
@@ -95,12 +98,19 @@ export async function createFeedback(db: D1Database, me: string, input: NewFeedb
   return (await postsWhere(db, 'f.id = ?', [id]))[0];
 }
 
-export async function replyToFeedback(db: D1Database, me: string, feedbackId: string, input: { body?: unknown; voice_key?: unknown; voice_ms?: unknown }): Promise<{ reply: FeedbackReply; post: FeedbackPost }> {
+export async function replyToFeedback(
+  db: D1Database,
+  me: string,
+  feedbackId: string,
+  input: { body?: unknown; voice_key?: unknown; voice_ms?: unknown },
+  admin = false,
+): Promise<{ reply: FeedbackReply; post: FeedbackPost }> {
   const body = words(input.body);
   const voice = voiceOf(me, input.voice_key, input.voice_ms);
   if (!body && !voice) throw badRequest('Write something or record a voice note.');
   const post = (await postsWhere(db, 'f.id = ?', [feedbackId]))[0];
-  if (!post) throw notFound('That feedback is gone.');
+  // Someone else's feedback is between them and the admins.
+  if (!post || (!admin && post.author?.id !== me)) throw notFound('That feedback is gone.');
   const id = newId();
   await db
     .prepare('insert into feedback_replies (id, feedback_id, author_id, body, voice_key, voice_ms, created_at) values (?, ?, ?, ?, ?, ?, ?)')
@@ -110,10 +120,18 @@ export async function replyToFeedback(db: D1Database, me: string, feedbackId: st
   return { reply: updated.replies.find((r) => r.id === id)!, post: updated };
 }
 
-/** Everyone's posts, newest first (or only those open, done, or yours), a page at a time (`before`: a post's time). */
-export async function listFeedback(db: D1Database, me: string, show: FeedbackShow = 'all', before?: string): Promise<FeedbackPost[]> {
+/**
+ * Posts, newest first, a page at a time (`before`: a post's time): an admin's, everyone's (or only those open, done,
+ * or their own); anyone else's, only their own (open or done).
+ */
+export async function listFeedback(db: D1Database, me: string, show: FeedbackShow = 'all', before?: string, admin = false): Promise<FeedbackPost[]> {
   const where: string[] = [];
   const binds: unknown[] = [];
+  if (!admin) show = show === 'open' || show === 'done' ? show : 'mine';
+  if (!admin && show !== 'mine') {
+    where.push('f.author_id = ?');
+    binds.push(me);
+  }
   if (show === 'open' || show === 'done') {
     where.push('f.status = ?');
     binds.push(show);
@@ -127,6 +145,22 @@ export async function listFeedback(db: D1Database, me: string, show: FeedbackSho
     binds.push(before);
   }
   return postsWhere(db, where.join(' and ') || '1 = 1', binds);
+}
+
+/**
+ * Whether someone may hear or see a post's or reply's file: their own, an admin, or one in a post of theirs (an
+ * admin's voice reply to them).
+ */
+export async function mayHear(db: D1Database, me: string, key: string, admin: boolean): Promise<boolean> {
+  if (admin || key.startsWith(feedbackPrefix(me))) return true;
+  const r = await db
+    .prepare(
+      `select 1 as x from feedback f where f.author_id = ?1 and (f.voice_key = ?2 or instr(f.photos, ?2) > 0
+         or exists (select 1 from feedback_replies r where r.feedback_id = f.id and r.voice_key = ?2))`,
+    )
+    .bind(me, key)
+    .first();
+  return !!r;
 }
 
 /** How many posts are open, for the admins' count. */

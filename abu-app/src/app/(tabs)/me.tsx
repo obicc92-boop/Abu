@@ -155,12 +155,12 @@ export default function Me() {
         </Section>
       ) : null}
 
-      {/* Feedback on SolfaScores, everyone's in one place (the owner, 2 December 2026). */}
+      {/* Feedback on SolfaScores, to the admins, who see everyone's in one place (the owner, 2 December 2026). */}
       <Section title="Help make SolfaScores better">
         <Row
           icon={<ChatIcon color={colors.ink} size={20} />}
           label="Feedback"
-          value={s.admin?.feedback ? `${s.admin.feedback} open` : 'Words, voice notes, screenshots'}
+          value={s.admin ? `${s.admin.feedback ?? 0} open` : 'To the SolfaScores team'}
           onPress={() => router.push('/feedback')}
         />
       </Section>
