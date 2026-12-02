@@ -688,6 +688,8 @@ const adminOnly = createMiddleware<App>(async (c, next) => {
 app.get('/admin/songs', adminOnly, async (c) => c.json(await adminQueue(c.env.DB, c.get('userId'))));
 app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
   await approveSong(c.env.DB, c.get('userId'), c.req.param('id'));
+  // Live without a cover: one made by AI, after the answer has gone (src/auto-covers.ts).
+  if (c.env.AUTO_COVERS === 'on') c.executionCtx.waitUntil(autoCoverSong(c.env, c.req.param('id')).catch((e) => console.error('auto covers:', e)));
   return c.json({ ok: true });
 });
 /**

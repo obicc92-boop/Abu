@@ -108,9 +108,12 @@ export function accompanimentEvents(acc: Pick<Accompaniment, 'notes'>): NoteEven
 
 /**
  * Where only the accompaniment plays: stretches of whole beats (from, to) where no part sings and it does, as the
- * song is written. An introduction, an interlude or a close, shown on the score in place of the parts' rests. With
- * layers (the ones playing: `layers`, all of them unless given), each stretch is named for those heard in it
- * ("Strings" where the trumpets and timpani wait).
+ * song is written. An introduction, an interlude or a close, shown on the score in place of the parts' rests. Beats
+ * where nothing sounds at all belong to the stretch they're in: the silence a song opens with before its
+ * accompaniment's first note (And Can It Be's three beats before the piano's lead-in, which made the introduction
+ * start part way through bar 1, named an interlude, the owner, 2 December 2026), a rest in the accompaniment, and the
+ * silence at the end after it. With layers (the ones playing: `layers`, all of them unless given), each stretch is
+ * named for those heard in it ("Strings" where the trumpets and timpani wait).
  */
 export function accompanimentOnly(
   song: Pick<ParsedSong, 'parts' | 'events' | 'total'>,
@@ -122,13 +125,21 @@ export function accompanimentOnly(
   const voices = song.parts.flatMap((p) => song.events[p] ?? []);
   const main = timed(acc.notes);
   const each = layers.map((l) => ({ label: l.label, notes: timed(l.notes) }));
+  // Each beat: a part sings, only the accompaniment plays, or nothing sounds.
+  const beats: ('voice' | 'acc' | 'none')[] = [];
+  for (let b = 0; b < song.total; b++) beats.push(sounding(voices, b) ? 'voice' : sounding(main, b) || each.some((l) => sounding(l.notes, b)) ? 'acc' : 'none');
   const out: { from: number; to: number; label?: string }[] = [];
-  for (let b = 0; b < song.total; b++) {
-    if (sounding(voices, b) || !(sounding(main, b) || each.some((l) => sounding(l.notes, b)))) continue;
+  for (let b = 0; b < beats.length; b++) {
+    if (beats[b] !== 'acc') continue;
     const last = out[out.length - 1];
-    if (last && last.to === b) last.to = b + 1;
+    // Joined across beats of nothing since the last stretch (no part sang between them).
+    if (last && beats.slice(last.to, b).every((x) => x === 'none')) last.to = b + 1;
     else out.push({ from: b, to: b + 1 });
   }
+  // From the song's start, and to its end, over the silence before and after.
+  if (out.length && beats.slice(0, out[0].from).every((x) => x === 'none')) out[0].from = 0;
+  const end = out[out.length - 1];
+  if (end && beats.slice(end.to).every((x) => x === 'none')) end.to = beats.length;
   if (!each.length) return out;
   const heard = (notes: { start: number; dur: number }[], r: { from: number; to: number }) => notes.some((e) => e.start < r.to - 1e-6 && e.start + e.dur > r.from + 1e-6);
   return out.map((r) => {

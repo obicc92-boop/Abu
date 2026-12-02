@@ -1181,6 +1181,41 @@ describe('defaultTempo', () => {
   });
 });
 
+describe('a song that opens with silence', () => {
+  // And Can It Be (2 December 2026): bars of rests, the piano's lead-in on the fourth beat of the first.
+  const text = 'S  x : : : | x : : :d | r :- :- :- |';
+  it('starts a play from the start at the first note heard, not through the silence before it', async () => {
+    const { ctx, player, onBeat, advance } = setup(text, { time: '4/4', key: 7 });
+    await player.play();
+    advance(0.2);
+    expect(startTimes(ctx)[0]).toBeCloseTo(0.08, 9);
+    expect(onBeat.mock.calls[0][0]).toBe(7);
+    player.stop();
+  });
+  it('counts the accompaniment’s lead-in while it plays, and not while it’s off', async () => {
+    const on = setup(text, { time: '4/4', key: 7 });
+    on.player.load(on.song, 7, { notes: [[3, 1, 0]] });
+    await on.player.play();
+    on.advance(0.2);
+    expect(on.onBeat.mock.calls[0][0]).toBe(3);
+    on.player.stop();
+    const off = setup(text, { time: '4/4', key: 7 });
+    off.player.load(off.song, 7, { notes: [[3, 1, 0]] });
+    off.player.setAccompaniment({ on: false, instrument: 'piano', level: 1 });
+    await off.player.play();
+    off.advance(0.2);
+    expect(off.onBeat.mock.calls[0][0]).toBe(7);
+    off.player.stop();
+  });
+  it('plays a bar picked from its start as written', async () => {
+    const { player, onBeat, advance } = setup(text, { time: '4/4', key: 7 });
+    await player.play(0, { until: 8 });
+    advance(0.2);
+    expect(onBeat.mock.calls[0][0]).toBe(0);
+    player.stop();
+  });
+});
+
 describe('the hall, and the choir’s parts sung by several', () => {
   const asCtx = (ctx: FakeContext) => ctx as unknown as AudioContextLike;
   const energy = (x: Float32Array, from = 0, to = x.length) => {

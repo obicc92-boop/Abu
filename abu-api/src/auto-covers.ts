@@ -107,8 +107,26 @@ export async function autoCoverTag(env: Env, tag: string): Promise<boolean> {
 }
 
 /**
+ * Live songs for everyone that have no cover and weren't tried lately (nor had theirs taken away), oldest first: the
+ * ones Home never happened to show (the owner, 2 December 2026: And Can It Be, Eternal Father, Jesus Paid It All and
+ * Praise to the Lord had none, put live from the library and never on Home).
+ */
+async function liveWithoutCover(db: D1Database, limit: number): Promise<string[]> {
+  if (limit <= 0) return [];
+  const rows = await db
+    .prepare(
+      `select id from songs where cover_key is null and audience = 'everyone' and review = 'approved'
+         and (cover_tried_at is null or cover_tried_at < ?) order by created_at, id limit ?`,
+    )
+    .bind(retryBefore(), limit)
+    .all<{ id: string }>();
+  return rows.results.map((r) => r.id);
+}
+
+/**
  * After Home's feed has gone out: covers for a few of the songs and one of the collections it showed that have
- * none. Runs after the answer (waitUntil), so nobody waits for the AI; the covers show the next time Home loads.
+ * none, and, with room left, for live songs it didn't show that have none. Runs after the answer (waitUntil), so
+ * nobody waits for the AI; the covers show the next time a list loads.
  */
 export async function coverWhatHomeShowed(env: Env, feed: HomeFeed): Promise<void> {
   if (env.AUTO_COVERS !== 'on') return;
@@ -116,6 +134,7 @@ export async function coverWhatHomeShowed(env: Env, feed: HomeFeed): Promise<voi
   for (const s of [...feed.trending, ...feed.newest, ...feed.recent, ...feed.discover]) if (!s.cover_key) songs.add(s.id);
   for (const c of feed.composers) if (!c.cover.cover_key) songs.add(c.cover.id);
   for (const c of feed.collections) for (const s of c.covers) if (!s.cover_key) songs.add(s.id);
+  if (songs.size < PER_VISIT.songs) for (const id of await liveWithoutCover(env.DB, PER_VISIT.songs - songs.size)) songs.add(id);
   const tags = feed.collections.filter((c) => !c.cover_key && knownTag(c.tag)).map((c) => c.tag);
   await Promise.allSettled([
     ...[...songs].slice(0, PER_VISIT.songs).map((id) => autoCoverSong(env, id)),

@@ -92,3 +92,20 @@ describe('an accompaniment with layers', () => {
     ]);
   });
 });
+
+describe('where only the accompaniment plays, with silence around it', () => {
+  // And Can It Be (2 December 2026): two bars of rests, the piano's lead-in on the fourth beat of the first, the
+  // voices in at bar 3.
+  const song = parseSolfa('S  x : : : | x : : : | d :- :d :- |\nA  x : : : | x : : : | m1 :- :s1 :- |', { time: '4/4' });
+  it('starts the introduction at the song’s start, over the silence before the accompaniment’s first note', () => {
+    expect(accompanimentOnly(song, { label: 'Piano', notes: [[3, 1, 0], [4, 4, 4]] })).toEqual([{ from: 0, to: 8 }]);
+  });
+  it('keeps a stretch whole over a rest in the accompaniment, and runs a close on to the end', () => {
+    const tune = parseSolfa('S  d :- :- :- | x : : : | x : : : | x : : : |', { time: '4/4' });
+    expect(accompanimentOnly(tune, { label: 'Piano', notes: [[4, 1, 0], [6, 2, 4], [8, 1, 7]] })).toEqual([{ from: 4, to: 16 }]);
+  });
+  it('leaves silence next to the voices as it is', () => {
+    const tune = parseSolfa('S  d :- :- :- | x : : : | x : : : | d :- :- :- |', { time: '4/4' });
+    expect(accompanimentOnly(tune, { label: 'Piano', notes: [[6, 2, 0]] })).toEqual([{ from: 6, to: 8 }]);
+  });
+});

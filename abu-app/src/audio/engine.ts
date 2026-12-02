@@ -445,6 +445,12 @@ export class SongPlayer {
     return [...(this.acc.length ? [ACC_PART] : []), ...this.layers.map((l) => l.part)];
   }
 
+  /** The beat the first note heard starts in: of the parts, and the accompaniment and its layers while they play. */
+  private firstSound(): number {
+    const first = Math.min(...this.playedParts().map((p) => this.eventsOf(p)[0]?.start ?? Infinity));
+    return Number.isFinite(first) ? Math.floor(first + 1e-9) : 0;
+  }
+
   /** Whether a layer is turned off (Trumpets off in the accompaniment's options). */
   private layerOff(part: string): boolean {
     const l = this.layers.find((x) => x.part === part);
@@ -581,6 +587,9 @@ export class SongPlayer {
     // A play from the start begins with its first stretch (the introduction, when there is one).
     const whole = start <= 1e-9 && !looping && opts.until === undefined && !opts.resume;
     if (whole) start = order[0]?.from ?? 0;
+    // From its first note: the silence a song opens with isn't waited through (And Can It Be's three silent beats
+    // before the piano's lead-in; the owner, 2 December 2026: "after some time… then starts playing").
+    if (whole && start <= 1e-9) start = Math.min(order[0]?.to ?? 0, this.firstSound());
     // How far a play has got is measured against all of it from the start (a play from a bar part way starts as far
     // on as what's left of the song).
     this.fullLength = whole ? orderLength(order) : opts.resume ? this.fullLength : orderLength(playOrder(this.song));
