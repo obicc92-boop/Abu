@@ -26,10 +26,10 @@ const bars = songBars(song);
 
 describe('a sheet’s line and its sol-fa, moving together', () => {
   it('shows a voice’s staff with room for its notes and words, or every voice’s', () => {
-    expect(sheetCrop(picture, 'A')).toEqual({ top: 175 - 1.5 * 38, bottom: 213 + 2 * 38, staff: 38 });
+    expect(sheetCrop(picture, 'A')).toEqual({ top: 175 - 1.5 * 38, bottom: 213 + 1.4 * 38, staff: 38 });
     const choir = sheetCrop(picture, null);
     expect(choir.top).toBeCloseTo(73 - 1.5 * 38, 6);
-    expect(choir.bottom).toBe(505);
+    expect(choir.bottom).toBeCloseTo(431 + 1.4 * 38, 6);
     expect(sheetCrop({ height: 300 }, 'S')).toEqual({ top: 0, bottom: 300, staff: 0 });
   });
 
