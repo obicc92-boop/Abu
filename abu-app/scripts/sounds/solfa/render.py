@@ -8,6 +8,8 @@ import numpy as np
 import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Where it was run from: the jobs file is found from there (the model's code needs it to work from its own folder).
+START = os.getcwd()
 sys.path.insert(0, os.path.join(HERE, 'repo'))
 os.chdir(os.path.join(HERE, 'repo'))
 from soulxsinger.utils.file_utils import load_config
@@ -16,7 +18,7 @@ from cli.inference import build_model, process
 class Args: pass
 
 def main(jobs_path):
-    jobs = json.load(open(jobs_path))
+    jobs = json.load(open(os.path.join(START, jobs_path)))
     torch.set_num_threads(os.cpu_count() or 6)
     config = load_config('soulxsinger/config/soulxsinger.yaml')
     if os.environ.get('STEPS'):
