@@ -1,7 +1,8 @@
 # Copied to Music app/tools/soulx-singer to run (it finds the model and its code beside it there).
 """Renders singing with SoulX-Singer on this Mac's processor (no GPU): the model is loaded once, then each job.
-   venv/bin/python render.py jobs.json      jobs: [{"prompt_wav", "prompt_meta", "target_meta", "out", "seed"?}]
-Score control (the notes and words as given), no automatic transposing, 32 steps as the model's own settings."""
+   venv/bin/python render.py jobs.json      jobs: [{"prompt_wav", "prompt_meta", "target_meta", "out", "seed"?, "control"?}]
+control: "score" (the model makes its own pitch line from the notes; the default) or "melody" (it follows the
+target's f0, as sing-score.ts draws it). No automatic transposing, 32 steps as the model's own settings."""
 import json, os, sys, time, random
 import numpy as np
 import torch
@@ -36,7 +37,7 @@ def main(jobs_path):
         a.save_dir = os.path.dirname(os.path.abspath(job['out']))
         a.auto_shift = False
         a.pitch_shift = 0
-        a.control = 'score'
+        a.control = job.get('control', 'score')
         a.use_fp16 = False
         process(a, config, model)
         os.replace(os.path.join(a.save_dir, 'generated.wav'), job['out'])

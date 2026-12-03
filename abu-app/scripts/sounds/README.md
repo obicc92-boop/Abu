@@ -67,6 +67,32 @@ The **sol-fa names** (2 December 2026, the owner: "a voice that can sing the sol
 3. **The scores**: `solfa/syllables.py women 55 59 63 67 71 75 79` and `… men 39 43 47 51 55 59 63 67` write each pitch's score (every name held 1.3 s with a rest after, eight to a segment, sung as English words: doh `D OW1`, ray `R EY1`, me `M IY1`, fah `F AA1`, soh `S OW1`, lah `L AA1`, te `T IY1`; the raised names in "ee", the lowered in "aw") and the jobs for `render.py`. About two hours for all fifteen.
 4. **The build**: `node solfa.mjs <rendersDir> ../../public/sounds`, with the renders as `<voice>-<midi>.wav` and the scores in `<rendersDir>/targets/`, writes `solfa/<voice>-<note>.m4a` (a voice's sixteen names at one note in one file, `at` where each starts: a file each was half container), `click-aac-24000.m4a` and the manifest's `solfa` entries. Each name is cut from its consonant, looped in its held vowel (the first loop seamless through the codec), tuned by that vowel (the model sings about a third of a semitone sharp) and levelled.
 
+**Sung words** are a trial only; nothing in the app plays them. The owner said of the first trial (3 December 2026): "the voices are not flowing well between the solfa notes and the pronunciation of the words needs serious improvement". The same model and voices sing a song's parts in two passes, about 16 minutes a part on this Mac. Run the Python steps from `tools/soulx-singer` with its `venv/bin/python`:
+
+1. **The scores**: compile with `npx tsc --ignoreConfig scripts/sounds/solfa/sing-score.ts --outDir <out> --module commonjs --target es2022 --moduleResolution node --skipLibCheck --esModuleInterop --rootDir .`, then run `node <out>/scripts/sounds/solfa/sing-score.js SONG.solfa cmudict.dict <dir> DOH`. The words come from the file, never typed. Their sounds come from the CMU Pronouncing Dictionary (`cmudict.dict`, https://github.com/cmusphinx/cmudict).
+   - Each note carries only its own syllable's sounds. In the first trial each note carried the whole word, and the model had to guess where to split it.
+   - Each syllable's first consonants come before the beat.
+   - A breath is taken at the end of each phrase.
+   - The song is cut into pieces only at breaths and rests.
+2. **First pass**: `render.py` with `"control": "score"`. The model draws its own pitch line, and the words come out clearest.
+3. **The repair**: `solfa/refine.py <dir>/<part>.json <first pass>.wav <dir2>/<part>.json`. It takes the first pass's pitch line and fills the gaps a voice shouldn't make (on m, l, d and vowels). It keeps the silences for s, t, f, h and rests, and the line's small dips, which tell the model where consonants go.
+4. **Second pass**: `render.py` with `"control": "melody"` on the repaired scores. The words are nearly as clear, and the voice flows from note to note.
+
+Two checks:
+- `solfa/flow.py <render.wav> <part.json>` measures the gap at each note change. Real singers' gaps are 0–10 ms, except on s, t, f, p and k.
+- `solfa/words.py SONG.solfa <render.wav>...` measures how many words a speech recogniser understands. It uses Whisper small, English, downloaded once to `models/whisper`, and compares what it hears with the song file's W lines.
+
+Results for Abide with Me, verse 1, from the first trial to this method:
+
+| | First trial | This method |
+|---|---|---|
+| Words understood | 72–76% | 83–86% |
+| Typical gap at a note change | 20–65 ms | 20–30 ms |
+
+Tuning held or improved; the alto went from 33 to 36 of 40 notes within half a semitone.
+
+Tried and dropped: a pitch line drawn from the notes. It flowed best (20 ms gaps), but words understood fell to 76%, with or without small dips added on voiced consonants.
+
 Then:
 
 - Bump `MANIFEST_VERSION` in `src/audio/instruments.ts` when the manifest changes, and `SOUNDS_VERSION` only when files already listed change.
