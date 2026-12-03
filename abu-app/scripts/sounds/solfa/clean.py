@@ -49,10 +49,16 @@ HISS = {'s': (0.09, 0.04, -5.0, -6.0), 'se': (0.09, 0.04, -5.0, -6.0), 'f': (0.0
 # consonants of the solfa like t is still sounding very sharp"; it was 0.05 s, its highs 15 dB under the vowel).
 T_NAMES = {'t', 'ta'}
 BURST, BREATH, BURST_MAX, T_GAIN, T_SHELF = 0.015, 0.015, 0.035, -6.0, -10.0
-# No consonant's highs (above SPLIT_HZ) louder than this against its vowel, over its loudest 5 ms (d's are about
-# -30, s's -22 after the above, t's were -15).
+# No consonant's highs (above SPLIT_HZ) louder than this against its vowel, over its loudest 5 ms: the hissed ones
+# (s, f) CONS_CAP_DB, the rest (t, d…) PLOSIVE_CAP_DB, which doh's d is by itself (the owner, after the t was first
+# softened: "te and de still sounds a bit sharp"; their t and d were about -25, doh's d -30, the s's -22).
 CONS_CAP_DB = -24.0
+PLOSIVE_CAP_DB = -30.0
 SPLIT_HZ = 3000
+# The names sung in "ee" (te, de, re, fe, se, le, me): a bright vowel, its 2 to 4 kHz up to 10 dB stronger than doh's
+# or soh's (the men's most), which pierces. Turned down there by EE_CUT_DB, as a choir sings "ee" darker and rounder.
+EE_NAMES = {'t', 'de', 're', 'fe', 'se', 'le', 'm'}
+EE_BAND, EE_CUT_DB = (2000, 4500), -5.0
 # Other names (a voice from the start: d, r, m, l…): no more than this before the voice is kept.
 VOICED_KEEP = 0.04
 SHELF_HZ = 5000
@@ -136,14 +142,23 @@ def lifted(v):
     return (out[0] + out[1]).astype(np.float32)
 
 
-def capped(cons, vowel_rms):
-    """A consonant with its highs brought down until their loudest 5 ms are CONS_CAP_DB under the vowel, if over."""
+def darker(v):
+    """An "ee" voice with its 2 to 4.5 kHz turned down by EE_CUT_DB, with no change of phase."""
+    if len(v) < 32:
+        return v
+    b, a = butter(2, [EE_BAND[0] / (SR / 2), EE_BAND[1] / (SR / 2)], btype='band')
+    band = filtfilt(b, a, v, padlen=min(len(v) - 1, 3 * max(len(a), len(b))))
+    return (v - band * (1 - db(EE_CUT_DB))).astype(np.float32)
+
+
+def capped(cons, vowel_rms, cap=CONS_CAP_DB):
+    """A consonant with its highs brought down until their loudest 5 ms are `cap` dB under the vowel, if over."""
     low, high = split(cons)
     k = int(0.005 * SR)
     if len(high) < k:
         return cons
     peak = max(np.sqrt(np.mean(high[i:i + k] ** 2)) for i in range(0, len(high) - k + 1, k // 2))
-    over = 20 * np.log10(peak / vowel_rms + 1e-12) - CONS_CAP_DB
+    over = 20 * np.log10(peak / vowel_rms + 1e-12) - cap
     return (low + high * db(-over)).astype(np.float32) if over > 0 else cons
 
 
@@ -223,7 +238,9 @@ def clean_name(x, name, midi):
         cons = fade_in(shelf(cons, T_SHELF), 0.003) * db(T_GAIN)
     else:
         cons = fade_in(cons[-int(VOICED_KEEP * SR):], 0.005)
-    cons = capped(cons, np.sqrt(np.mean(vowel ** 2)))
+    cons = capped(cons, np.sqrt(np.mean(vowel ** 2)), CONS_CAP_DB if name in HISS else PLOSIVE_CAP_DB)
+    if name in EE_NAMES:
+        voice, cons = darker(voice), darker(cons)
     off = cents[start:start + int(0.1 / FRAME)][ok[start:start + int(0.1 / FRAME)]]
     held = cents[start + int(0.25 / FRAME): start + int(0.75 / FRAME)][ok[start + int(0.25 / FRAME): start + int(0.75 / FRAME)]]
     report = dict(start_off=round(float(np.median(off)) if len(off) else 0), held_off=round(float(np.median(held)) if len(held) else 0),
