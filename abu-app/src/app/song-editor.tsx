@@ -14,12 +14,20 @@
  * November 2026: "edit inside the preview… and then play what they edited"): a
  * bar tapped can be played from, played or looped, or its line of music opened
  * right there to write in (?bar=5 opens bar 5's line, from a song's page).
+ *
+ * **Check the whole sheet** (?check=1, admins, from the admin page beside Check line by line; the owner, 3 December
+ * 2026: "another check by the Admin whereby he can have a full view of the solfa sheet and also from there edit or do
+ * whatever that is possible… The page can also have publish button so that the Admin can publish from there"): the
+ * song's original sheet whole (components/whole-sheet.tsx) beside its sol-fa on a wide screen, or a tap away on a
+ * phone, everything here to change it, Save staying on the page, and Publish: saved first if changed, then every
+ * line of the sheet, the verses and the accompaniment checked by the admin as they are now, and live
+ * (abu-api `checkWhole`).
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as DocumentPicker from 'expo-document-picker';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Linking, Platform, Pressable, Switch, Text, TextInput, View, type TextInputInstance } from 'react-native';
+import { Linking, Platform, Pressable, Switch, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type Audience, type PickedFile, type Song } from '@/api/client';
@@ -34,9 +42,10 @@ import { keepCursor, placeCursor } from '@/lib/field-cursor';
 import { applyKey, keyChangePlace, songLowMarksShown, songLowMarksTyped, withKeyChange, type Key, type Selection } from '@/lib/solfa-keys';
 import { ChevronIcon } from '@/components/icons';
 import { Body, Button, Card, Chip, ErrorText, Field, Kicker, Loading, Page, Steps, TopBar, WithAccidentals } from '@/components/ui';
+import { WholeSheet } from '@/components/whole-sheet';
 import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { clearNewSong, hasMusic, isFirstPageOpen, NEW_SONG_PARTS, newSong, setNewSong, WRITE_STEPS, type NewSong } from '@/lib/new-song';
-import { musicAtLine, musicPiece, sectionAbove, sectionOf, songPieces, withKeyBefore, withNewLine, withRow, withSectionBefore } from '@/lib/song-pieces';
+import { musicAtLine, musicPiece, sectionAbove, sectionOf, songPieces, versesBlock, wholeChecks, withKeyBefore, withNewLine, withRow, withSectionBefore } from '@/lib/song-pieces';
 import { barAt, lineBeats, lineOfBar, musicLines, rangeLabel, songBars } from '@/score/bars';
 import { TAG_GROUPS } from '@/lib/tags';
 import { useUndo } from '@/lib/undo';
@@ -45,7 +54,7 @@ import { askToCheckAgain, clearScanDraft, scanDraft, type ScanDraft } from '@/sc
 import { tidyNotes } from '@/scan/line-text';
 import { forgetScan } from '@/scan/saved';
 import { markSaved } from '@/import/many';
-import { KEY_NAMES, parseSolfa } from '@/solfa';
+import { chosenVoices, KEY_NAMES, parseSolfa, songVoices, VOICES, voicesFromParts, withVoices } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -60,7 +69,7 @@ T  m :- /f :r  | d :d  /m :r  | s :- /- :-  |
 B  d1:- /f1:s1 | l1:m1 /d1:s1 | d1:- /- :-  |`;
 
 export default function SongEditorScreen() {
-  const { id, from, bar } = useLocalSearchParams<{ id?: string; from?: string; bar?: string }>();
+  const { id, from, bar, check } = useLocalSearchParams<{ id?: string; from?: string; bar?: string; check?: string }>();
   // A song from a scan, or pasted on the Paste sol-fa screen (src/app/paste.tsx), or a MusicXML file chosen on Scan a
   // sheet (written in sol-fa by src/musicxml and handed over as pasted sol-fa is).
   const [draft] = useState(() => (id ? null : from === 'scan' ? scanDraft() : from === 'paste' || from === 'musicxml' ? takePastedDraft() : null));
@@ -77,7 +86,7 @@ export default function SongEditorScreen() {
       </Page>
     );
   }
-  return <Editor song={existing.data} draft={draft} pasted={from === 'paste' || from === 'musicxml'} musicXml={from === 'musicxml'} written={written} startBar={Number(bar) || null} />;
+  return <Editor song={existing.data} draft={draft} pasted={from === 'paste' || from === 'musicxml'} musicXml={from === 'musicxml'} written={written} startBar={Number(bar) || null} check={!!id && check === '1'} />;
 }
 
 function Editor({
@@ -87,6 +96,7 @@ function Editor({
   musicXml,
   written,
   startBar,
+  check = false,
 }: {
   song?: Song;
   draft: ScanDraft | null;
@@ -94,12 +104,21 @@ function Editor({
   musicXml: boolean;
   written: NewSong | null;
   startBar: number | null;
+  /** Check the whole sheet (see the top of this file); only for an admin. */
+  check?: boolean;
 }) {
   const styles = useStyles();
   const colors = useColors();
   const s = useSession();
   const queryClient = useQueryClient();
   const editing = !!song;
+  const checking = check && editing && !!s.admin;
+  // Its original sheet's lines and their checks, to show whole and to publish with every line checked.
+  const sheet = useQuery({ queryKey: ['sheet-lines', song?.id], queryFn: () => api.sheetLines(song!.id), enabled: checking });
+  // The sheet beside the sol-fa where there's room; on a phone, one or the other.
+  const wide = useWindowDimensions().width >= 1000;
+  const [checkView, setCheckView] = useState<'solfa' | 'sheet'>('solfa');
+  const [savedNote, setSavedNote] = useState<string | null>(null);
   // A group's song: changes go to the group's creator to put in (the owner, 29 November 2026).
   const forMe = useQuery({ queryKey: ['songForMe', song?.id], queryFn: () => api.songForMe(song!.id), enabled: editing && s.status === 'signedIn' });
   const goesTo = forMe.data?.edits_go_to ?? null;
@@ -319,6 +338,11 @@ function Editor({
   const text = useDeferredValue(solfa);
   const parsed = useMemo(() => parseSolfa(text, { time, key: doh }), [text, time, doh]);
   const empty = !text.trim();
+  // Who sings it (the owner, 3 December 2026: solo, duet, trio, choir; a tenor's, bass's or alto's solo, or any
+  // voice's): chosen here, kept among its tags, or else what its parts say (src/solfa/voices.ts).
+  const voicesChosen = chosenVoices(tags);
+  const voicesFound = voicesFromParts(parsed.parts);
+  const voicesShown = songVoices(parsed.parts, tags);
   // It plays even while some bars don't add up (owner's screenshot, 21 November 2026: Play from here greyed out on a
   // scanned song with a bar left to fix), as best it can, as the song's page does for a song saved anyway.
   const canPlay = !empty;
@@ -424,9 +448,9 @@ function Editor({
   // The new song made by a save that then failed (its sheet didn't upload), so Save again changes it.
   const made = useRef<string | null>(null);
 
-  const save = useMutation({
-    // `anyway`: saved with the sol-fa's problems, as the person chose (owner's request, 21 November 2026).
-    mutationFn: async (anyway: boolean = false) => {
+  // `anyway`: saved with the sol-fa's problems, as the person chose (owner's request, 21 November 2026).
+  const saveSong = async (anyway: boolean = false) => {
+    {
       const input = {
         title: title.trim(),
         composer: composer.trim(),
@@ -458,7 +482,10 @@ function Editor({
         else if (!from && s.personal) await api.addToRepertoire(s.personal.id, saved.id);
       }
       return saved;
-    },
+    }
+  };
+  const save = useMutation({
+    mutationFn: saveSong,
     onSuccess: async (saved) => {
       // Sent for approval: the song is as it was; its page says the change is waiting.
       if (editing && saved.proposed) {
@@ -483,6 +510,12 @@ function Editor({
       if (saved.accompaniment_followed?.changed) await queryClient.invalidateQueries({ queryKey: ['accompaniment', saved.id] });
       // Home's rows play the music they were given: the new notes, not the old.
       void queryClient.invalidateQueries({ queryKey: ['home'] });
+      // Checking the whole sheet: still here, to check on and publish.
+      if (checking) {
+        await sheet.refetch();
+        setSavedNote('Saved. Lines changed are checked again when you publish.');
+        return;
+      }
       const home = { pathname: '/song/[id]', params: { id: saved.id } } as const;
       // An edit goes back to the song's page it came from (fetched afresh), so Back from there leaves the song;
       // from Write it, step 1 is under this page: both make way for the song. A song from Many sheets at once goes
@@ -521,6 +554,48 @@ function Editor({
   const problems = !empty && parsed.errors.length > 0;
   const blocked = !title.trim() || problems;
   const why = !title.trim() ? `Give the song a title to save it${details ? ', at the top' : ': tap Change at the top'}.` : null;
+  // Checking the whole sheet: changes not saved yet (Publish saves them first), what's checked, and Publish.
+  const dirty =
+    editing &&
+    (solfa !== song!.solfa ||
+      title.trim() !== song!.title ||
+      composer.trim() !== song!.composer ||
+      doh !== song!.doh ||
+      time !== song!.time_signature ||
+      JSON.stringify(tags) !== JSON.stringify(song!.tags) ||
+      !!picked ||
+      removeSheet);
+  const sheetLines = sheet.data?.lines ?? [];
+  const savedChecks = checking ? wholeChecks(song!.solfa, sheetLines) : [];
+  const checkedLines = new Set(sheetLines.filter((l) => l.checked && l.checked.text === savedChecks.find((c) => c.line === l.line)?.text).map((l) => l.line));
+  const savedVerses = checking ? versesBlock(song!.solfa) : null;
+  const toCheck = sheetLines.length + (savedVerses ? 1 : 0);
+  const checkedCount = checkedLines.size + (savedVerses && sheet.data?.verses?.text === savedVerses ? 1 : 0);
+  const live = song?.review === 'approved' && song?.audience === 'everyone';
+  const publish = useMutation({
+    mutationFn: async () => {
+      const text = dirty ? (await saveSong(false)).solfa : song!.solfa;
+      const { lines } = await api.sheetLines(song!.id);
+      await api.approveSong(song!.id, wholeChecks(text, lines));
+    },
+    onSuccess: async () => {
+      await Promise.all(['admin-songs', 'me', 'songs', 'home', 'repertoire'].map((k) => queryClient.invalidateQueries({ queryKey: [k] })));
+      await queryClient.invalidateQueries({ queryKey: ['song', song!.id] });
+      if (router.canGoBack()) router.back();
+      else router.replace('/admin');
+    },
+  });
+  const wholeSheet = checking ? (
+    <WholeSheet
+      songId={song!.id}
+      text={solfa}
+      lines={sheetLines}
+      checked={checkedLines}
+      hasSheet={!!song!.sheet_key}
+      sheetType={song!.sheet_type}
+      loading={sheet.isPending}
+    />
+  ) : null;
   // The scanned sheet, attached as it came: said so, and it can be opened to see it.
   const scannedSheet = !!picked && picked === draft?.sheet;
   const viewSheet = () => {
@@ -532,6 +607,7 @@ function Editor({
   return (
     <Page
       scroll={following.scroll}
+      side={checking && wide ? wholeSheet : undefined}
       footer={withUndo(
         asText ? (
           withKeys ? (
@@ -554,9 +630,11 @@ function Editor({
     >
       <TopBar
         back
-        title={editing ? 'Edit song' : written ? 'Write the music' : draft && !pasted ? 'Save the scanned song' : 'Add a song'}
+        title={checking ? 'Check the whole sheet' : editing ? 'Edit song' : written ? 'Write the music' : draft && !pasted ? 'Save the scanned song' : 'Add a song'}
         subtitle={
-          editing
+          checking
+            ? [song!.title, toCheck ? `${checkedCount} of ${toCheck} lines checked` : null].filter(Boolean).join(' · ')
+            : editing
             ? song!.title
             : written
               ? 'Each part in its own row, with the sol-fa keys. Every bar is checked as you go.'
@@ -570,6 +648,12 @@ function Editor({
         }
       />
       {written ? <Steps at={2} names={WRITE_STEPS} /> : null}
+      {checking && !wide ? (
+        <View style={styles.wrap}>
+          <Chip label="The sol-fa" on={checkView === 'solfa'} onPress={() => setCheckView('solfa')} />
+          <Chip label="The original sheet" on={checkView === 'sheet'} onPress={() => setCheckView('sheet')} />
+        </View>
+      ) : null}
 
       <Card>
         <View style={styles.headRow}>
@@ -592,7 +676,7 @@ function Editor({
             kind="ghost"
             label={details ? 'Done' : 'Change'}
             onPress={() => setDetails(!details)}
-            accessibilityLabel={details ? 'Done with the song’s details' : 'Change the title, key or time'}
+            accessibilityLabel={details ? 'Done with the song’s details' : 'Change the title, key, time or vocal arrangement'}
           />
         </View>
         {details ? (
@@ -615,6 +699,21 @@ function Editor({
                 ))}
               </View>
             </View>
+            <View style={styles.group}>
+              <Text style={styles.label}>Vocal arrangement</Text>
+              <View style={styles.wrap}>
+                {VOICES.map((v) => (
+                  <Chip key={v} label={v === 'Solo' ? 'Solo, any voice' : v} on={voicesChosen === v} onPress={() => setTags(withVoices(tags, voicesChosen === v ? null : v))} />
+                ))}
+              </View>
+              <Body muted>
+                {voicesChosen
+                  ? 'Tap it again to go back to what its parts say.'
+                  : voicesFound
+                    ? `Its parts say ${voicesFound.toLowerCase()}. Choose another if it’s sung another way.`
+                    : 'Who sings it, so people searching can find it.'}
+              </Body>
+            </View>
           </>
         ) : (
           <View style={styles.wrap}>
@@ -626,10 +725,18 @@ function Editor({
             <View style={styles.fact}>
               <Text style={styles.factText}>{time}</Text>
             </View>
+            {voicesShown ? (
+              <View style={styles.fact}>
+                <Text style={styles.factText}>{voicesShown}</Text>
+              </View>
+            ) : null}
           </View>
         )}
       </Card>
 
+      {checking && !wide && checkView === 'sheet' ? (
+        wholeSheet
+      ) : (
       <Card>
         <View style={styles.headRow}>
           <Kicker>The music</Kicker>
@@ -763,6 +870,7 @@ function Editor({
         ) : null}
         <SolfaCheck parsed={parsed} empty={empty} />
       </Card>
+      )}
 
       <Card>
         <Kicker>Before you save</Kicker>
@@ -877,6 +985,21 @@ function Editor({
           <Body>Fix the sol-fa problems above, or save it as it is. It may not play quite right until they’re fixed, and anyone who can edit it can fix it later.</Body>
           <Button small kind="ghost" label="Save anyway" onPress={() => save.mutate(true)} busy={save.isPending && !!save.variables} style={{ alignSelf: 'flex-start' }} />
         </Card>
+      ) : null}
+      {checking && savedNote && !dirty ? <Body muted style={{ textAlign: 'center' }}>{savedNote}</Body> : null}
+      {checking && !live ? (
+        <Card tone="sand">
+          <Kicker>Publish</Kicker>
+          <Body>
+            {dirty ? 'Your changes are saved first. Then it ' : 'It '}goes live for everyone, with{' '}
+            {toCheck ? `every line of the sheet${savedVerses ? ', the verses' : ''} and its accompaniment, if it has one,` : 'its accompaniment, if it has one,'} checked by you as{' '}
+            {dirty ? 'you’ve changed it' : 'it is now'}.
+          </Body>
+          {publish.error ? <ErrorText message={publish.error.message} /> : null}
+          <Button label="Publish" onPress={() => publish.mutate()} busy={publish.isPending} disabled={blocked || save.isPending} style={styles.big} />
+        </Card>
+      ) : checking && live ? (
+        <Body muted style={{ textAlign: 'center' }}>It’s live for everyone.</Body>
       ) : null}
 
       {editing ? (

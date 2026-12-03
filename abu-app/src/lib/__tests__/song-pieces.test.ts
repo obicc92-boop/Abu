@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { barsBefore, musicAtLine, sectionAbove, sectionOf, songPieces, withKeyBefore, withSectionBefore, withNewLine, withoutLine, withoutTextLine, withRow, withRowPart, withWordsRow } from '../song-pieces';
+import { barsBefore, musicAtLine, sectionAbove, sectionOf, songPieces, versesBlock, wholeChecks, withKeyBefore, withSectionBefore, withNewLine, withoutLine, withoutTextLine, withRow, withRowPart, withWordsRow } from '../song-pieces';
 
 const SONG = `title: Morning Song
 [Verse]
@@ -119,5 +119,32 @@ describe('The line of music at a line of the text', () => {
     expect(musicAtLine(pieces, 6)).toBe(music[1]);
     expect(musicAtLine(pieces, 40)).toBe(music[1]);
     expect(musicAtLine(songPieces('title: Empty'), 0)).toBe(-1);
+  });
+});
+
+describe('Check the whole sheet', () => {
+  // The owner, 3 December 2026: the admin checks the whole song at once and publishes; each line with a sheet is
+  // checked as Check line by line checks it.
+  const LINE_1 = 'S  d :r /m :f | s :- /- :- |\nW  Sing to the Lord, sing';
+  const LINE_2 = 'S  m :r /d :- | r :- /- :- |\nW  Al-le-lu-ia, A-men';
+  const VERSES = '[Verses]\nSing to the Lord, sing on,\nAlleluia, Amen.';
+  const TEXT = `title: Sing\n[Verse]\n${LINE_1}\n\nDoh is G\n${LINE_2}\n\n${VERSES}\n\n`;
+
+  it('checks each line of music in its place, and the verses after the first as line 0', () => {
+    expect(versesBlock(TEXT)).toBe(VERSES);
+    expect(wholeChecks(TEXT, [{ line: 1 }, { line: 2 }])).toEqual([
+      { line: 1, text: LINE_1 },
+      { line: 2, text: LINE_2 },
+      { line: 0, text: VERSES },
+    ]);
+  });
+
+  it('checks a sheet’s line with no line of music left to pair as part of the whole song', () => {
+    const one = `${LINE_1}\n`;
+    expect(versesBlock(one)).toBeNull();
+    expect(wholeChecks(one, [{ line: 1 }, { line: 2 }])).toEqual([
+      { line: 1, text: LINE_1 },
+      { line: 2, text: one },
+    ]);
   });
 });

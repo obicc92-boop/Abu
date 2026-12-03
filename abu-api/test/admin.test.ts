@@ -188,6 +188,39 @@ describe('Songs with their original sheet line by line', () => {
     expect(await env.SHEETS.get(lines[0].key)).toBeNull();
   });
 
+  it('go live from Check the whole sheet, every line, the verses and the accompaniment checked at once', async () => {
+    // The owner, 3 December 2026: "another check by the Admin whereby he can have a full view of the solfa sheet…
+    // The page can also have publish button so that the Admin can publish from there."
+    const { emeka, group, admin } = await choir();
+    const song = (await send<Song>('/songs', 'POST', emeka.cookie, { title: 'Whole sheet', solfa: TWO_LINES, shared_from_group: group.id, audience: 'everyone' })).body;
+    for (const line of [1, 2]) {
+      await env.DB.prepare('insert into song_line_sheets (song_id, line, sheet_key, width, height) values (?, ?, ?, 1600, 400)').bind(song.id, line, `lines/${song.id}/${line}.png`).run();
+    }
+    await env.DB.prepare(`insert into song_accompaniments (song_id, source, label, instrument, notes) values (?, 'score', 'Organ', 'organ', '[]')`).bind(song.id).run();
+    const approve = (whole: unknown, cookie = admin.cookie) => send<{ error?: string }>(`/admin/songs/${song.id}/approve`, 'POST', cookie, { whole });
+    const checks = async () => (await env.DB.prepare('select line, checked_by from song_line_checks where song_id = ? order by line').bind(song.id).all<{ line: number; checked_by: string }>()).results;
+    const review = async () => (await env.DB.prepare('select review from songs where id = ?').bind(song.id).first<{ review: string }>())!.review;
+    const adminId = (await send<{ profile: { id: string } }>('/me', 'GET', admin.cookie)).body.profile.id;
+
+    // A line as the song no longer has it: nothing checked at all.
+    expect((await approve([{ line: 1, text: LINE_1 }, { line: 2, text: 'S  d :d |' }, { line: 0, text: VERSES }])).status).toBe(409);
+    expect(await checks()).toEqual([]);
+    // Not every line: what was given is checked, but it isn't live.
+    expect((await approve([{ line: 1, text: LINE_1 }])).body.error).toContain('2 of 4 checked');
+    expect(await review()).toBe('pending');
+    // Nor a line without a sheet, nor from someone who isn't an admin, nor what isn't a list of lines.
+    expect((await approve([{ line: 3, text: LINE_1 }])).status).toBe(404);
+    expect((await approve([{ line: 1, text: LINE_1 }, { line: 2, text: LINE_2 }, { line: 0, text: VERSES }], emeka.cookie)).status).toBe(403);
+    expect((await approve('everything')).status).toBe(400);
+
+    // Every line and the verses: each checked by the admin as it is now, the organ too, and live.
+    expect((await approve([{ line: 1, text: LINE_1 }, { line: 2, text: LINE_2 }, { line: 0, text: VERSES }])).status).toBe(200);
+    expect((await checks()).map((c) => c.line)).toEqual([0, 1, 2]);
+    expect(new Set((await checks()).map((c) => c.checked_by))).toEqual(new Set([adminId]));
+    expect((await env.DB.prepare('select checked_by from song_accompaniments where song_id = ?').bind(song.id).first<{ checked_by: string }>())!.checked_by).toBe(adminId);
+    expect(await review()).toBe('approved');
+  });
+
   it('come with a scanned song as it is saved, its lines’ pictures put by whoever can edit it, until it is live', async () => {
     const { emeka, tobi, group, admin } = await choir();
     await send('/me', 'GET', admin.cookie);

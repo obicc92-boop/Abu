@@ -6,5 +6,8 @@ export const TAG_GROUPS: { label: string; tags: string[] }[] = [
   { label: 'Kind', tags: ['Hymn', 'Anthem', 'Chorus', 'Highlife'] },
 ];
 
-/** The tags offered as quick filters in the library. */
-export const FILTER_TAGS = ['Entrance', 'Offertory', 'Communion', 'Thanksgiving', 'Christmas', 'Easter', 'Igbo', 'Yoruba', 'English', 'Latin', 'Hymn'];
+/**
+ * The tags offered as quick filters in the library, and who sings it (the owner, 3 December 2026: the vocal
+ * arrangements help whoever is searching; "Solo" finds every solo, src/solfa/voices.ts).
+ */
+export const FILTER_TAGS = ['Entrance', 'Offertory', 'Communion', 'Thanksgiving', 'Christmas', 'Easter', 'Igbo', 'Yoruba', 'English', 'Latin', 'Hymn', 'Choir', 'Solo', 'Duet', 'Trio'];

@@ -41,6 +41,30 @@ describe('The library', () => {
     expect((await send<Song[]>('/songs?tag=igbo', 'GET', undefined)).body.map((s) => s.id)).toEqual(['ekele']);
     expect((await send<Song[]>('/songs?playable=1', 'GET', undefined)).body.length).toBeGreaterThanOrEqual(3);
   });
+
+  it('keeps who sings each song, from its parts or as chosen, to search and filter by', async () => {
+    // The owner, 3 December 2026: "It helps whoever is searching, if the song is also described according to the
+    // vocal arrangements. Eg: solo, duet, trio, choir."
+    const ada = await signUp('Ada Okafor');
+    const SATB = 'S  d :r |m :- |\nA  d :d |d :- |\nT  m :f |s :- |\nB  d :d |d :- |';
+    const save = async (title: string, solfa: string, tags: string[] = []) =>
+      (await send<Song & { voices: string | null }>('/songs', 'POST', ada.cookie, { title, solfa, tags, audience: 'me' })).body;
+    const choir = await save('Four parts', SATB);
+    const solo = await save('For a tenor', 'T  d :r |m :- |');
+    const withSolo = await save('With a bass solo', `SoloB  s :s |s :- |\n${SATB}`);
+    const quartet = await save('For four singers', SATB, ['Hymn', 'Quartet']);
+    expect([choir.voices, solo.voices, withSolo.voices, quartet.voices]).toEqual(['Choir', 'Tenor solo', 'Choir with bass solo', 'Quartet']);
+
+    const found = async (q: string) => (await send<Song[]>(`/songs?${q}`, 'GET', ada.cookie)).body.map((s) => s.id).filter((id) => [choir.id, solo.id, withSolo.id, quartet.id].includes(id));
+    expect(await found('q=tenor%20solo')).toEqual([solo.id]);
+    expect((await found('tag=Solo')).sort()).toEqual([solo.id, withSolo.id].sort());
+    expect((await found('tag=choir')).sort()).toEqual([choir.id, withSolo.id].sort());
+    expect(await found('tag=Quartet')).toEqual([quartet.id]);
+
+    // Chosen no more: its parts say again. And a part added changes what they say.
+    expect((await send<{ voices: string }>(`/songs/${quartet.id}`, 'PATCH', ada.cookie, { tags: ['Hymn'] })).body.voices).toBe('Choir');
+    expect((await send<{ voices: string }>(`/songs/${solo.id}`, 'PATCH', ada.cookie, { solfa: 'T  d :r |m :- |\nB  d :d |d :- |' })).body.voices).toBe('Duet');
+  });
 });
 
 describe('Sharing and editing songs', () => {

@@ -128,6 +128,11 @@ interface ScoreProps {
   chords?: { beat: number; name: string }[] | null;
   /** The words under the notes drawn faint: a later verse is being sung (its words are shown apart). */
   lyricsFaint?: boolean;
+  /**
+   * The number of the first bar here, where the score is part of a song (a line checked on its own): its bars are
+   * numbered on from it, as the song numbers them.
+   */
+  firstBar?: number;
 }
 
 /**
@@ -154,6 +159,7 @@ export function Score({
   chords = null,
   lyricsFaint = false,
   tempo = 84,
+  firstBar = 1,
 }: ScoreProps) {
   const { scheme, colors } = useTheme();
   const big = theme !== 'player';
@@ -196,6 +202,10 @@ export function Score({
     return flags;
   }, [flagProblems, song.errors, systems, bars]);
   const pickedBar = tappable && picked !== null ? Object.values(barsOf).flat().find((b) => b.bar === picked) : undefined;
+  // Every bar numbered over it, small, as a staff score numbers its lines (the owner, 3 December 2026: "let each of
+  // the solfa bar has a number at a convenient position that doesn't affect seeing the solfa notes"): from the first
+  // bar that starts on each line.
+  const firstOf = (s: { start: number }) => (bars.find((b) => b.from >= s.start - 1e-6)?.bar ?? 1) + firstBar - 1;
   // The latest actions, for a screen reader's action on a bar (the lines don't draw again for a new set of them).
   const actions = useRef(barActions);
   useEffect(() => {
@@ -328,6 +338,12 @@ export function Score({
                 beatsPerBar={bpb}
                 chords={chordsOf(s)}
                 lyricsFaint={lyricsFaint}
+                numbers={{
+                  first: firstOf(s),
+                  picked: here ? here.bar + firstBar - 1 : null,
+                  onBar: tappable ? (n) => onBar(n - firstBar + 1) : undefined,
+                  small: true,
+                }}
               />
               {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} marks={barMarkings(song, here.from, here.to)} /> : null}
             </View>
@@ -666,8 +682,12 @@ interface SystemProps {
   placeholders?: { notes: string; words: string };
   /** Bars that don't add up, row by row (see RowFlags). */
   flags?: (RowFlags | null)[];
-  /** The bars' numbers over the line: the first one's, the one picked, and, to make them pills to tap (to play from a bar), what a tap does. */
-  numbers?: { first: number; picked: number | null; onBar?(bar: number): void } | null;
+  /**
+   * The bars' numbers over the line: the first one's, the one picked, and, to make them pills to tap (to play from a
+   * bar), what a tap does. `small`: just the numbers, small and faint, as a score being read has them (a tap picks the
+   * bar, as a tap on its notes does).
+   */
+  numbers?: { first: number; picked: number | null; onBar?(bar: number): void; small?: boolean } | null;
   /** For a screen reader: which line ("line 2"). */
   label?: string;
 }
@@ -739,7 +759,7 @@ const System = memo(function System(props: SystemProps) {
     <>
       {numbers && barStarts.length ? (
         // Each bar's number, to tap (to play from it, play it or loop it), in a pill with a play mark.
-        <View style={[styles.line, styles.numbersLine]}>
+        <View style={[styles.line, numbers.small ? styles.numbersSmall : styles.numbersLine]}>
           <View style={{ width: edge.width + edge.gap }} />
           {widthsSpan(widths, 0, barStarts[0]) > 0 ? <View style={{ flex: widthsSpan(widths, 0, barStarts[0]) }} /> : null}
           {barStarts.map((at, k) => {
@@ -748,7 +768,19 @@ const System = memo(function System(props: SystemProps) {
             const { onBar: tap } = numbers;
             return (
               <View key={at} style={{ flex: Math.max(1, widthsSpan(widths, at, barStarts[k + 1] ?? widths.length)), minWidth: 0, alignItems: 'flex-start' }}>
-                {tap ? (
+                {numbers.small ? (
+                  // Small and faint, just after the bar line, over the rows: never over a note.
+                  <Pressable
+                    onPress={tap ? () => tap(bar) : undefined}
+                    disabled={!tap}
+                    accessibilityRole={tap ? 'button' : 'text'}
+                    accessibilityLabel={`Bar ${bar}`}
+                    accessibilityState={tap ? { selected: on } : undefined}
+                    hitSlop={tap ? { top: 6, bottom: 4, left: 6, right: 10 } : undefined}
+                  >
+                    <Text style={[styles.barNumber, { color: on ? palette.heading : palette.faint, fontSize: big ? 12 : 10, lineHeight: big ? 15 : 13 }]}>{bar}</Text>
+                  </Pressable>
+                ) : tap ? (
                   <Pressable
                     onPress={() => tap(bar)}
                     accessibilityRole="button"
@@ -1540,6 +1572,8 @@ const styles = StyleSheet.create({
   markTempoChange: { fontFamily: fonts.bold, fontStyle: 'italic' },
   unseen: { opacity: 0 },
   numbersLine: { minHeight: 26, alignItems: 'center', marginBottom: 1 },
+  numbersSmall: { alignItems: 'flex-end', marginBottom: 1 },
+  barNumber: { fontFamily: fonts.bold, paddingLeft: 3 },
   wholeFlag: { borderBottomWidth: 2 },
   flagged: { borderBottomWidth: 2, borderRadius: 3 },
   // Over the bar's opening bar line, clear of its first note.

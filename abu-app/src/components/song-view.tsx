@@ -9,7 +9,7 @@ import { partLevel } from '@/audio/engine';
 import { useSongPage } from '@/audio/now-playing';
 import { DEMO_SONGS, type DemoSong } from '@/data/demo-songs';
 import { barAt, rangeLabel, songBars } from '@/score/bars';
-import { ACC_PART, accName, accompanimentEvents, accompanimentOnly, chordNames, KEY_NAMES, mod12, parseSolfa, songChords } from '@/solfa';
+import { ACC_PART, accName, accompanimentEvents, accompanimentOnly, chordNames, KEY_NAMES, mod12, parseSolfa, songChords, songVoices } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -170,7 +170,8 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
     <SafeAreaView style={styles.page} edges={['top', 'left', 'right']}>
       <TopBar
         title={song.title}
-        subtitle={[song.composer, `Doh is ${keyName}`, parsed.meta.time].filter(Boolean).join(' · ')}
+        // Who sings it, as the library searches it ("Choir", "Tenor solo"): kept with the song, else from its parts.
+        subtitle={[song.composer, apiSong?.voices ?? songVoices(parsed.parts, song.tags ?? []), `Doh is ${keyName}`, parsed.meta.time].filter(Boolean).join(' · ')}
         cover={{ id: song.id, title: song.title, cover: apiSong?.cover_key, solfa: song.solfa }}
         playing={p.playing}
       />

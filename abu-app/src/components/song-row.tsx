@@ -1,6 +1,6 @@
 /**
  * A song in a list: its cover (colleagues' request, 25 November 2026: songs with pictures, as music apps list them;
- * a drawn one without), title, composer, key and time. Opens the player.
+ * a drawn one without), title, composer, who sings it ("Choir", "Tenor solo"), key and time. Opens the player.
  */
 import { Link } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -19,6 +19,8 @@ export interface SongSummary {
   doh: number;
   time: string;
   playable: boolean;
+  /** Who sings it, if known ("Choir", "Tenor solo"). */
+  voices?: string | null;
   /** Its cover picture's key, if it has one. */
   cover?: string | null;
 }
@@ -34,7 +36,7 @@ export function SongRow({ song, note }: { song: SongSummary; note?: string }) {
             {song.title}
           </Text>
           <Text style={styles.small} numberOfLines={1}>
-            {[song.composer, song.playable ? `Doh is ${KEY_NAMES[song.doh]}` : 'sheet only', song.playable ? song.time : null].filter(Boolean).join(' · ')}
+            {[song.composer, song.voices, song.playable ? `Doh is ${KEY_NAMES[song.doh]}` : 'sheet only', song.playable ? song.time : null].filter(Boolean).join(' · ')}
           </Text>
         </View>
         {note ? (

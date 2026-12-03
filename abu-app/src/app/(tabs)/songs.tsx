@@ -19,6 +19,7 @@ import { Body, Chip, Loading, Page, TopBar } from '@/components/ui';
 import { DEMO_SONGS } from '@/data/demo-songs';
 import { useLibraryAsk } from '@/lib/open-library';
 import { FILTER_TAGS } from '@/lib/tags';
+import { voicesMatch } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -75,7 +76,11 @@ export default function Songs() {
   const q = query.trim().toLowerCase();
   let songs: Song[] = source.data ?? [];
   if (listGroup) {
-    songs = songs.filter((x) => (!q || `${x.title} ${x.composer}`.toLowerCase().includes(q)) && (!tag || x.tags.some((t) => t.toLowerCase() === tag.toLowerCase())));
+    songs = songs.filter(
+      (x) =>
+        (!q || `${x.title} ${x.composer} ${x.voices ?? ''}`.toLowerCase().includes(q)) &&
+        (!tag || x.tags.some((t) => t.toLowerCase() === tag.toLowerCase()) || voicesMatch(x.voices, tag)),
+    );
   }
   // Offline or the API unreachable: the demo songs still work.
   const offline = !!source.error && !listGroup;
@@ -92,7 +97,7 @@ export default function Songs() {
           ref={search}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search title, composer or words"
+          placeholder="Search title, composer, words or voices"
           placeholderTextColor={colors.placeholder}
           style={styles.searchInput}
           accessibilityLabel="Search songs"
@@ -139,7 +144,7 @@ export default function Songs() {
         songs.map((x) => (
           <SongRow
             key={x.id}
-            song={{ id: x.id, title: x.title, composer: x.composer, doh: x.doh, time: x.time_signature, playable: !!x.solfa.trim(), cover: x.cover_key }}
+            song={{ id: x.id, title: x.title, composer: x.composer, doh: x.doh, time: x.time_signature, playable: !!x.solfa.trim(), cover: x.cover_key, voices: x.voices }}
             note={x.group_name ?? undefined}
           />
         ))

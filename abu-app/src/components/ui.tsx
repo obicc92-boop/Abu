@@ -30,6 +30,7 @@ export function Page({
   footer,
   floating,
   scroll,
+  side,
 }: {
   children: ReactNode;
   background?: string;
@@ -38,14 +39,31 @@ export function Page({
   floating?: ReactNode;
   /** The page's ScrollView ref and scroll events, to keep the line being played in sight (`useFollowLine`). */
   scroll?: Pick<ScrollViewProps, 'onScroll' | 'scrollEventThrottle'> & { ref?: Ref<ScrollViewInstance> };
+  /**
+   * Beside the page, on its left, scrolled on its own: on a wide screen, something to compare the page with (Check
+   * the whole sheet: the original sheet beside the sol-fa).
+   */
+  side?: ReactNode;
 }) {
   const colors = useColors();
   const styles = useStyles();
+  const main = (
+    <ScrollView {...scroll} style={styles.page} contentContainerStyle={[styles.body, floating ? styles.bodyUnderFloating : null]} keyboardShouldPersistTaps="handled">
+      {children}
+    </ScrollView>
+  );
   return (
     <SafeAreaView style={[styles.page, { backgroundColor: background ?? colors.sand }]} edges={edges ?? ['top', 'left', 'right']}>
-      <ScrollView {...scroll} style={styles.page} contentContainerStyle={[styles.body, floating ? styles.bodyUnderFloating : null]} keyboardShouldPersistTaps="handled">
-        {children}
-      </ScrollView>
+      {side ? (
+        <View style={styles.split}>
+          <ScrollView style={[styles.side, { borderColor: colors.line }]} contentContainerStyle={styles.sideBody}>
+            {side}
+          </ScrollView>
+          {main}
+        </View>
+      ) : (
+        main
+      )}
       {footer ? <View style={styles.footer}>{footer}</View> : null}
       {floating}
     </SafeAreaView>
@@ -325,6 +343,9 @@ const useStyles = makeStyles((colors) => ({
   footer: { backgroundColor: colors.sand, borderTopWidth: 1, borderColor: colors.line },
   body: { padding: 16, paddingBottom: 32, gap: 14, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   bodyUnderFloating: { paddingBottom: 96 },
+  split: { flex: 1, flexDirection: 'row' },
+  side: { flex: 1, maxWidth: 760, borderRightWidth: 1 },
+  sideBody: { padding: 16, paddingBottom: 32, gap: 12 },
   topbar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 2 },
   // Round, as Suno's icon buttons are.
   back: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },

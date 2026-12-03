@@ -87,6 +87,35 @@ export async function checkLine(db: D1Database, me: string, songId: string, line
     .run();
 }
 
+/**
+ * An admin's check of the whole song at once, on Check the whole sheet (the owner, 3 December 2026: "another check by
+ * the Admin whereby he can have a full view of the solfa sheet and also from there edit… The page can also have
+ * publish button"): each line with a sheet, as its text is now (`lines`: each line's text as the page drew it, line 0
+ * the verses after the first), and the accompaniment if it has one, checked by them in one go, before it's put live.
+ * Each text must still be the song's, as for one line; nothing is checked unless all of it can be.
+ */
+export async function checkWhole(db: D1Database, me: string, songId: string, lines: { line: number; text: string }[]): Promise<void> {
+  const song = await db.prepare('select solfa from songs where id = ?').bind(songId).first<{ solfa: string }>();
+  if (!song) throw notFound('That song doesn’t exist.');
+  const sheet = await db.prepare('select line from song_line_sheets where song_id = ?').bind(songId).all<{ line: number }>();
+  const pictured = new Set(sheet.results.map((r) => r.line));
+  for (const { line, text } of lines) {
+    if (line === VERSES ? !hasVerses(song.solfa) : !pictured.has(line)) throw notFound('That line has no sheet to check it against.');
+    if (!text.trim() || !song.solfa.includes(text)) throw conflict('The song has changed since it was opened. Open it again.');
+  }
+  await db.batch([
+    ...lines.map(({ line, text }) =>
+      db
+        .prepare(
+          `insert into song_line_checks (song_id, line, text, checked_by, checked_at) values (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           on conflict (song_id, line) do update set text = ?3, checked_by = ?4, checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+        )
+        .bind(songId, line, text, me),
+    ),
+    db.prepare(`update song_accompaniments set checked_by = ?, checked_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where song_id = ?`).bind(me, songId),
+  ]);
+}
+
 export async function uncheckLine(db: D1Database, songId: string, line: number): Promise<void> {
   await db.prepare('delete from song_line_checks where song_id = ? and line = ?').bind(songId, line).run();
 }

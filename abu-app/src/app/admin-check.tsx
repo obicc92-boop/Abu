@@ -37,7 +37,7 @@ import { Verses } from '@/components/verses';
 import { Body, Button, Card, Chip, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
 import { placeCursor } from '@/lib/field-cursor';
 import { applyKey, type Key, type Selection } from '@/lib/solfa-keys';
-import { barsBefore, musicPiece, musicText, songPieces, withRow, type Piece } from '@/lib/song-pieces';
+import { barsBefore, musicPiece, musicText, songPieces, versesBlock as versesOf, withRow, type Piece } from '@/lib/song-pieces';
 import { useUndo } from '@/lib/undo';
 import { tidyNotes } from '@/scan/line-text';
 import { songBars } from '@/score/bars';
@@ -633,6 +633,7 @@ export default function AdminCheckScreen() {
                   song={parsed}
                   activeBeat={player.playing ? player.beat : -1}
                   flagProblems
+                  firstBar={from + 1}
                   barActions={lineBarActions}
                   accompaniment={lineAccOn && lineAcc ? { label: lineAccName, only: lineAccOnly } : null}
                   tempo={player.tempo}
@@ -735,14 +736,3 @@ const useStyles = makeStyles((colors) => ({
   stripZoom: { position: 'absolute', top: 6, right: 8, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center' },
   versesBox: { minHeight: 320, borderWidth: 1.5, borderRadius: 12, padding: 12, fontFamily: fonts.body, fontSize: 15, lineHeight: 22, textAlignVertical: 'top' },
 }));
-
-/** The song's [Verses] block as its text has it (to the next section, or the end), or null. */
-function versesOf(solfa: string): string | null {
-  const lines = solfa.split('\n');
-  const start = lines.findIndex((l) => /^\s*\[verses\]\s*$/i.test(l));
-  if (start < 0) return null;
-  let end = lines.findIndex((l, i) => i > start && /^\s*\[.+\]\s*$/.test(l));
-  if (end < 0) end = lines.length;
-  while (end > start + 1 && !lines[end - 1].trim()) end--;
-  return lines.slice(start, end).join('\n');
-}

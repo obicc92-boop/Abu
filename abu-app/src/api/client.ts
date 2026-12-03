@@ -76,6 +76,8 @@ export interface Song {
   time_signature: string;
   tags: string[];
   solfa: string;
+  /** Who sings it ("Choir", "Tenor solo", "Duet"…): chosen with it or worked out from its parts (src/solfa/voices.ts). */
+  voices?: string | null;
   sheet_key: string | null;
   sheet_type: string | null;
   shared_by: string | null;
@@ -665,7 +667,12 @@ export const api = {
   /** The admin page (admins only): songs waiting, your own not live, said no to, live, and others' kept ones. */
   adminSongs: () => request<AdminQueue>('/admin/songs'),
   /** Live for everyone: a song shared with everyone, or your own. */
-  approveSong: (songId: string) => request<{ ok: true }>(`/admin/songs/${songId}/approve`, { method: 'POST' }),
+  /**
+   * Live for everyone. From Check the whole sheet, `whole`: every line (and the verses after the first, line 0) checked
+   * at once first, each as its text is now (wholeChecks in src/lib/song-pieces.ts), and the accompaniment too.
+   */
+  approveSong: (songId: string, whole?: { line: number; text: string }[]) =>
+    request<{ ok: true }>(`/admin/songs/${songId}/approve`, whole ? json('POST', { whole }) : { method: 'POST' }),
   /** Not live: said no to, or taken down, with a note for whoever shared it. */
   declineSong: (songId: string, note: string | null) => request<{ ok: true }>(`/admin/songs/${songId}/decline`, json('POST', { note })),
   /** A song's original sheet line by line, with the admin's checks, and the check on its verses after the first (admins only). */

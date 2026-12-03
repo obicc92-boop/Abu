@@ -3,7 +3,7 @@
  * repertoire.
  */
 // The same sol-fa reader as the app, so nothing with broken sol-fa is ever saved.
-import { parseSolfa } from '../../../abu-app/src/solfa';
+import { parseSolfa, songVoices, voicesPattern } from '../../../abu-app/src/solfa';
 import { badRequest, forbidden, friendly, notFound } from '../errors';
 import { followCorrection, type AccFollowed } from './acc-follow';
 import { membershipOf, newId, nowIso, requireLeader, requireMember } from './access';
@@ -17,6 +17,11 @@ export interface Song {
   time_signature: string;
   tags: string[];
   solfa: string;
+  /**
+   * Who sings it ("Choir", "Tenor solo", "Duet"…): chosen among its tags, or worked out from its parts on each save
+   * (abu-app/src/solfa/voices.ts). Null for a song not saved since 3 December 2026 nor filled in yet.
+   */
+  voices: string | null;
   /** R2 key and file type of the original sheet, if attached. */
   sheet_key: string | null;
   sheet_type: string | null;
@@ -123,7 +128,7 @@ export interface SongInput {
 export interface SongFilters {
   /** Matches title, composer, or the song's words and sol-fa. */
   query?: string;
-  /** Only songs with this tag, e.g. "Communion" or "Igbo". */
+  /** Only songs with this tag, e.g. "Communion" or "Igbo", or for these voices, e.g. "Choir" or "Solo". */
   tag?: string;
   /** Only songs someone has typed the sol-fa for. */
   playable?: boolean;
@@ -140,12 +145,15 @@ export async function listSongs(db: D1Database, viewer: string | null, filters: 
   const values: unknown[] = [...seen.values];
   const q = filters.query?.trim().replace(/[%_]/g, '');
   if (q) {
-    where.push('(s.title like ? or s.composer like ? or s.solfa like ?)');
-    values.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    // Also who sings it: "tenor solo", "duet", "choir".
+    where.push('(s.title like ? or s.composer like ? or s.solfa like ? or s.voices like ?)');
+    values.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   if (filters.tag?.trim()) {
-    where.push('exists (select 1 from json_each(s.tags) t where t.value = ? collate nocase)');
-    values.push(filters.tag.trim());
+    // A tag, or voices ("Solo" finds every solo, a tenor's or inside a choir piece too).
+    const voices = voicesPattern(filters.tag);
+    where.push(`(exists (select 1 from json_each(s.tags) t where t.value = ? collate nocase)${voices ? ' or s.voices like ?' : ''})`);
+    values.push(filters.tag.trim(), ...(voices ? [voices] : []));
   }
   if (filters.playable) where.push(`length(trim(s.solfa)) > 0`);
   const limit = Math.min(Math.max(filters.limit ?? 100, 1), 200);
@@ -162,6 +170,11 @@ export async function getSong(db: D1Database, songId: string, viewer: string | n
   const row = await db.prepare(`${SELECT} where s.id = ? and ${seen.sql}`).bind(songId, ...seen.values).first<SongRow>();
   if (!row) throw notFound('That song doesn’t exist, or it isn’t shared with you.');
   return toSong(row);
+}
+
+/** Who sings a song, from its sol-fa's parts and the voices chosen among its tags (see `Song.voices`). */
+export function voicesOf(song: Pick<Song, 'solfa' | 'time_signature' | 'doh' | 'tags'>): string | null {
+  return songVoices(parseSolfa(song.solfa, { time: song.time_signature, key: song.doh }).parts, song.tags);
 }
 
 /** Checks who a song is for: "My group" needs the group it's shared from. */
@@ -206,8 +219,8 @@ export async function shareSong(db: D1Database, me: string, input: SongInput & {
   try {
     await db
       .prepare(
-        `insert into songs (id, title, composer, doh, time_signature, tags, solfa, shared_by, shared_from_group, audience, updated_by, review, reviewed_by, reviewed_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into songs (id, title, composer, doh, time_signature, tags, solfa, voices, shared_by, shared_from_group, audience, updated_by, review, reviewed_by, reviewed_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -217,6 +230,7 @@ export async function shareSong(db: D1Database, me: string, input: SongInput & {
         song.time_signature,
         JSON.stringify(song.tags),
         song.solfa,
+        voicesOf(song),
         me,
         input.shared_from_group ?? null,
         audience,
@@ -371,7 +385,7 @@ export async function saveSong(db: D1Database, by: string, current: Song, next: 
   const newlyApproved = review === 'approved' && current.review !== 'approved';
   const update = db
     .prepare(
-      `update songs set title = ?, composer = ?, doh = ?, time_signature = ?, tags = ?, solfa = ?, audience = ?, updated_at = ?, updated_by = ?,
+      `update songs set title = ?, composer = ?, doh = ?, time_signature = ?, tags = ?, solfa = ?, voices = ?, audience = ?, updated_at = ?, updated_by = ?,
          review = ?, review_note = ?, reviewed_by = ?, reviewed_at = ? where id = ?`,
     )
     .bind(
@@ -381,6 +395,7 @@ export async function saveSong(db: D1Database, by: string, current: Song, next: 
       next.time_signature,
       JSON.stringify(next.tags),
       next.solfa,
+      voicesOf(next),
       audience,
       now,
       changed ? me : current.updated_by,

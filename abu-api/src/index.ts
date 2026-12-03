@@ -60,7 +60,7 @@ import {
 } from './domain/attendance';
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
 import { checkAccompaniment, getAccompaniment, putAccompaniment, removeAccompaniment } from './domain/accompaniment';
-import { checkLine as checkSheetLine, LINE_KINDS, lineSheetKeys, putLineSheet, sheetCheck, uncheckLine, type LineKind } from './domain/line-checks';
+import { checkLine as checkSheetLine, checkWhole, LINE_KINDS, lineSheetKeys, putLineSheet, sheetCheck, uncheckLine, type LineKind } from './domain/line-checks';
 import {
   chatDetails,
   deleteMessage,
@@ -264,6 +264,15 @@ async function body(c: { req: { json: () => Promise<unknown> } }): Promise<Recor
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 const text = (b: Record<string, unknown>, key: string): string | undefined => (typeof b[key] === 'string' ? (b[key] as string) : undefined);
+/** The lines of a whole-sheet check: [{ line, text }], a line counted from 1 (0: the verses after the first). */
+function wholeLines(v: unknown): { line: number; text: string }[] {
+  if (!Array.isArray(v) || v.length > 500) throw badRequest('Which lines were checked?');
+  return v.map((x) => {
+    const r = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    if (typeof r.line !== 'number' || !Number.isInteger(r.line) || r.line < 0 || typeof r.text !== 'string') throw badRequest('Which lines were checked?');
+    return { line: r.line, text: r.text };
+  });
+}
 const flag = (b: Record<string, unknown>, key: string): boolean | undefined => (typeof b[key] === 'boolean' ? (b[key] as boolean) : undefined);
 /** A voice part, or null for "not set" / "I don't sing". */
 function part(b: Record<string, unknown>): string | null {
@@ -687,6 +696,10 @@ const adminOnly = createMiddleware<App>(async (c, next) => {
 });
 app.get('/admin/songs', adminOnly, async (c) => c.json(await adminQueue(c.env.DB, c.get('userId'))));
 app.post('/admin/songs/:id/approve', adminOnly, async (c) => {
+  // From Check the whole sheet: every line, the verses and the accompaniment checked at once first, each line's text as
+  // the page drew it ({ whole: [{ line, text }] }; src/domain/line-checks.ts `checkWhole`).
+  const whole = (await body(c)).whole;
+  if (whole !== undefined) await checkWhole(c.env.DB, c.get('userId'), c.req.param('id'), wholeLines(whole));
   await approveSong(c.env.DB, c.get('userId'), c.req.param('id'));
   // Live without a cover: one made by AI, after the answer has gone (src/auto-covers.ts).
   if (c.env.AUTO_COVERS === 'on') c.executionCtx.waitUntil(autoCoverSong(c.env, c.req.param('id')).catch((e) => console.error('auto covers:', e)));

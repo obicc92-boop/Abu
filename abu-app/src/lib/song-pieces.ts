@@ -232,3 +232,33 @@ export function barsBefore(pieces: Piece[]): number[] {
 export function musicText(text: string, p: Extract<Piece, { kind: 'music' }>): string {
   return text.split('\n').slice(p.from, p.to).join('\n');
 }
+
+/** The song's [Verses] block as its text has it (its verses after the first, shown under the score), if it has one. */
+export function versesBlock(text: string): string | null {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => /^\s*\[verses\]\s*$/i.test(l));
+  if (start < 0) return null;
+  let end = lines.findIndex((l, i) => i > start && /^\s*\[.+\]\s*$/.test(l));
+  if (end < 0) end = lines.length;
+  while (end > start + 1 && !lines[end - 1].trim()) end--;
+  return lines.slice(start, end).join('\n');
+}
+
+/**
+ * What Check the whole sheet's Publish checks (abu-api `checkWhole`): each line with a sheet as Check line by line
+ * checks it, the line of music in its place (counting from 1) as the text has it now, or the whole song where the
+ * sheet has a line with no line of music left to pair with it (checked as part of the whole); and the verses after
+ * the first as line 0, if the song has them.
+ */
+export function wholeChecks(text: string, lines: readonly { line: number }[]): { line: number; text: string }[] {
+  const music = songPieces(text).filter((p): p is Extract<Piece, { kind: 'music' }> => p.kind === 'music');
+  const verses = versesBlock(text);
+  return [
+    ...lines.map(({ line }) => {
+      const piece = music[line - 1];
+      const own = piece ? musicText(text, piece) : '';
+      return { line, text: own.trim() ? own : text };
+    }),
+    ...(verses ? [{ line: 0, text: verses }] : []),
+  ];
+}

@@ -124,6 +124,8 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
   const lined = song.sheet_lines > 0;
   const allChecked = song.lines_checked >= song.sheet_lines;
   const canCheck = lined && (list === 'waiting' || list === 'yours' || list === 'declined');
+  // The whole song at once, its sheet beside it, to change anything and publish (src/app/song-editor.tsx, ?check=1).
+  const canCheckWhole = list === 'waiting' || list === 'yours' || list === 'declined';
   const canApprove = (list === 'waiting' || list === 'yours' || list === 'declined') && (!lined || allChecked);
   const canDecline = list === 'waiting' || list === 'live';
   const busy = approve.isPending || decline.isPending;
@@ -167,7 +169,7 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
             <Button small kind="ghost" label="Cancel" onPress={() => setSaying(false)} />
           </View>
         </View>
-      ) : canApprove || canDecline || canCheck ? (
+      ) : canApprove || canDecline || canCheck || canCheckWhole ? (
         <View style={styles.actions}>
           {canCheck ? (
             <Button
@@ -176,6 +178,9 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
               label={allChecked ? 'Look again' : 'Check line by line'}
               onPress={() => router.push({ pathname: '/admin-check', params: { id: song.id } })}
             />
+          ) : null}
+          {canCheckWhole ? (
+            <Button small kind="ghost" label="Check the whole sheet" onPress={() => router.push({ pathname: '/song-editor', params: { id: song.id, check: '1' } })} />
           ) : null}
           {canApprove ? <Button small label="Put live" busy={approve.isPending} disabled={busy} onPress={() => approve.mutate()} /> : null}
           {canDecline ? <Button small kind="ghost" label={list === 'live' ? 'Take down' : 'Say no'} disabled={busy} onPress={() => setSaying(true)} /> : null}
