@@ -33,7 +33,7 @@ import {
   type Segment,
 } from '@/solfa';
 
-import { articulation, type Articulation, type NotePlay } from './articulation';
+import { NOTE_LENGTH, articulation, type Articulation, type NotePlay } from './articulation';
 import {
   FULL_LOUDNESS,
   loudnessCurve,
@@ -54,6 +54,15 @@ export const TICK_MS = 25;
 export const LOOKAHEAD_S = 0.2;
 /** Gap between pressing play and the first note. */
 export const START_DELAY_S = 0.08;
+/**
+ * The sol-fa voice (sung-names.ts) sings each name's consonant before its beat and its vowel on it, as a singer does
+ * (the owner, 3 December 2026: "friction in the pronounciation and sharp S sound for soh and t"; the s had hissed on the
+ * beat with the vowel after it): at most this early (the recordings' s is 0.1 s: scripts/sounds/solfa/clean.py), so
+ * notes are scheduled and a play started that much further ahead.
+ */
+export const NAME_LEAD_S = 0.12;
+/** A sung name's vowel holds to the end of its note, fading over this into the next name's consonant (at most a third of it). */
+export const NAME_FADE_S = 0.08;
 /**
  * How long a play waits for the sound chosen (and the accompaniment's) to be ready before its first note, in seconds
  * (the owner, 2 December 2026: "sometimes… at the first note… it uses a different sound, maybe string… but then the
@@ -367,6 +376,14 @@ export class SongPlayer {
     return !!this.words && this.transpose === 0 && this.tempo === this.words.tempo;
   }
 
+  /**
+   * How much before its beat a note can start: sung with its words, a note after a rest starts early for its breath;
+   * the sol-fa voice's names, for their consonants.
+   */
+  private get preS(): number {
+    return Math.max(this.wordsHeard ? WORDS_PRE_S : 0, this.instrument === 'solfa' ? NAME_LEAD_S : 0);
+  }
+
   /** A part's recording to sing its words from now, if it has one and they can be (`wordsHeard`, the first verse). */
   private wordsFor(part: string, verse: number): AudioBufferLike | null {
     if (!this.wordsHeard || verse > 1) return null;
@@ -674,7 +691,7 @@ export class SongPlayer {
     this.told = '';
     this.tell(order[index]);
     // Sung with its words, the first note's breath and consonants come before its beat: room for them.
-    this.anchorTime = ctx.currentTime + START_DELAY_S + (this.wordsHeard ? WORDS_PRE_S : 0);
+    this.anchorTime = ctx.currentTime + START_DELAY_S + this.preS;
     this.anchorBeat = start;
     this.passStart = start;
     this.ptr = this.pointersFrom(start);
@@ -723,7 +740,7 @@ export class SongPlayer {
     }
     const end = this.order[this.index].to;
     // Sung with its words, a note after a rest starts early (for its breath): scheduled that much further ahead.
-    const look = LOOKAHEAD_S + (this.wordsHeard ? WORDS_PRE_S : 0);
+    const look = LOOKAHEAD_S + this.preS;
     const horizon = this.pace.beatAfter(now, look / spb);
     const recorded = this.library.loaded(ctx, this.instrument);
     this.schedule(this.ptr, this.anchorBeat, this.anchorTime, this.passStart, end, horizon, spb, recorded, !!this.order[this.index].keys, this.order[this.index].verse ?? 1);
@@ -756,7 +773,7 @@ export class SongPlayer {
         this.order = this.plan();
         this.index = 0;
         this.anchorBeat = this.passStart = this.order[0]?.from ?? 0;
-        this.anchorTime = ctx.currentTime + 0.05;
+        this.anchorTime = ctx.currentTime + 0.05 + this.preS;
         this.told = '';
         this.tell(this.order[0]);
         this.ptr = {};
@@ -846,7 +863,8 @@ export class SongPlayer {
             if (accSound) this.recording(part, accSound, midi, at, len, shape);
             else this.voice(part, midi, at, len, shape);
           } else if (words) this.wordsNote(part, words, events, i, end, passStart, t, shape.peak ?? 1);
-          else if (recorded?.names) this.sung(part, recorded, e, midi, at, len, shape);
+          // A sung name held to its note's end unless played shorter (staccato, marcato), and into the next under a slur.
+          else if (recorded?.names) this.sung(part, recorded, e, midi, at, into || how.length < NOTE_LENGTH ? len : Math.max(0.08, sounds), shape);
           else if (recorded) this.recording(part, recorded, midi, at, len, shape);
           else this.voice(part, midi, at, len, shape);
         }
@@ -986,12 +1004,17 @@ export class SongPlayer {
   /**
    * One note sung to its own name, doh, ray, me (the sol-fa voice: sung-names.ts): its name's recording nearest the
    * note, played as `recording` plays one, by one singer, each note starting with its own consonant even under a slur
-   * (a choir singing a part on its names names every note). Until its recording is decoded, the synth.
+   * (a choir singing a part on its names names every note). The consonant comes before the beat and the vowel on it
+   * (`lead`, NAME_LEAD_S at most), and the vowel holds to the note's end, fading into the next name (NAME_FADE_S), so
+   * the names join as a singer's do. Until its recording is decoded, the synth.
    */
   private sung(part: string, inst: LoadedInstrument, e: NoteEvent, midi: number, t: number, len: number, shape: NoteShape): void {
     const s = inst.names!.sample(nameVoice(part, midi), sungName(e), midi);
     if (!s) return this.voice(part, midi, t, len, shape);
-    this.recording(part, { name: inst.name, samples: [s] }, midi, t, len, { ...shape, attack: undefined });
+    const rate = 2 ** ((midi - s.midi + s.tune) / 12);
+    const lead = Math.min(NAME_LEAD_S, (s.lead ?? 0) / rate, Math.max(0, t - this.ctx!.currentTime));
+    const release = shape.release ?? Math.min(NAME_FADE_S, len / 3);
+    this.recording(part, { name: inst.name, samples: [s] }, midi, t - lead, len + lead, { ...shape, attack: undefined, release });
   }
 
   /**

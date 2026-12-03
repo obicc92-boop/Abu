@@ -1,0 +1,231 @@
+"""The sol-fa names' renders made ready to build (the owner, 3 December 2026: "it is not on perfect pitch and the solfa
+pronounciation is not smoot yet… some friction in the pronounciation and sharp S sound for soh and t or tah").
+
+Measured on the 240 names first sung: for their first tenth of a second the voice was 30 to 45 cents off the note
+(r and le up to 80), mostly sliding up into it, and its held part wandered by about 20 cents either way; the s of soh
+hissed for about a quarter of a second before the vowel (all of it above 4 kHz), t and f for a tenth. The player
+started each name with its consonant on the beat, so the vowel came late behind the hiss.
+
+For each name in a render (sung at one note: syllables.py), this
+ 1. puts its voice on the note: the pitch measured every 5 ms (pYIN), and the sound played a little faster or slower
+    as it goes (a varying resample, as a tape run faster raises the pitch), so the slide into the note and the slow
+    wandering go and the voice sits on the note from its start; only what's quicker than about 40 ms is left;
+ 2. shortens and softens its consonant: s 0.09 s, f 0.07 s (each faded in), t its burst and the end of its breath;
+    their highs above 5 kHz turned down (the sharpness), and the hiss itself quieter;
+ 3. places it so its voice starts exactly where the score's note does, its consonant before, silence around.
+A name whose voice isn't found within half an octave of its note is left out (silence): at the women's G5 the model
+sang most names an octave low, or with a strong sound an octave below (two notes at once), which the first build's
+check (by the period near the note's) let through: sopranos' high notes were sung an octave down.
+solfa.mjs then builds from these, writing where each name's voice starts (`vowel`) so the player sings the consonant
+before the beat and the vowel on it.
+
+   venv/bin/python clean.py <rendersDir> <outDir>     (from tools/soulx-singer, with its Python)
+     rendersDir holds <voice>-<midi>.wav (24 kHz) and targets/<voice>-<midi>.json; outDir gets the same.
+"""
+import json
+import os
+import shutil
+import sys
+
+import librosa
+import numpy as np
+import soundfile as sf
+from scipy.signal import butter, filtfilt, medfilt
+
+SR = 24000
+HOP = 120  # 5 ms
+FRAME = HOP / SR
+SUNG = {'en_D-OW1': 'd', 'en_R-EY1': 'r', 'en_M-IY1': 'm', 'en_F-AA1': 'f', 'en_S-OW1': 's', 'en_L-AA1': 'l', 'en_T-IY1': 't', 'en_D-IY1': 'de',
+        'en_R-IY1': 're', 'en_F-IY1': 'fe', 'en_S-IY1': 'se', 'en_L-IY1': 'le', 'en_R-AO1': 'ra', 'en_M-AO1': 'ma', 'en_L-AO1': 'lo', 'en_T-AO1': 'ta'}
+# Before the note: what's looked at for its consonant; after its end, for its fade.
+BEFORE, AFTER = 0.3, 0.25
+# Hissed consonants: how much is kept before the voice (s), faded in over (s), how much quieter (dB), and its highs
+# above SHELF_HZ quieter again (dB).
+HISS = {'s': (0.09, 0.04, -5.0, -6.0), 'se': (0.09, 0.04, -5.0, -6.0), 'f': (0.07, 0.03, -3.0, -4.0), 'fe': (0.07, 0.03, -3.0, -4.0)}
+# t: its burst, then the end of its breath into the voice, if longer than BURST_MAX.
+T_NAMES = {'t', 'ta'}
+BURST, BREATH, BURST_MAX, T_GAIN, T_SHELF = 0.02, 0.04, 0.07, -2.0, -5.0
+# Other names (a voice from the start: d, r, m, l…): no more than this before the voice is kept.
+VOICED_KEEP = 0.04
+SHELF_HZ = 5000
+# The consonant: what's louder than this under the vowel, running back from the voice's start.
+CONSONANT_DB = -30.0
+# Pitch readings further from the note than this are taken as mistakes (an octave, a breath) and passed over.
+WILD = 150.0
+# How loud the sound an octave below the note may be, against the note, before the name is left out as rough.
+SUB_DB = -25.0
+
+
+def db(v):
+    return 10 ** (v / 20)
+
+
+def shelf(x, cut_db):
+    """Highs above SHELF_HZ turned down by cut_db, with no change of phase (the lows untouched)."""
+    if len(x) < 32:
+        return x * db(cut_db)
+    b, a = butter(2, SHELF_HZ / (SR / 2))
+    low = filtfilt(b, a, x, padlen=min(len(x) - 1, 3 * max(len(a), len(b))))
+    return low + (x - low) * db(cut_db)
+
+
+def fade_in(x, seconds):
+    n = min(len(x), int(seconds * SR))
+    if n > 1:
+        x = x.copy()
+        x[:n] *= np.sin(np.linspace(0, np.pi / 2, n)) ** 2
+    return x
+
+
+def resample_at(x, pos):
+    """x read at the fractional places pos, by windowed sinc (16 taps)."""
+    i0 = np.floor(pos).astype(int)
+    frac = pos - i0
+    taps = np.arange(-7, 9)
+    idx = i0[:, None] + taps[None, :]
+    d = frac[:, None] - taps[None, :]
+    w = np.sinc(d) * (0.5 + 0.5 * np.cos(np.pi * np.clip(d / 8, -1, 1)))
+    xs = np.take(x, np.clip(idx, 0, len(x) - 1)) * ((idx >= 0) & (idx < len(x)))
+    return (xs * w).sum(axis=1).astype(np.float32)
+
+
+def on_the_note(v, cents):
+    """The voice v (from where it starts), played faster or slower as it goes so that what it sang at `cents` (from the
+    note, a reading every HOP samples) sounds on the note."""
+    rate_frames = 2 ** (-cents / 1200)
+    centres = np.arange(len(cents)) * HOP
+    rate = lambda p: np.interp(p, centres, rate_frames)
+    n = np.arange(len(v), dtype=float)
+    pos = np.concatenate([[0.0], np.cumsum(rate(n))[:-1]])
+    pos = np.concatenate([[0.0], np.cumsum(rate(pos))[:-1]])
+    pos = pos[pos < len(v) - 8]
+    return resample_at(v, pos)
+
+
+def clean_name(x, name, midi):
+    """One name's stretch (BEFORE s before its note to AFTER s after it): its consonant and its voice, the voice on the
+    note. Returns (consonant, voice, report)."""
+    hz = librosa.midi_to_hz(midi)
+    # Read from well below the note, so a voice an octave low is seen as one (not by its second harmonic, on the note).
+    f0, voiced, _ = librosa.pyin(x, fmin=hz / 2.2, fmax=hz * 1.5, sr=SR, frame_length=2048 if midi < 50 else 1024, hop_length=HOP)
+    cents = 1200 * np.log2(np.where(np.isfinite(f0), f0, hz) / hz)
+    note = int(BEFORE / FRAME)
+    sung = cents[note + int(0.2 / FRAME): note + int(0.8 / FRAME)][voiced[note + int(0.2 / FRAME): note + int(0.8 / FRAME)]]
+    if len(sung) and np.median(sung) < -600:
+        return None, None, f'sung {-round(float(np.median(sung)))} cents low'
+    # Rough: a voice with a strong sound an octave below its note sounds two notes at once (the women's G5: an octave
+    # below as loud as the note, or within 25 dB of it, where E flat 5's is 65 to 85 dB under; the men's lowest notes 34 to 40 dB under, kept).
+    held = x[note * HOP + int(0.2 * SR): note * HOP + int(1.0 * SR)]
+    spec = np.abs(np.fft.rfft(held * np.hanning(len(held))))
+    fr = np.fft.rfftfreq(len(held), 1 / SR)
+    peak = lambda f: spec[(fr > f * 0.94) & (fr < f * 1.06)].max()
+    below = 20 * np.log10(peak(hz / 2) / peak(hz))
+    if below > SUB_DB:
+        return None, None, f'rough: an octave below it {below:+.0f} dB against the note'
+    ok = voiced & np.isfinite(f0) & (np.abs(cents) < WILD)
+    # The voice starts at the first reading near the note's start that most of the next 60 ms agree with.
+    start = None
+    for k in range(max(0, note - int(0.15 / FRAME)), min(len(ok) - 12, note + int(0.15 / FRAME))):
+        if ok[k] and ok[k:k + 12].sum() >= 10:
+            start = k
+            break
+    if start is None:
+        return None, None, 'no voice found near the note'
+    von = start * HOP
+    # The voice's pitch from its start to its last good reading, gaps filled, then held.
+    last = start + int(np.nonzero(ok[start:])[0][-1])
+    k = np.arange(start, len(cents))
+    good = k[ok[start:]]
+    c = np.interp(k, good, cents[good])
+    c[k > last] = cents[last]
+    c = np.convolve(medfilt(c, 5), np.ones(5) / 5, mode='same')
+    c[:2], c[-2:] = c[2], c[-3]
+    voice = on_the_note(x[von:], c)
+    # The consonant: running back from the voice while louder than CONSONANT_DB under the vowel (gaps of 10 ms allowed).
+    vowel = x[von + int(0.1 * SR): von + int(0.5 * SR)]
+    floor = np.sqrt(np.mean(vowel ** 2)) * db(CONSONANT_DB)
+    rms = lambda a, b: np.sqrt(np.mean(x[max(0, a):b] ** 2)) if b > max(0, a) else 0.0
+    c0, gap, f = von, 0, von
+    while f - HOP >= 0 and gap <= 2:
+        f -= HOP
+        if rms(f, f + HOP) > floor:
+            c0, gap = f, 0
+        else:
+            gap += 1
+    cons = x[c0:von]
+    was = len(cons) / SR
+    if name in HISS:
+        keep, fade, gain, cut = HISS[name]
+        cons = fade_in(shelf(cons[-int(keep * SR):], cut), fade) * db(gain)
+    elif name in T_NAMES:
+        if len(cons) > BURST_MAX * SR:
+            a, b, xf = cons[: int((BURST + 0.01) * SR)], cons[-int(BREATH * SR):], int(0.01 * SR)
+            t = np.linspace(0, 1, xf)
+            cons = np.concatenate([a[:-xf], a[-xf:] * np.cos(t * np.pi / 2) + b[:xf] * np.sin(t * np.pi / 2), b[xf:]])
+        cons = fade_in(shelf(cons, T_SHELF), 0.003) * db(T_GAIN)
+    else:
+        cons = fade_in(cons[-int(VOICED_KEEP * SR):], 0.005)
+    off = cents[start:start + int(0.1 / FRAME)][ok[start:start + int(0.1 / FRAME)]]
+    held = cents[start + int(0.25 / FRAME): start + int(0.75 / FRAME)][ok[start + int(0.25 / FRAME): start + int(0.75 / FRAME)]]
+    report = dict(start_off=round(float(np.median(off)) if len(off) else 0), held_off=round(float(np.median(held)) if len(held) else 0),
+                  wander=round(float(np.std(held)) if len(held) else 0), consonant_was=round(was, 3), consonant_now=round(len(cons) / SR, 3))
+    return cons.astype(np.float32), voice, report
+
+
+def main():
+    src, out = sys.argv[1], sys.argv[2]
+    os.makedirs(os.path.join(out, 'targets'), exist_ok=True)
+    reports = []
+    for f in sorted(os.listdir(src)):
+        if not (f.endswith('.wav') and (f.startswith('women-') or f.startswith('men-'))):
+            continue
+        voice_name, midi = f[:-4].split('-')
+        midi = int(midi)
+        y, sr = sf.read(os.path.join(src, f), dtype='float32')
+        assert sr == SR, f'{f}: {sr} Hz'
+        if y.ndim > 1:
+            y = y.mean(axis=1)
+        shutil.copy(os.path.join(src, 'targets', f[:-4] + '.json'), os.path.join(out, 'targets', f[:-4] + '.json'))
+        score = json.load(open(os.path.join(src, 'targets', f[:-4] + '.json')))
+        clean = np.zeros(len(y) + SR, dtype=np.float32)
+        for seg in score:
+            t = seg['time'][0] / 1000
+            for ph, d in zip(seg['phoneme'].split(), map(float, seg['duration'].split())):
+                begin = t
+                t += d
+                name = SUNG.get(ph)
+                if not name:
+                    continue
+                a = int(round((begin - BEFORE) * SR))
+                x = y[a: int(round((begin + d + AFTER) * SR))]
+                cons, voice, report = clean_name(x, name, midi)
+                if cons is None:
+                    # Not sung near its note (at the women's G5 the model sang several names an octave low): left out,
+                    # so the player sings that name with its nearest other recording.
+                    print(f'  {voice_name} {midi} {name}: {report}, left out')
+                    reports.append(dict(voice=voice_name, midi=midi, name=name, left_out=report))
+                    continue
+                # The voice from the note's start, faded out where the stretch ends; the consonant just before.
+                at = int(round(begin * SR))
+                n = min(len(voice), int(round((d + AFTER) * SR)))
+                v = voice[:n].copy()
+                v[-int(0.03 * SR):] *= np.linspace(1, 0, int(0.03 * SR))
+                clean[at:at + n] += v
+                clean[at - len(cons):at] += cons
+                reports.append(dict(voice=voice_name, midi=midi, name=name, **report))
+        sf.write(os.path.join(out, f), clean[: len(y)], SR, subtype='FLOAT')
+        print(f'{f}: done')
+    json.dump(reports, open(os.path.join(out, 'clean-report.json'), 'w'), indent=0)
+    by = {}
+    for r in reports:
+        if 'left_out' in r:
+            continue
+        by.setdefault(r['name'], []).append(r)
+    print('name  start off  held off  wander  consonant was -> now (medians, cents and seconds)')
+    for name, rs in by.items():
+        m = lambda k: float(np.median([abs(r[k]) if 'off' in k else r[k] for r in rs]))
+        print(f'{name:4} {m("start_off"):8.0f} {m("held_off"):9.0f} {m("wander"):7.1f}   {m("consonant_was"):.3f} -> {m("consonant_now"):.3f}')
+
+
+if __name__ == '__main__':
+    main()

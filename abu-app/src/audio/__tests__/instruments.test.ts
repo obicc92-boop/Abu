@@ -190,27 +190,31 @@ describe('the sounds in public/sounds', () => {
   });
 
   it('sing every name, women and men, every four semitones over the parts’ range, each in its file and looped', () => {
-    type Name = Note & { syllable: string; voice: string; at: number };
+    type Name = Note & { syllable: string; voice: string; at: number; vowel: number };
     const { notes } = JSON.parse(readFileSync(join(SOUNDS, manifest.solfa.names!), 'utf8')) as { notes: Name[] };
     const names = ['d', 'r', 'm', 'f', 's', 'l', 't', 'de', 're', 'fe', 'se', 'le', 'ra', 'ma', 'lo', 'ta'];
-    // Women from G3 (an alto's low F is two lower) to G5 (a soprano's high A two higher); men from E♭2 (a bass's low D
-    // is one lower) to G4 (a tenor's high A).
+    // Women from G3 (an alto's low F is two lower) to E♭5 (a soprano's high A is six higher: at G5 the model sang the
+    // names an octave low or rough, so they were left out, scripts/sounds/solfa/clean.py); men from E♭2 (a bass's low
+    // D is one lower) to G4 (a tenor's high A).
     const pitches = (voice: string) => [...new Set(notes.filter((n) => n.voice === voice).map((n) => n.midi))].sort((a, b) => a - b);
-    expect(pitches('women')).toEqual([55, 59, 63, 67, 71, 75, 79]);
+    expect(pitches('women')).toEqual([55, 59, 63, 67, 71, 75]);
     expect(pitches('men')).toEqual([39, 43, 47, 51, 55, 59, 63, 67]);
     for (const voice of ['women', 'men']) {
       for (const midi of pitches(voice)) {
         const here = notes.filter((n) => n.voice === voice && n.midi === midi);
-        // Every name, but at a woman's G5, where the model sang five far off their note (left out by the build: those
-        // notes are sung with the E♭5 recordings).
-        expect(here.map((n) => n.syllable)).toEqual(voice === 'women' && midi === 79 ? names.filter((s) => !['r', 're', 'le', 'lo', 'ta'].includes(s)) : names);
+        expect(here.map((n) => n.syllable)).toEqual(names);
         expect(new Set(here.map((n) => n.file)).size).toBe(1);
         // One after another in their file, none running into the next.
         here.forEach((n, k) => k && expect(n.at).toBeGreaterThanOrEqual(here[k - 1].at + here[k - 1].seconds));
         for (const n of here) {
           expect(n.gain).toBeGreaterThan(0);
           expect(n.loopStart! < n.loopEnd! && n.loopEnd! < n.seconds).toBe(true);
-          expect(Math.abs(n.cents ?? 0)).toBeLessThan(80);
+          // On their note as cleaned, not tuned again by the player.
+          expect(n.cents ?? 0).toBe(0);
+          // Their consonant short (the s of soh 0.1 s at most), the vowel after it.
+          expect(n.vowel).toBeGreaterThanOrEqual(0);
+          expect(n.vowel).toBeLessThanOrEqual(0.1);
+          expect(n.vowel).toBeLessThan(n.loopStart!);
         }
       }
     }

@@ -3,13 +3,16 @@
 // https://github.com/Soul-AILab/SoulX-Singer), run on the owner's Mac, in the voices of two singers of VocalSet 1.2
 // (CC BY 4.0, https://doi.org/10.5281/zenodo.1442513: a woman's and a man's "Row, Row, Row Your Boat" as the voices
 // to copy), from a score of every name at one pitch, held 1.3 s with a rest after (README.md, "The sol-fa voice").
-// Each name is cut from its consonant to its fade, tuned by its held vowel and looped there; a voice's sixteen names at
+// Each name is cut from its consonant to its fade and looped in its held vowel; a voice's sixteen names at
 // one pitch go in one file, one after another (`at`: where each starts), as AAC in MPEG-4 (.m4a) by macOS's own encoder
 // at 24 kHz (the singer's own rate): a file each would be half container (about 8 KB for 4 KB of sound). The player
 // cuts out the names a song needs (instruments.ts, SungNames). With an AAC click the player measures each phone's
 // decoder by; added to public/sounds/manifest.json beside the other sounds (left as they are).
-// usage: node solfa.mjs <rendersDir> <outDir>     (macOS)
-//   rendersDir holds <voice>-<midi>.wav (24 kHz) and targets/<voice>-<midi>.json, the scores they were sung from.
+// Since 3 December 2026 it builds from the renders as solfa/clean.py leaves them (each name on its note, its
+// consonant shortened and softened, its voice starting where the score's note does), and writes where each name's
+// voice starts (`vowel`), so the player sings the consonant before the beat and the vowel on it.
+// usage: node solfa.mjs <cleanedRendersDir> <outDir>     (macOS)
+//   cleanedRendersDir holds <voice>-<midi>.wav (24 kHz) and targets/<voice>-<midi>.json, the scores they were sung from.
 import { Buffer } from 'node:buffer';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -124,13 +127,22 @@ for (const file of renders) {
       const start = t, dur = durs[i];
       t += dur;
       if (!name) continue;
-      // From where the consonant begins (the singer starts it a little before the note) to the note's end and fade.
-      const a = Math.round((start - 0.3) * SR), b = Math.round((start + dur + 0.2) * SR);
+      // From where the consonant begins (clean.py keeps at most 0.09 s of it before the note; the name before ends
+      // 0.2 s before) to the note's end and fade.
+      const a = Math.round((start - 0.15) * SR), b = Math.round((start + dur + 0.2) * SR);
       const region = y.slice(Math.max(0, a), Math.min(y.length, b));
       const peak = region.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
-      let on = 0; while (on < region.length && Math.abs(region[on]) < 0.02 * peak) on++;
+      // Left out by clean.py (not sung on its note): the player sings it with its nearest other recording.
+      if (peak < 1e-4) {
+        console.log(`  ${voice} ${noteName(midi)} ${name}: left out by clean.py`);
+        continue;
+      }
+      // The renders are cleaned (clean.py): silence, then the consonant (a fade-in), then the voice from the note's start.
+      let on = 0; while (on < region.length && Math.abs(region[on]) < 0.001 * peak) on++;
       on = Math.max(0, on - Math.round(0.01 * SR));
       const x = region.slice(on);
+      // Where the voice starts in the name, after its consonant: the player sings that much before the beat.
+      const vowel = Math.max(0, start - (Math.max(0, a) + on) / SR);
       for (let k = 0; k < Math.round(0.005 * SR); k++) x[k] *= k / (0.005 * SR);
       const gain = +Math.min(TARGET_RMS / rms(x, Math.round(0.3 * SR), Math.round(0.9 * SR)), CAP / peak).toFixed(2);
       // The first loop that's seamless through the codec on its own (every name has one: the best tried, else).
@@ -150,9 +162,13 @@ for (const file of renders) {
         console.log(`  ${voice} ${noteName(midi)} ${name}: ${Number.isFinite(off) ? `${off} cents off` : 'no steady pitch'}, left out`);
         continue;
       }
-      sung.push({ name, sound, lp, gain, cents: Math.abs(off) >= 3 ? -off : 0 });
+      // Not tuned here: clean.py put every name on its note by pYIN, which follows a low voice better than this period
+      // (it read two men's names, on their note, 21 and 28 cents off). Told, so a big difference is looked at.
+      if (Math.abs(off) >= 15) console.log(`  ${voice} ${noteName(midi)} ${name}: read ${off} cents off here, left as clean.py tuned it`);
+      sung.push({ name, sound, lp, gain, vowel, cents: 0 });
     }
   }
+  if (!sung.length) continue;
   // One file: the names one after another, GAP apart.
   const rel = `solfa/${voice}-${noteName(midi)}.m4a`, out = path.join(outDir, rel);
   const at = []; let len = 0;
@@ -165,7 +181,7 @@ for (const file of renders) {
   sung.forEach((n, k) => {
     const from = at[k] / SR;
     if (!wrapTest(out, delay, from + n.lp[0] / SR, from + n.lp[1] / SR).ok) ticks++;
-    const e = { syllable: n.name, voice, midi, note: noteName(midi), file: rel, at: +from.toFixed(6), seconds: +(n.sound.length / SR).toFixed(4), gain: n.gain, loopStart: +(n.lp[0] / SR).toFixed(7), loopEnd: +(n.lp[1] / SR).toFixed(7) };
+    const e = { syllable: n.name, voice, midi, note: noteName(midi), file: rel, at: +from.toFixed(6), seconds: +(n.sound.length / SR).toFixed(4), gain: n.gain, vowel: +n.vowel.toFixed(4), loopStart: +(n.lp[0] / SR).toFixed(7), loopEnd: +(n.lp[1] / SR).toFixed(7) };
     if (n.cents) e.cents = n.cents;
     names.notes.push(e);
   });

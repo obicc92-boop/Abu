@@ -47,7 +47,7 @@ function names(takes: (Pick<NameTake, 'voice' | 'name' | 'midi'> & { file?: stri
   } as unknown as AudioContextLike;
   const all: NameTake[] = takes.map((t, k) => {
     const file = t.file ?? `${t.voice}-${t.name}-${t.midi}`;
-    return { voice: t.voice, name: t.name, midi: t.midi, gain: k + 1, tune: 0, at: t.at ?? 0, seconds: 1, loop: { start: 0.4, end: 0.8 }, file, bytes: new TextEncoder().encode(file).buffer as ArrayBuffer };
+    return { voice: t.voice, name: t.name, midi: t.midi, gain: k + 1, tune: 0, at: t.at ?? 0, seconds: 1, vowel: 0.05, loop: { start: 0.4, end: 0.8 }, file, bytes: new TextEncoder().encode(file).buffer as ArrayBuffer };
   });
   const id = (s: Sample | null) => (s ? `${all[s.gain - 1].voice}-${all[s.gain - 1].name}-${all[s.gain - 1].midi}` : null);
   return { decoded, set: new SungNames(ctx, all, 0.02), id };

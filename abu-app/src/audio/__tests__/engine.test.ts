@@ -13,6 +13,8 @@ import {
   FOCUS_LEVEL,
   LAYER_LEVEL,
   LEGATO_S,
+  NAME_FADE_S,
+  NAME_LEAD_S,
   partLevel,
   READY_WAIT_S,
   SongPlayer,
@@ -1339,7 +1341,7 @@ describe('the hall, and the choir’s parts sung by several', () => {
 
 describe('SongPlayer singing the sol-fa names', () => {
   const asCtx = (ctx: FakeContext) => ctx as unknown as AudioContextLike;
-  type Name = { syllable: string; voice: string; midi: number; file: string; at: number; cents?: number; loopStart: number; loopEnd: number };
+  type Name = { syllable: string; voice: string; midi: number; file: string; at: number; cents?: number; vowel: number; loopStart: number; loopEnd: number };
   const { notes: names } = JSON.parse(readFileSync(join(SOUNDS, 'solfa/names.json'), 'utf8')) as { notes: Name[] };
   /** The recording a note should be sung with: its name and voice's nearest (of two as near, the one above). */
   const expected = (voice: string, syllable: string, midi: number) =>
@@ -1375,19 +1377,47 @@ describe('SongPlayer singing the sol-fa names', () => {
     await player.play();
     advance(2.5);
     const sung = ctx.sources.map((x) => ({ file: (x.buffer as unknown as { file: string }).file, at: x.at, offset: x.offset, rate: x.playbackRate.value }));
-    const check = (voice: string, syllable: string, midi: number, at: number) => {
+    // Beat 0 sounds after the start's delay and room for the first name's consonant.
+    const t0 = 0.08 + NAME_LEAD_S;
+    const check = (voice: string, syllable: string, midi: number, beat: number) => {
       const n = expected(voice, syllable, midi);
+      const rate = 2 ** ((midi - n.midi + (n.cents ?? 0) / 100) / 12);
+      // Its consonant before the beat, its vowel on it.
+      const at = t0 + beat - n.vowel / rate;
       const s = sung.find((x) => Math.abs(x.at - at) < 1e-6 && x.file === n.file && Math.abs(x.offset - (n.at + DELAY)) < 1e-6);
       expect(s).toBeDefined();
-      expect(s!.rate).toBeCloseTo(2 ** ((midi - n.midi + (n.cents ?? 0) / 100) / 12), 9);
+      expect(s!.rate).toBeCloseTo(rate, 9);
+      return n;
     };
-    check('women', 'd', 67, 0.08);
-    check('women', 'r', 69, 1.08);
-    check('men', 'm', 59, 0.08);
+    // Soh's s comes before the beat (consonants were measured on the recordings: up to 0.1 s).
+    expect(check('women', 'd', 67, 0).vowel).toBeGreaterThan(0);
+    check('women', 'r', 69, 1);
+    check('men', 'm', 59, 0);
     // Slurred, f still starts on its own consonant (from its start in its file, not from its held vowel).
-    check('men', 'f', 60, 1.08);
+    check('men', 'f', 60, 1);
     // One singer a part, not three.
-    expect(sung.filter((x) => Math.abs(x.at - 0.08) < 1e-6)).toHaveLength(2);
+    expect(sung.filter((x) => x.at < t0 + 0.5)).toHaveLength(2);
+  });
+
+  it('holds each name to the end of its note, fading into the next', async () => {
+    const sounds = solfaSounds();
+    // In C at one beat a second: d then s (G4), a beat each.
+    const { ctx, player, advance } = setup('S  d :s |', { time: '2/4', key: 0 }, sounds);
+    await sounds.library.load(asCtx(ctx), 'solfa');
+    player.setInstrument('solfa');
+    await player.play();
+    advance(2.5);
+    const t0 = 0.08 + NAME_LEAD_S;
+    const [d, s] = ctx.sources;
+    const soh = expected('women', 's', 67);
+    // Soh's consonant starts its own length before its beat (as recorded at G4, played at its pitch).
+    expect(s.at).toBeCloseTo(t0 + 1 - soh.vowel, 9);
+    expect(soh.vowel).toBeGreaterThan(0.05);
+    // Doh sounds at full until NAME_FADE_S before soh's beat, then fades out by it.
+    const env = d.to[0] as FakeGain;
+    const ramps = env.gain.ramps;
+    expect(ramps.at(-1)).toEqual([0, expect.closeTo(t0 + 1, 9)]);
+    expect(env.gain.sets.at(-1)![1]).toBeCloseTo(t0 + 1 - NAME_FADE_S, 9);
   });
 });
 

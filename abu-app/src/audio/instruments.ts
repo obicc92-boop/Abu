@@ -22,17 +22,17 @@ export type Loadable = Instrument | 'trumpet' | 'timpani';
 export type Recorded = Exclude<Loadable, 'synth'>;
 
 /** Bump when the files in public/sounds change, so phones fetch them again rather than play the copies they kept. */
-export const SOUNDS_VERSION = 2;
+export const SOUNDS_VERSION = 3;
 /**
  * Bump when public/sounds/manifest.json changes (a sound added), so phones fetch the new list; the files it lists keep
  * SOUNDS_VERSION, so the copies phones have kept still play without data.
  */
-export const MANIFEST_VERSION = 4;
+export const MANIFEST_VERSION = 5;
 
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
 export const MANIFEST_BYTES = 13_598;
 /** The sol-fa voice's recordings and their decoder check (scripts/sounds/solfa.mjs). */
-export const SOLFA_BYTES = 1_094_392 + 8_474;
+export const SOLFA_BYTES = 1_036_186 + 8_474;
 
 export interface InstrumentInfo {
   name: Instrument;
@@ -97,6 +97,8 @@ export interface Sample {
   offset: number;
   /** The stretch that repeats while a note is held, in the decoded sound; none for the piano, which dies away. */
   loop: { start: number; end: number } | null;
+  /** A sung name's: how far into it its vowel starts, after its consonant (sung before the beat, the vowel on it). */
+  lead?: number;
 }
 
 /** Who sings a choir's recording: the choir has one set of women's and one of men's. */
@@ -178,6 +180,8 @@ interface ManifestNote {
   syllable?: SungName;
   at?: number;
   seconds?: number;
+  /** The sol-fa voice's: where its vowel starts, after its consonant, in seconds from its start. */
+  vowel?: number;
   file: string;
   gain?: number;
   cents?: number;
@@ -299,6 +303,7 @@ export class SoundLibrary {
           tune: (n.cents ?? 0) / 100,
           at: n.at ?? 0,
           seconds: n.seconds ?? 1,
+          vowel: n.vowel ?? 0,
           loop: n.loopStart !== undefined && n.loopEnd !== undefined ? { start: n.loopStart, end: n.loopEnd } : null,
           file: n.file,
           bytes: bytes.get(n.file)!,
@@ -380,6 +385,8 @@ export interface NameTake {
   /** Where it starts in its file, and how long it is, in seconds (as encoded: before the decoder's silence). */
   at: number;
   seconds: number;
+  /** Where its vowel starts, after its consonant, from its start. */
+  vowel: number;
   /** Where the vowel held repeats, from its start. */
   loop: { start: number; end: number } | null;
   file: string;
@@ -487,6 +494,7 @@ export class SungNames {
           tune: t.tune,
           offset: start,
           loop: t.loop ? { start: start + t.loop.start, end: start + t.loop.end } : null,
+          lead: t.vowel,
         });
         for (const old of this.decoded.keys()) {
           if (this.decoded.size <= MOST_DECODED) break;
