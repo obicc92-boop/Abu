@@ -3,19 +3,22 @@
  * only inside the Scan page): scans still being checked, kept on the phone (src/scan/saved.web.ts), and a song
  * started with Write it and not saved yet (src/lib/new-song.ts), and the sheets brought in at once still to check or
  * read (src/app/bring-in.tsx). Each opens where it was left. Nothing shows when there's nothing unfinished.
+ *
+ * A scan or a song being written can be deleted from here (the owner, 3 December 2026: "I want to delete these two
+ * compositions"): its × asks first, in its row, as it can't be brought back.
  */
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
 
 import { keptSongs, type ManySong } from '@/import/many';
-import { hasMusic, newSong, type NewSong } from '@/lib/new-song';
-import { listScans, type SavedScan } from '@/scan/saved';
+import { clearNewSong, hasMusic, newSong, type NewSong } from '@/lib/new-song';
+import { forgetScan, listScans, type SavedScan } from '@/scan/saved';
 import { ago, scanProgress, scanTitle } from '@/scan/unfinished';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
-import { FileIcon, PencilIcon, ScanLineIcon } from './icons';
+import { CloseIcon, FileIcon, PencilIcon, ScanLineIcon } from './icons';
 import { Button, Kicker } from './ui';
 
 type Scan = SavedScan<{ checked?: boolean; skipped?: boolean }>;
@@ -26,6 +29,33 @@ export function CarryOn() {
   const [scans, setScans] = useState<Scan[]>([]);
   const [draft, setDraft] = useState<NewSong | null>(null);
   const [many, setMany] = useState<ManySong[]>([]);
+  // The row asked about deleting (a scan's id, or "writing"), and deleting it.
+  const [asking, setAsking] = useState<string | null>(null);
+  const remove = async (key: string) => {
+    setAsking(null);
+    if (key === 'writing') {
+      clearNewSong();
+      setDraft(null);
+    } else {
+      await forgetScan(key);
+      setScans((all) => all.filter((x) => x.id !== key));
+    }
+  };
+  /** A row's own buttons: its way on, and × to delete it; asked about, Delete and Keep. */
+  const actions = (key: string, title: string, carry: ReactNode) =>
+    asking === key ? (
+      <View style={styles.actions}>
+        <Button small kind="danger" label="Delete" accessibilityLabel={`Delete ${title} for good`} onPress={() => void remove(key)} />
+        <Button small kind="ghost" label="Keep" onPress={() => setAsking(null)} />
+      </View>
+    ) : (
+      <View style={styles.actions}>
+        {carry}
+        <Pressable onPress={() => setAsking(key)} accessibilityRole="button" accessibilityLabel={`Delete ${title}`} hitSlop={8} style={styles.delete}>
+          <CloseIcon color={colors.muted} size={14} />
+        </Pressable>
+      </View>
+    );
   // Looked at afresh each time the tab comes back into view (a scan saved or finished meanwhile). Scans read in Many
   // sheets at once are on that list, a row here for all of them.
   useFocusEffect(
@@ -71,16 +101,20 @@ export function CarryOn() {
             <Text style={styles.title} numberOfLines={1}>
               {scanTitle(s)}
             </Text>
-            <Text style={styles.sub} numberOfLines={1}>
-              {s.phase === 'finish' ? 'Checked, ready to save' : scanProgress(s)} · {ago(s.savedAt)}
+            <Text style={[styles.sub, asking === s.id && styles.warn]} numberOfLines={2}>
+              {asking === s.id ? 'Delete it for good? This can’t be undone.' : `${s.phase === 'finish' ? 'Checked, ready to save' : scanProgress(s)} · ${ago(s.savedAt)}`}
             </Text>
           </View>
-          <Button
-            small
-            label={s.phase === 'finish' ? 'Save it' : 'Carry on'}
-            accessibilityLabel={`Carry on with ${scanTitle(s)}`}
-            onPress={() => router.push({ pathname: '/scan', params: { resume: s.id } })}
-          />
+          {actions(
+            s.id,
+            scanTitle(s),
+            <Button
+              small
+              label={s.phase === 'finish' ? 'Save it' : 'Carry on'}
+              accessibilityLabel={`Carry on with ${scanTitle(s)}`}
+              onPress={() => router.push({ pathname: '/scan', params: { resume: s.id } })}
+            />,
+          )}
         </View>
       ))}
       {writing ? (
@@ -92,16 +126,20 @@ export function CarryOn() {
             <Text style={styles.title} numberOfLines={1}>
               {writing.title.trim() || 'A song you started'}
             </Text>
-            <Text style={styles.sub} numberOfLines={1}>
-              {hasMusic(writing.solfa) ? 'Being written, not saved yet' : 'Started, no music yet'}
+            <Text style={[styles.sub, asking === 'writing' && styles.warn]} numberOfLines={2}>
+              {asking === 'writing' ? 'Delete it for good? This can’t be undone.' : hasMusic(writing.solfa) ? 'Being written, not saved yet' : 'Started, no music yet'}
             </Text>
           </View>
-          <Button
-            small
-            label="Carry on"
-            accessibilityLabel={`Carry on writing ${writing.title.trim() || 'the song you started'}`}
-            onPress={() => router.push(hasMusic(writing.solfa) ? { pathname: '/song-editor', params: { from: 'write' } } : '/write')}
-          />
+          {actions(
+            'writing',
+            writing.title.trim() || 'the song you started',
+            <Button
+              small
+              label="Carry on"
+              accessibilityLabel={`Carry on writing ${writing.title.trim() || 'the song you started'}`}
+              onPress={() => router.push(hasMusic(writing.solfa) ? { pathname: '/song-editor', params: { from: 'write' } } : '/write')}
+            />,
+          )}
         </View>
       ) : null}
     </View>
@@ -115,4 +153,7 @@ const useStyles = makeStyles((colors) => ({
   text: { flex: 1, minWidth: 0 },
   title: { fontFamily: fonts.bold, fontSize: 15, color: colors.ink },
   sub: { fontFamily: fonts.body, fontSize: 13, color: colors.muted, marginTop: 1 },
+  warn: { color: colors.danger },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  delete: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.board, alignItems: 'center', justifyContent: 'center' },
 }));
