@@ -15,6 +15,7 @@ import {
   LEGATO_S,
   NAME_FADE_S,
   NAME_LEAD_S,
+  NAME_XFADE_S,
   partLevel,
   READY_WAIT_S,
   SongPlayer,
@@ -1399,25 +1400,28 @@ describe('SongPlayer singing the sol-fa names', () => {
     expect(sung.filter((x) => x.at < t0 + 0.5)).toHaveLength(2);
   });
 
-  it('holds each name to the end of its note, fading into the next', async () => {
+  it('sings each name on into the next with no gap, and fades the last before the rest', async () => {
     const sounds = solfaSounds();
-    // In C at one beat a second: d then s (G4), a beat each.
-    const { ctx, player, advance } = setup('S  d :s |', { time: '2/4', key: 0 }, sounds);
+    // In C at one beat a second: d then s (G4), a beat each, then a beat's rest.
+    const { ctx, player, advance } = setup('S  d :s | :  |', { time: '2/4', key: 0 }, sounds);
     await sounds.library.load(asCtx(ctx), 'solfa');
     player.setInstrument('solfa');
     await player.play();
-    advance(2.5);
+    advance(3.5);
     const t0 = 0.08 + NAME_LEAD_S;
     const [d, s] = ctx.sources;
     const soh = expected('women', 's', 67);
     // Soh's consonant starts its own length before its beat (as recorded at G4, played at its pitch).
     expect(s.at).toBeCloseTo(t0 + 1 - soh.vowel, 9);
     expect(soh.vowel).toBeGreaterThan(0.05);
-    // Doh sounds at full until NAME_FADE_S before soh's beat, then fades out by it.
-    const env = d.to[0] as FakeGain;
-    const ramps = env.gain.ramps;
-    expect(ramps.at(-1)).toEqual([0, expect.closeTo(t0 + 1, 9)]);
-    expect(env.gain.sets.at(-1)![1]).toBeCloseTo(t0 + 1 - NAME_FADE_S, 9);
+    // Doh sounds at full to soh's beat, then fades over NAME_XFADE_S while soh comes in.
+    const dEnv = (d.to[0] as FakeGain).gain;
+    expect(dEnv.sets.at(-1)![1]).toBeCloseTo(t0 + 1, 9);
+    expect(dEnv.ramps.at(-1)).toEqual([0, expect.closeTo(t0 + 1 + NAME_XFADE_S, 9)]);
+    // Soh, before the rest, fades out by its own end.
+    const sEnv = (s.to[0] as FakeGain).gain;
+    expect(sEnv.sets.at(-1)![1]).toBeCloseTo(t0 + 2 - NAME_FADE_S, 9);
+    expect(sEnv.ramps.at(-1)).toEqual([0, expect.closeTo(t0 + 2, 9)]);
   });
 });
 

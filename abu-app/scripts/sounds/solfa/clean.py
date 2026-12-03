@@ -12,7 +12,9 @@ For each name in a render (sung at one note: syllables.py), this
     wandering go and the voice sits on the note from its start; only what's quicker than about 40 ms is left;
  2. shortens and softens its consonant: s 0.09 s, f 0.07 s (each faded in), t its burst and the end of its breath;
     their highs above 5 kHz turned down (the sharpness), and the hiss itself quieter;
- 3. places it so its voice starts exactly where the score's note does, its consonant before, silence around.
+ 3. brings its voice in firmly (LIFT_DB under the held vowel from its start, not from near silence), so a line of
+    names flows from one into the next with no gap like a breath;
+ 4. places it so its voice starts exactly where the score's note does, its consonant before, silence around.
 A name whose voice isn't found within half an octave of its note is left out (silence): at the women's G5 the model
 sang most names an octave low, or with a strong sound an octave below (two notes at once), which the first build's
 check (by the period near the note's) let through: sopranos' high notes were sung an octave down.
@@ -54,6 +56,12 @@ CONSONANT_DB = -30.0
 WILD = 150.0
 # How loud the sound an octave below the note may be, against the note, before the name is left out as rough.
 SUB_DB = -25.0
+# Each name was sung alone after a rest, so its voice comes in from near silence (20 to 38 dB under its held vowel,
+# reaching 3 dB under only after about 0.1 s): in a line of names that's a gap at every note, like a breath (the owner,
+# 3 December 2026: "there is still small pause in between… It seems as if they are breathing in between notes"). Its
+# first LIFT_S is brought up to no more than LIFT_DB under the vowel (by LIFT_MAX at most), as a voice already singing
+# goes into its next name; the consonant before the voice (s, t, f) is left as it is.
+LIFT_S, LIFT_DB, LIFT_MAX = 0.15, -8.0, 18.0
 
 
 def db(v):
@@ -87,6 +95,22 @@ def resample_at(x, pos):
     w = np.sinc(d) * (0.5 + 0.5 * np.cos(np.pi * np.clip(d / 8, -1, 1)))
     xs = np.take(x, np.clip(idx, 0, len(x) - 1)) * ((idx >= 0) & (idx < len(x)))
     return (xs * w).sum(axis=1).astype(np.float32)
+
+
+def lifted(v):
+    """The voice v (from where it starts) with its first LIFT_S brought up to LIFT_DB under its held vowel."""
+    k = int(0.01 * SR)
+    env = np.sqrt(np.convolve(v ** 2, np.ones(k) / k, mode='same'))
+    held = np.median(env[int(0.25 * SR): int(0.6 * SR)])
+    n = min(len(v), int(LIFT_S * SR))
+    g = np.clip(held * db(LIFT_DB) / (env[:n] + 1e-9), 1, db(LIFT_MAX))
+    # Back to the voice as sung over the last 50 ms, the gain smoothed over 5 ms so it never flutters.
+    taper = np.clip((n - np.arange(n)) / (0.05 * SR), 0, 1)
+    g = 1 + (g - 1) * taper
+    g = np.convolve(np.pad(g, (60, 60), mode='edge'), np.ones(120) / 120, mode='same')[60:-60]
+    out = v.copy()
+    out[:n] *= g
+    return out
 
 
 def on_the_note(v, cents):
@@ -140,7 +164,7 @@ def clean_name(x, name, midi):
     c[k > last] = cents[last]
     c = np.convolve(medfilt(c, 5), np.ones(5) / 5, mode='same')
     c[:2], c[-2:] = c[2], c[-3]
-    voice = on_the_note(x[von:], c)
+    voice = lifted(on_the_note(x[von:], c))
     # The consonant: running back from the voice while louder than CONSONANT_DB under the vowel (gaps of 10 ms allowed).
     vowel = x[von + int(0.1 * SR): von + int(0.5 * SR)]
     floor = np.sqrt(np.mean(vowel ** 2)) * db(CONSONANT_DB)

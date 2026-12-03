@@ -22,17 +22,17 @@ export type Loadable = Instrument | 'trumpet' | 'timpani';
 export type Recorded = Exclude<Loadable, 'synth'>;
 
 /** Bump when the files in public/sounds change, so phones fetch them again rather than play the copies they kept. */
-export const SOUNDS_VERSION = 3;
+export const SOUNDS_VERSION = 4;
 /**
  * Bump when public/sounds/manifest.json changes (a sound added), so phones fetch the new list; the files it lists keep
  * SOUNDS_VERSION, so the copies phones have kept still play without data.
  */
-export const MANIFEST_VERSION = 5;
+export const MANIFEST_VERSION = 6;
 
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
 export const MANIFEST_BYTES = 13_598;
 /** The sol-fa voice's recordings and their decoder check (scripts/sounds/solfa.mjs). */
-export const SOLFA_BYTES = 1_036_186 + 8_474;
+export const SOLFA_BYTES = 1_036_686 + 8_474;
 
 export interface InstrumentInfo {
   name: Instrument;

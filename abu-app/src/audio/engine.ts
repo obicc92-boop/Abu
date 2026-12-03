@@ -61,8 +61,14 @@ export const START_DELAY_S = 0.08;
  * notes are scheduled and a play started that much further ahead.
  */
 export const NAME_LEAD_S = 0.12;
-/** A sung name's vowel holds to the end of its note, fading over this into the next name's consonant (at most a third of it). */
+/** A sung name before a rest (or shortened, staccato) fades over this by its note's end (at most a third of it). */
 export const NAME_FADE_S = 0.08;
+/**
+ * A sung name followed straight on by the next sounds on past its end, fading over this while the next name's voice
+ * comes in, as one voice going from note to note (the owner, 3 December 2026: "small pause in between… as if they are
+ * breathing in between notes"; the name had faded out by the next beat, and the next came in from near silence).
+ */
+export const NAME_XFADE_S = 0.08;
 /**
  * How long a play waits for the sound chosen (and the accompaniment's) to be ready before its first note, in seconds
  * (the owner, 2 December 2026: "sometimes… at the first note… it uses a different sound, maybe string… but then the
@@ -863,8 +869,13 @@ export class SongPlayer {
             if (accSound) this.recording(part, accSound, midi, at, len, shape);
             else this.voice(part, midi, at, len, shape);
           } else if (words) this.wordsNote(part, words, events, i, end, passStart, t, shape.peak ?? 1);
-          // A sung name held to its note's end unless played shorter (staccato, marcato), and into the next under a slur.
-          else if (recorded?.names) this.sung(part, recorded, e, midi, at, into || how.length < NOTE_LENGTH ? len : Math.max(0.08, sounds), shape);
+          // A sung name held to its note's end unless played shorter (staccato, marcato, a breath after it), and on
+          // into the next when that follows straight on (sol-fa names are sung joined, as a choir sings them).
+          else if (recorded?.names) {
+            const next = events[i + 1];
+            const joined = !how.cut && how.length >= NOTE_LENGTH && !!next && next.start < end && Math.abs(next.start - (e.start + e.dur)) < 1e-6;
+            this.sung(part, recorded, e, midi, at, joined ? Math.max(0.08, seconds(e)) : into || how.length < NOTE_LENGTH ? len : Math.max(0.08, sounds), shape, joined);
+          }
           else if (recorded) this.recording(part, recorded, midi, at, len, shape);
           else this.voice(part, midi, at, len, shape);
         }
@@ -1005,16 +1016,17 @@ export class SongPlayer {
    * One note sung to its own name, doh, ray, me (the sol-fa voice: sung-names.ts): its name's recording nearest the
    * note, played as `recording` plays one, by one singer, each note starting with its own consonant even under a slur
    * (a choir singing a part on its names names every note). The consonant comes before the beat and the vowel on it
-   * (`lead`, NAME_LEAD_S at most), and the vowel holds to the note's end, fading into the next name (NAME_FADE_S), so
-   * the names join as a singer's do. Until its recording is decoded, the synth.
+   * (`lead`, NAME_LEAD_S at most). `joined` (the next note follows straight on): the vowel sounds at full to the next
+   * beat and fades over NAME_XFADE_S after it while the next name's voice comes in, so the names flow with no gap;
+   * otherwise it fades by the note's end (NAME_FADE_S). Until its recording is decoded, the synth.
    */
-  private sung(part: string, inst: LoadedInstrument, e: NoteEvent, midi: number, t: number, len: number, shape: NoteShape): void {
+  private sung(part: string, inst: LoadedInstrument, e: NoteEvent, midi: number, t: number, len: number, shape: NoteShape, joined = false): void {
     const s = inst.names!.sample(nameVoice(part, midi), sungName(e), midi);
     if (!s) return this.voice(part, midi, t, len, shape);
     const rate = 2 ** ((midi - s.midi + s.tune) / 12);
     const lead = Math.min(NAME_LEAD_S, (s.lead ?? 0) / rate, Math.max(0, t - this.ctx!.currentTime));
-    const release = shape.release ?? Math.min(NAME_FADE_S, len / 3);
-    this.recording(part, { name: inst.name, samples: [s] }, midi, t - lead, len + lead, { ...shape, attack: undefined, release });
+    const [length, release] = joined ? [len + NAME_XFADE_S, NAME_XFADE_S] : [len, shape.release ?? Math.min(NAME_FADE_S, len / 3)];
+    this.recording(part, { name: inst.name, samples: [s] }, midi, t - lead, length + lead, { ...shape, attack: undefined, release });
   }
 
   /**
