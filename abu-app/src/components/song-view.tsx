@@ -20,6 +20,7 @@ import { useFollowLine } from './follow-line';
 import { PartMixer, PlayButton, Stepper, ToggleRow } from './player-controls';
 import { Button } from './ui';
 import { Score, type BarActions } from './score';
+import { SingingAdmin, VoicesRow } from './singing';
 import { SongActions } from './song-actions';
 import { numberedVerses, Verses } from './verses';
 
@@ -86,7 +87,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   const styles = useStyles();
   const colors = useColors();
   const parsed = useMemo(() => parseSolfa(song.solfa, { time: song.time, key: song.key }), [song.solfa, song.time, song.key]);
-  const { group, status } = useSession();
+  const { group, status, admin } = useSession();
   // The app's own player (src/audio/now-playing.tsx): the song keeps playing when you leave this page, and its
   // plays are counted there.
   const nowSong = useMemo(
@@ -193,6 +194,8 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
         <Verses verses={parsed.extraVerses} ink={colors.ink} muted={colors.muted} />
 
         <PartMixer parts={parsed.parts} mix={p.mix} onMute={p.toggleMute} onSolo={p.toggleSolo} onMine={p.setMine} />
+        {/* What the voices sing: the words (sung with them, when the song has them), the sol-fa names, or the sound chosen. */}
+        <VoicesRow words={p.words} />
         {p.accompaniment ? (
           <>
             <AccompanimentRow acc={p.accompaniment} onToggle={p.setAccOn} onOptions={() => setAccOpen(true)} />
@@ -225,6 +228,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
 
         {p.message ? <Text style={styles.message}>{p.message}</Text> : null}
         {parsed.parts.length > 1 ? <Text style={styles.hint}>Tap a part to mute it. “Mine” sets your part.</Text> : null}
+        {admin && apiSong ? <SingingAdmin songId={song.id} /> : null}
         <SongActions songId={song.id} song={apiSong} />
       </ScrollView>
 

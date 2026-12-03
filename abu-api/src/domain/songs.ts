@@ -6,6 +6,7 @@
 import { parseSolfa, songVoices, voicesPattern } from '../../../abu-app/src/solfa';
 import { badRequest, forbidden, friendly, notFound } from '../errors';
 import { followCorrection, type AccFollowed } from './acc-follow';
+import { musicChanged, queueSinging } from './singing';
 import { membershipOf, newId, nowIso, requireLeader, requireMember } from './access';
 
 export interface Song {
@@ -243,6 +244,8 @@ export async function shareSong(db: D1Database, me: string, input: SongInput & {
   } catch (e) {
     throw friendly(e);
   }
+  // Live at once (an admin's): in the queue to be sung with its words (singing.ts).
+  if (review === 'approved') await queueSinging(db, me, id);
   return getSong(db, id, me);
 }
 
@@ -413,6 +416,9 @@ export async function saveSong(db: D1Database, by: string, current: Song, next: 
   } catch (e) {
     throw friendly(e);
   }
+  if (newlyApproved) await queueSinging(db, me, songId);
+  // Sung with its words: its music changed, so it's sung again, and heard once an admin has approved that (singing.ts).
+  if (next.solfa !== current.solfa || next.doh !== current.doh || next.time_signature !== current.time_signature) await musicChanged(db, songId);
   const saved = await getSong(db, songId, me);
   return follow.followed ? { ...saved, accompaniment_followed: follow.followed } : saved;
 }

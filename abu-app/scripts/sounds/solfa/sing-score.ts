@@ -1,6 +1,14 @@
 // A song's parts as scores for SoulX-Singer, the words as the sol-fa gives them (never typed: from the file):
 // node sing-score.js SONG.solfa CMUDICT OUTDIR DOH [tempo]   (DOH: semitones above C, as songs.doh keeps it)
-//   ->  OUTDIR/<part>.json, a segment a phrase or a few, each with a pitch line for the model's melody control.
+//   ->  OUTDIR/<part>.json, a segment a phrase or a few, each with a pitch line for the model's melody control, and
+//       OUTDIR/meta.json: the tempo, the lead-in, each part's voice. Bundled with esbuild (it uses the app's "@/" paths):
+//       esbuild scripts/sounds/solfa/sing-score.ts --bundle --platform=node --tsconfig=tsconfig.json --outfile=…
+// Exits 3, saying why on stderr as JSON ({"error"}), for a song it can't sing: no words, or words not in the English
+// dictionary (Igbo, Yoruba, Latin…: the model would mispronounce them).
+//
+// Timed as the app's player plays the song at its starting tempo (src/audio/expression-curve.ts: its rit., accel. and
+// pauses too), each part starting LEAD_IN before beat 0, so the player can play each note's stretch of the recording
+// (src/audio/engine.ts `sungWords`). The song as written, once: repeats replay its stretches.
 //
 // Sung as a choir sings it (the owner, 3 December 2026, on the first trial: "the voices are not flowing well between
 // the solfa notes and the pronunciation of the words needs serious improvement"):
@@ -17,32 +25,46 @@
 // where they start with them.
 import { readFileSync, writeFileSync, mkdirSync } from 'fs';
 
-import { dohAt, dohTimeline, noteMidi, parseSolfa } from '../../../src/solfa';
+import { startingTempo, tempoCurve } from '../../../src/audio/expression-curve';
+import { dohAt, dohTimeline, isAccPart, noteMidi, parseSolfa } from '../../../src/solfa';
 import type { NoteEvent } from '../../../src/solfa/types';
 
 const [file, dictFile, outDir, dohArg, tempoArg] = process.argv.slice(2);
 const text = readFileSync(file, 'utf8');
 const song = parseSolfa(text);
-const tempo = Number(tempoArg) || Number(/tempo:\s*M\.?\s*(\d+)/i.exec(text)?.[1]) || 80;
+// The player's starting tempo (`defaultTempo` in src/audio/engine.ts) and its time for each beat at that tempo.
+const tempo = Number(tempoArg) || Math.max(40, Math.min(180, Math.round(startingTempo(song))));
 const spb = 60 / tempo;
+const pace = tempoCurve(song, tempo);
 
 /** Silence before the first note, so its consonants and breath have room (every part starts this much early). */
 const LEAD_IN = 0.3;
+/** When a beat sounds in the recording. */
+const timeOf = (beat: number) => LEAD_IN + pace.span(0, beat) * spb;
 /** The longest piece the model sings at once, in seconds, where the music allows a cut. */
 const MOST_SECONDS = 12;
 const FPS = 50;
 
 const dict = new Map<string, string[]>();
+/** Words not in the dictionary: too many, and the song isn't English (see the top). */
+const unknown = new Set<string>();
+let wordCount = 0;
 for (const line of readFileSync(dictFile, 'utf8').split('\n')) {
   const m = /^([a-z']+)(?:\(\d\))?\s+(.+)$/.exec(line.trim());
   if (m && !dict.has(m[1])) dict.set(m[1], m[2].split(/\s+/).filter((p) => !p.startsWith('#')));
 }
 function sounds(word: string): string[] {
-  const w = word.toLowerCase().replace(/[^a-z']/g, '');
+  // Letters English doesn't have (Igbo's ị, ọ, ụ, ṅ; Yoruba's ẹ, ṣ; an é): not English.
+  const letters = word.toLowerCase().replace(/[’]/g, "'").replace(/[^\p{L}']/gu, '');
+  if (/[^a-z']/.test(letters)) {
+    unknown.add(letters);
+    return ['AH1'];
+  }
+  const w = letters;
   if (dict.has(w)) return dict.get(w)!;
   // Two words run together ("eventide": even + tide).
   for (let i = 3; i <= w.length - 3; i++) if (dict.has(w.slice(0, i)) && dict.has(w.slice(i))) return [...dict.get(w.slice(0, i))!, ...dict.get(w.slice(i))!];
-  console.warn('no sounds for', word);
+  if (w) unknown.add(w);
   return ['AH1'];
 }
 
@@ -95,6 +117,7 @@ function syllablesOf(events: NoteEvent[]): Map<number, Syllable> {
   const flush = () => {
     if (!word.length) return;
     const spelled = word.map((w) => w.syl.replace(/-$/, ''));
+    wordCount++;
     const ph = sounds(spelled.join(''));
     const split = splitSyllables(ph, word.length);
     const pause = /[,;:.!?]["'’”)\]]*$/.test(spelled[spelled.length - 1]);
@@ -158,7 +181,7 @@ function partItems(part: string, worded: Map<number, Syllable>): Item[] {
     const syl = current ?? { ph: ['AH1'], type: 2, on: [], coda: [], spelled: 'ah', pause: false };
     const begins = !!here || notes.length === 0;
     notes.push({
-      item: { ph: 'en_' + syl.ph.join('-'), t: LEAD_IN + e.start * spb, d: e.dur * spb, midi, type: here ? syl.type : notes.length ? 3 : 2, on: begins ? syl.on : [], coda: [], text: syl.spelled },
+      item: { ph: 'en_' + syl.ph.join('-'), t: timeOf(e.start), d: timeOf(e.start + e.dur) - timeOf(e.start), midi, type: here ? syl.type : notes.length ? 3 : 2, on: begins ? syl.on : [], coda: [], text: syl.spelled },
       syl,
       begins,
     });
@@ -257,10 +280,29 @@ const VIBRATO: Record<string, { rate: number; cents: number }> = {
   S: { rate: 5.4, cents: 20 }, A: { rate: 5.0, cents: 18 }, T: { rate: 5.3, cents: 16 }, B: { rate: 4.9, cents: 14 },
 };
 
+/** Who sings a part: the women's voice for sopranos and altos (and their solos), the men's for tenors and basses; else by its pitch. */
+function voiceOf(part: string, events: NoteEvent[]): 'women' | 'men' {
+  if (/^(Solo)?[SA]/.test(part)) return 'women';
+  if (/^(Solo)?[TB]/.test(part)) return 'men';
+  const timeline = dohTimeline(song, Number(dohArg) || 0, part);
+  const pitches = events.map((e) => noteMidi(part, e, dohAt(timeline, e.start))).sort((a, b) => a - b);
+  return (pitches[Math.floor(pitches.length / 2)] ?? 60) >= 57 ? 'women' : 'men';
+}
+const cantSing = (error: string) => {
+  process.stderr.write(JSON.stringify({ error }) + '\n');
+  process.exit(3);
+};
+
 mkdirSync(outDir, { recursive: true });
-const wordedPart = song.parts.find((p) => song.events[p].some((e) => e.lyric)) ?? song.parts[0];
-const worded = syllablesOf(song.events[wordedPart]);
-for (const part of song.parts) {
+const sung = song.parts.filter((p) => !isAccPart(p) && song.events[p].length);
+const wordedPart = sung.find((p) => song.events[p].some((e) => e.lyric));
+if (!wordedPart) cantSing('It has no words under its notes to sing.');
+const worded = syllablesOf(song.events[wordedPart!]);
+if (wordCount && unknown.size / wordCount > 0.15) {
+  cantSing(`Its words aren’t all English (${[...unknown].slice(0, 4).join(', ')}…): the singing model would say them wrong.`);
+}
+const meta = { tempo, lead_in: LEAD_IN, words: wordCount, unknown: [...unknown], parts: [] as { part: string; voice: 'women' | 'men'; file: string }[] };
+for (const part of sung) {
   const items = partItems(part, worded);
   const rnd = random(part);
   const segments = pieces(items).map(([from, to], k) => {
@@ -288,7 +330,9 @@ for (const part of song.parts) {
     };
   });
   writeFileSync(`${outDir}/${part}.json`, JSON.stringify(segments, null, 1));
+  meta.parts.push({ part, voice: voiceOf(part, song.events[part]), file: `${part}.json` });
   const sung = items.filter((x) => x.ph !== '<SP>');
   console.log(part, sung.length, 'notes,', segments.length, 'pieces', segments.map((s) => ((s.time[1] - s.time[0]) / 1000).toFixed(1) + 's').join(' '), 'range', Math.min(...sung.map((n) => n.midi)), '-', Math.max(...sung.map((n) => n.midi)));
 }
-console.log('syllables:', worded.size, 'tempo', tempo, `(every part starts ${LEAD_IN} s early)`);
+writeFileSync(`${outDir}/meta.json`, JSON.stringify(meta, null, 1));
+console.log('syllables:', worded.size, 'tempo', tempo, `(every part starts ${LEAD_IN} s early)`, unknown.size ? `not in the dictionary: ${[...unknown].join(', ')}` : '');

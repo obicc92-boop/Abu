@@ -22,7 +22,7 @@ import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
 
-type List = keyof AdminQueue;
+type List = keyof AdminQueue | 'sung';
 
 const LISTS: { key: List; label: string; about: string }[] = [
   {
@@ -40,31 +40,48 @@ const LISTS: { key: List; label: string; about: string }[] = [
   { key: 'live', label: 'Live', about: 'Everyone on SolfaScores can find and sing these. Take one down if it needs fixing.' },
   { key: 'declined', label: 'Said no', about: 'Not put live: each is still its group’s (or whoever shared it). Changed and saved, it waits here again.' },
   { key: 'kept', label: 'Others’ songs', about: 'Songs people keep to themselves or their group. You can look at them; only they can share them with everyone.' },
+  {
+    key: 'sung',
+    label: 'Sung words',
+    about:
+      'Songs sung with their words on the Mac. Open one sung and waiting: it plays sung for you (only you, until you put it live). Put it live, or have it sung again saying what to do better. A song is sung again whenever its music changes.',
+  },
 ];
+
+const SUNG_STATUS = { waiting: 'Waiting to be sung', singing: 'Being sung now', ready: 'Sung: waiting for your check', approved: 'Live', failed: 'Couldn’t be sung' } as const;
 
 export default function AdminScreen() {
   const s = useSession();
   const styles = useStyles();
+  const colors = useColors();
   const queue = useQuery({ queryKey: ['admin-songs'], queryFn: api.adminSongs, enabled: !!s.admin });
+  // Songs sung with their words (src/components/singing.tsx): being sung, waiting, or sung and waiting for a check.
+  const sung = useQuery({ queryKey: ['admin-singing'], queryFn: api.singingQueue, enabled: !!s.admin });
   const [list, setList] = useState<List>('waiting');
   const [adding, setAdding] = useState(false);
   if (s.status === 'signedIn' && !s.loadingMe && !s.admin) return <Redirect href="/" />;
   const about = LISTS.find((l) => l.key === list)!;
-  const songs = list === 'changes' ? [] : (queue.data?.[list] ?? []);
+  const songs = list === 'changes' || list === 'sung' ? [] : (queue.data?.[list] ?? []);
   const changes = list === 'changes' ? (queue.data?.changes ?? []) : [];
+  const singing = list === 'sung' ? (sung.data ?? []) : [];
   return (
     <Page>
       <TopBar back title="Admin" subtitle="Songs for everyone" right={<Button small label="Add a song" onPress={() => setAdding(true)} />} />
       <View style={styles.chips}>
         {LISTS.map((l) => (
           // A list the answer lacks (data saved by an older version, before Changes) counts none, never stops the page.
-          <Chip key={l.key} label={`${l.label}${queue.data ? ` · ${queue.data[l.key]?.length ?? 0}` : ''}`} on={list === l.key} onPress={() => setList(l.key)} />
+          <Chip
+            key={l.key}
+            label={`${l.label}${l.key === 'sung' ? (sung.data ? ` · ${sung.data.length}` : '') : queue.data ? ` · ${queue.data[l.key]?.length ?? 0}` : ''}`}
+            on={list === l.key}
+            onPress={() => setList(l.key)}
+          />
         ))}
       </View>
       <Body muted>{about.about}</Body>
       {queue.isPending ? <Loading /> : null}
       {queue.error ? <ErrorText message={queue.error.message} /> : null}
-      {queue.data && !songs.length && !changes.length ? (
+      {queue.data && !songs.length && !changes.length && !singing.length ? (
         <Card tone="sand">
           <Body muted>{list === 'waiting' || list === 'changes' ? 'Nothing is waiting for you.' : list === 'yours' ? 'All your songs are live. Add a song to publish more.' : 'None.'}</Body>
         </Card>
@@ -74,6 +91,22 @@ export default function AdminScreen() {
       ))}
       {changes.map((change) => (
         <ChangeRow key={change.id} change={change} />
+      ))}
+      {singing.map((x) => (
+        <Card key={x.song_id}>
+          <Pressable onPress={() => router.push({ pathname: '/song/[id]', params: { id: x.song_id } })} accessibilityRole="link" style={styles.row}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.title} numberOfLines={2}>
+                {x.title}
+              </Text>
+              <Text style={styles.small}>
+                {SUNG_STATUS[x.status]} · {sinceText(x.sung_at ?? x.asked_at)}
+              </Text>
+              {x.note ? <Text style={styles.small}>“{x.note}”</Text> : null}
+            </View>
+            <Text style={[styles.open, { color: x.status === 'ready' ? colors.link : colors.muted }]}>{x.status === 'ready' ? 'Listen ›' : 'Open ›'}</Text>
+          </Pressable>
+        </Card>
       ))}
       <AddSongSheet open={adding} onClose={() => setAdding(false)} />
     </Page>

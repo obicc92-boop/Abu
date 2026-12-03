@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import type { Sung } from '@/api/client';
 import { songBars } from '@/score/bars';
 import { makeAccompaniment, ownIntroduction, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
 
 import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
 import { getAudioContext, NO_AUDIO_MESSAGE } from './context';
-import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace, type Performance } from './engine';
+import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type MixSettings, type PlayPlace, type Performance, type SungWordsLike } from './engine';
 import { sounds } from './instruments';
+import { loadSungWords, useWordsWanted, wantWords } from './sung-words';
 import { useChosenSound } from './sound-setting';
 
 const TEMPO_STEP = 4;
@@ -37,9 +39,17 @@ let sounding: { stop(): void } | null = null;
  */
 /**
  * `plain`: a line played to check it (Check line by line): no introduction, interludes or verses, and no
- * accompaniment SolfaScores makes; only a written one given (`acc`) plays with it.
+ * accompaniment SolfaScores makes; only a written one given (`acc`) plays with it. `sung`: the song sung with its
+ * words (src/audio/sung-words.ts), when it has a recording: the voices sing from it, if the words are wanted.
  */
-export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: string | null = null, songId?: string, acc: Accompaniment | null = null, { plain = false }: { plain?: boolean } = {}) {
+export function useSongPlayer(
+  song: ParsedSong | null,
+  songKey: number,
+  myPart: string | null = null,
+  songId?: string,
+  acc: Accompaniment | null = null,
+  { plain = false, sung = null }: { plain?: boolean; sung?: Sung | null } = {},
+) {
   const [beat, setBeat] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const [timesPlayed, setTimesPlayed] = useState(0);
@@ -133,6 +143,29 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
     const ctx = getAudioContext();
     if (ctx) void sounds.load(ctx, sound).then(() => player.getReady(ctx));
   }, [song, sound, player]);
+
+  // Sung with its words: its recording downloaded and decoded (once a job), then the voices sing from it while the
+  // tempo is the one it was sung at and the key isn't moved (src/audio/sung-words.ts).
+  const wordsWanted = useWordsWanted();
+  const [loadedWords, setLoadedWords] = useState<{ job: string; words: SungWordsLike } | null>(null);
+  const [wordsFailed, setWordsFailed] = useState<string | null>(null);
+  const job = !plain && wordsWanted ? (sung?.job ?? null) : null;
+  useEffect(() => {
+    if (!job || !sung) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    let live = true;
+    loadSungWords(ctx, sung).then(
+      (words) => live && setLoadedWords({ job, words }),
+      () => live && setWordsFailed(job),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job]);
+  const words = job && loadedWords?.job === job ? loadedWords.words : null;
+  useEffect(() => player.setSungWords(words), [player, words]);
 
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless
@@ -235,6 +268,25 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
       : null,
     /** Where a play of the whole song is: its introduction, an interlude, or a verse; null when stopped. */
     section,
+    /**
+     * The song sung with its words, when it has a recording: whether they're wanted (kept on the phone), ready
+     * (downloaded), heard now (at the tempo they were sung at, in their key), and a way back to that tempo and key.
+     */
+    words:
+      sung && !plain
+        ? {
+            wanted: wordsWanted,
+            ready: !!words,
+            failed: wordsFailed === sung.job,
+            heard: !!words && transpose === 0 && tempo === sung.tempo,
+            tempo: sung.tempo,
+            setWanted: wantWords,
+            backToTheirs: () => {
+              setTempo(sung.tempo);
+              setTranspose(0);
+            },
+          }
+        : null,
     setAccOn: (on: boolean) => setAccPrefs(acc ? { on } : { madeOn: on }),
     setAccLevel: (level: number) => setAccPrefs({ level }),
     setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: accPlayed, instrument }),

@@ -50,11 +50,17 @@ const NowPlayingContext = createContext<NowPlaying | null>(null);
 const same = (a: NowPlayingSong | null, b: NowPlayingSong): a is NowPlayingSong => !!a && a.id === b.id && a.solfa === b.solfa && a.key === b.key;
 
 export function NowPlayingProvider({ children }: { children: ReactNode }) {
-  const { status, group } = useSession();
+  const { status, group, admin } = useSession();
   const [song, setSong] = useState<NowPlayingSong | null>(null);
   // A library song's accompaniment (src/solfa/accompaniment.ts), fetched beside it; none for a song only built in.
   const acc = useQuery({ queryKey: ['accompaniment', song?.id], queryFn: () => api.accompaniment(song!.id), enabled: !!song?.countable, staleTime: 60_000 });
-  const player = useSongPlayer(song?.parsed ?? null, song?.key ?? 0, group?.part ?? null, song ? `${song.id}:${song.solfa.length}` : undefined, (song?.countable && acc.data) || null);
+  // Sung with its words (src/audio/sung-words.ts): the recording everyone hears; an admin hears one waiting for
+  // their check instead.
+  const singing = useQuery({ queryKey: ['singing', song?.id], queryFn: () => api.songSinging(song!.id), enabled: !!song?.countable, staleTime: 60_000 });
+  const sung = (admin && singing.data?.job?.status === 'ready' ? singing.data.job.sung : null) ?? singing.data?.live ?? null;
+  const player = useSongPlayer(song?.parsed ?? null, song?.key ?? 0, group?.part ?? null, song ? `${song.id}:${song.solfa.length}` : undefined, (song?.countable && acc.data) || null, {
+    sung: song?.countable ? sung : null,
+  });
   const queryClient = useQueryClient();
 
   // The same song again carries on (its library copy arriving only updates its name and whether plays count).
@@ -159,6 +165,7 @@ const IDLE: Player = {
   setAccStyle: nothing,
   setAccOptions: nothing,
   section: null,
+  words: null,
   beat: -1,
   playing: false,
   timesPlayed: 0,

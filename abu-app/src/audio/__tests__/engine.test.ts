@@ -5,7 +5,25 @@ import { join } from 'node:path';
 import { OLD100 } from '@/data/demo-songs';
 import { ACC_PART, midiToHz, parseSolfa, type Accompaniment } from '@/solfa';
 
-import { ACC_BASE, defaultTempo, ENSEMBLE, ENSEMBLE_LEVEL, FOCUS_LEVEL, LAYER_LEVEL, LEGATO_S, partLevel, READY_WAIT_S, SongPlayer, TICK_MS, TIMPANI_RING_S, type MixSettings } from '../engine';
+import {
+  ACC_BASE,
+  defaultTempo,
+  ENSEMBLE,
+  ENSEMBLE_LEVEL,
+  FOCUS_LEVEL,
+  LAYER_LEVEL,
+  LEGATO_S,
+  partLevel,
+  READY_WAIT_S,
+  SongPlayer,
+  TICK_MS,
+  TIMPANI_RING_S,
+  WORDS_PICKUP_S,
+  WORDS_POST_S,
+  WORDS_PRE_S,
+  WORDS_XFADE_S,
+  type MixSettings,
+} from '../engine';
 import { HALL_GAP_S, HALL_RT60, HALL_S, HALL_SEND, hallImpulse } from '../hall';
 import { CLICK_AT, NOTE_SHAPES, SoundLibrary } from '../instruments';
 import type { AudioContextLike } from '../types';
@@ -1370,5 +1388,75 @@ describe('SongPlayer singing the sol-fa names', () => {
     check('men', 'f', 60, 1.08);
     // One singer a part, not three.
     expect(sung.filter((x) => Math.abs(x.at - 0.08) < 1e-6)).toHaveLength(2);
+  });
+});
+
+describe('SongPlayer singing the words', () => {
+  // A song sung with its words (src/audio/sung-words.ts): each note plays its stretch of its part's recording.
+  const recording = (file: string) => ({ file, sampleRate: 24000, duration: 30, getChannelData: () => new Float32Array(1) });
+  const WORDS = { tempo: 60, leadIn: 0.3, delay: 0.03, parts: { S: recording('S-sung') } };
+  /** Where a beat is in the recording: after the decoder's silence and the lead-in, at the tempo it was sung at. */
+  const inRecording = (beat: number) => WORDS.delay + WORDS.leadIn + beat;
+  const sungFrom = (ctx: FakeContext) => ctx.sources.filter((x) => x.buffer?.file === 'S-sung');
+  /** When beat 0 sounds: after the start's delay and room for the first note's lead-in. */
+  const t0 = 0.08 + WORDS_PRE_S;
+
+  it('plays each note’s stretch of the recording, notes in a row straight on, a note after a rest early for its breath', async () => {
+    // d r m (held two beats), a beat's rest, then s: at one beat a second, the play's beat 0 sounds at t0 (room made
+    // before it for the first note's breath and consonants).
+    const { ctx, player, advance } = setup('S  d :r |m :- | :s |\nA  d :d |d :- | :d |', { time: '2/4', key: 0 });
+    player.setSungWords(WORDS);
+    await player.play();
+    advance(7);
+    const sung = sungFrom(ctx);
+    expect(sung).toHaveLength(4);
+    // Each note's beat sounds as its place in the recording comes round: position(t) = offset + (t - start).
+    const at = (k: number, beat: number) => sung[k].offset + (t0 + beat - sung[k].at);
+    [0, 1, 2, 5].forEach((beat, k) => expect(at(k, beat)).toBeCloseTo(inRecording(beat), 9));
+    // The first note with its lead-in (breath and consonants), the next two straight on.
+    expect(sung[0].at).toBeCloseTo(t0 - WORDS_PRE_S, 9);
+    expect(sung[1].at).toBeCloseTo(t0 + 1, 9);
+    expect(sung[2].at).toBeCloseTo(t0 + 2, 9);
+    // Each joined note stops just after the next starts (the crossfade), the one before the rest rings on into it.
+    expect(sung[0].stops[0]).toBeCloseTo(t0 + 1 + WORDS_XFADE_S + 0.01, 9);
+    expect(sung[2].stops[0]).toBeCloseTo(t0 + 4 + WORDS_POST_S + 0.01, 9);
+    // After the rest: early, for its consonants and breath (scheduled far enough ahead for it).
+    expect(sung[3].at).toBeCloseTo(t0 + 5 - WORDS_PRE_S, 9);
+    // The alto has no recording: it plays the sound chosen.
+    expect(ctx.started.length).toBeGreaterThan(0);
+  });
+
+  it('plays the sound chosen once the tempo or the key is moved off the recording’s, and in a later verse', async () => {
+    const { ctx, player, advance } = setup('S  d :r |m :- |', { time: '2/4', key: 0 });
+    player.setSungWords(WORDS);
+    player.setTempo(64);
+    expect(player.wordsHeard).toBe(false);
+    await player.play();
+    advance(4);
+    expect(sungFrom(ctx)).toHaveLength(0);
+    player.stop();
+    player.setTempo(60);
+    player.setTranspose(2);
+    await player.play();
+    advance(4);
+    expect(sungFrom(ctx)).toHaveLength(0);
+    player.stop();
+    player.setTranspose(0);
+    expect(player.wordsHeard).toBe(true);
+    // Two verses: the words in the first only.
+    player.setPerformance({ intro: null, interlude: null, verses: 2 });
+    await player.play();
+    advance(10);
+    expect(sungFrom(ctx)).toHaveLength(3);
+  });
+
+  it('starts a play from a bar with its first note’s consonant, faded in', async () => {
+    const { ctx, player, advance } = setup('S  d :r |m :- |', { time: '2/4', key: 0 });
+    player.setSungWords(WORDS);
+    await player.play(1);
+    advance(3);
+    const [first] = sungFrom(ctx);
+    expect(first.at).toBeCloseTo(t0 - WORDS_PICKUP_S, 9);
+    expect(first.offset + (t0 - first.at)).toBeCloseTo(inRecording(1), 9);
   });
 });

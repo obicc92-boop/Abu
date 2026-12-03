@@ -333,6 +333,11 @@ export class SoundLibrary {
     return this.manifest;
   }
 
+  /** The decoder's silence before files encoded like `click` (a song's sung words: sung-words.ts), measured once. */
+  decoderDelay(ctx: AudioContextLike, click: string): Promise<number> {
+    return this.delay(ctx, click);
+  }
+
   /** The decoder's delay for files encoded like `click` (one per sample rate), measured once per context. */
   private delay(ctx: AudioContextLike, click: string): Promise<number> {
     const c = this.of(ctx);

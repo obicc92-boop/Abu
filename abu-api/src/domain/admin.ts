@@ -8,6 +8,7 @@
 import { badRequest, forbidden, notFound } from '../errors';
 import { nowIso } from './access';
 import { mustBeChecked } from './line-checks';
+import { queueSinging } from './singing';
 import { changesForAdmins, type AdminChange } from './song-edits';
 import { LIVE, type Review } from './songs';
 
@@ -133,6 +134,8 @@ export async function approveSong(db: D1Database, me: string, songId: string): P
     .prepare(`update songs set audience = 'everyone', review = 'approved', review_note = null, reviewed_by = ?, reviewed_at = ? where id = ?`)
     .bind(me, nowIso(), songId)
     .run();
+  // Live: in the queue to be sung with its words, once (src/domain/singing.ts).
+  await queueSinging(db, me, songId);
 }
 
 /** The most characters of an admin's note on a song they say no to. */

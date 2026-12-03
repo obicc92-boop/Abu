@@ -22,6 +22,8 @@ export default defineConfig(async () => {
             AUTO_COVERS: 'off',
             // Admins (src/domain/admin.ts): test accounts only; the real ones are a secret, not in the code.
             ADMIN_EMAILS: 'admin@abu.test, second.admin@abu.test',
+            // The Mac that sings songs' words (src/domain/singing.ts): a test token, never the real one.
+            SINGER_TOKEN: 'test-singer-token-0123456789abcdef0123456789abcdef',
           },
         },
       }),

@@ -46,7 +46,7 @@ import {
 import { HALL_SEND, makeHall } from './hall';
 import { NOTE_SHAPES, sampleFor, sounds, type Instrument, type Loadable, type LoadedInstrument, type SoundLibrary } from './instruments';
 import { nameVoice, sungName } from './sung-names';
-import type { AudioContextLike, AudioNodeLike, GainNodeLike } from './types';
+import type { AudioBufferLike, AudioContextLike, AudioNodeLike, GainNodeLike } from './types';
 
 /** How often the scheduler runs. */
 export const TICK_MS = 25;
@@ -195,6 +195,31 @@ export interface PlanSegment extends Segment {
   keys?: boolean;
 }
 
+/**
+ * A song sung with its words (src/audio/sung-words.ts): each part's recording, the tempo it was sung at, how long
+ * before beat 0 each part starts in it, and the decoder's silence before that. Sung as the player plays the song at
+ * that tempo (rit., pauses and all), in the song's written order, once.
+ */
+export interface SungWordsLike {
+  tempo: number;
+  leadIn: number;
+  delay: number;
+  parts: Readonly<Record<string, AudioBufferLike>>;
+}
+/** Notes in a row join with this crossfade: the recording plays straight on through them. */
+export const WORDS_XFADE_S = 0.012;
+/** A note after a rest starts this much early at most, for its consonants and breath. */
+export const WORDS_PRE_S = 0.3;
+/** A play started in the middle of a phrase starts this much early, faded in, for its first note's consonant. */
+export const WORDS_PICKUP_S = 0.1;
+/** A note before a rest rings on this much at most, for its last consonants. */
+export const WORDS_POST_S = 0.3;
+/**
+ * How loud the sung words play, before the part's own level: their recordings are levelled to −20 dB, and this brings
+ * them to the choir's loudness (measured in Chrome, 3 December 2026: 10 dB quieter at 1).
+ */
+export const WORDS_LEVEL = 3.2;
+
 export interface PlayerCallbacks {
   /** The beat now sounding (the written beat: where it is in the song as written), or -1 when stopped. */
   onBeat?(beat: number): void;
@@ -302,6 +327,8 @@ export class SongPlayer {
   /** Its layers, each played as a part of its own (Acc2, Acc3…) on its own sound. */
   private layers: { part: string; label: string; sound: LayerSound; events: NoteEvent[] }[] = [];
   accompaniment: AccSettings = { on: true, instrument: 'piano', level: 1 };
+  /** The song sung with its words, when it has a recording and the words are wanted (see SungWordsLike). */
+  private words: SungWordsLike | null = null;
 
   /** `library` loads the recorded instruments: the app's shared one, unless a test gives its own. */
   constructor(
@@ -324,6 +351,26 @@ export class SongPlayer {
     // Measured from the tempo the player starts at, so with the person's tempo left alone a mark plays at its own speed.
     this.pace = tempoCurve(song, defaultTempo(song));
     this.fullLength = orderLength(playOrder(song));
+  }
+
+  /**
+   * The song sung with its words, or not (null). Heard from the next notes scheduled, while the tempo is the one it
+   * was sung at and the key isn't moved, and in the first verse; otherwise the voices play the sound chosen.
+   */
+  setSungWords(words: SungWordsLike | null): void {
+    this.words = words;
+    this.applyLevels();
+  }
+
+  /** Whether the words are sung as things stand: a recording, at its tempo, in its key. */
+  get wordsHeard(): boolean {
+    return !!this.words && this.transpose === 0 && this.tempo === this.words.tempo;
+  }
+
+  /** A part's recording to sing its words from now, if it has one and they can be (`wordsHeard`, the first verse). */
+  private wordsFor(part: string, verse: number): AudioBufferLike | null {
+    if (!this.wordsHeard || verse > 1) return null;
+    return this.words!.parts[part] ?? null;
   }
 
   /** Changing tempo while playing carries on from the current beat. The song's tempo marks go faster or slower from it. */
@@ -626,7 +673,8 @@ export class SongPlayer {
     this.fullLength = whole ? orderLength(order) : opts.resume ? this.fullLength : orderLength(playOrder(this.song));
     this.told = '';
     this.tell(order[index]);
-    this.anchorTime = ctx.currentTime + START_DELAY_S;
+    // Sung with its words, the first note's breath and consonants come before its beat: room for them.
+    this.anchorTime = ctx.currentTime + START_DELAY_S + (this.wordsHeard ? WORDS_PRE_S : 0);
     this.anchorBeat = start;
     this.passStart = start;
     this.ptr = this.pointersFrom(start);
@@ -674,17 +722,19 @@ export class SongPlayer {
       this.tell(this.order[this.index]);
     }
     const end = this.order[this.index].to;
-    const horizon = this.pace.beatAfter(now, LOOKAHEAD_S / spb);
+    // Sung with its words, a note after a rest starts early (for its breath): scheduled that much further ahead.
+    const look = LOOKAHEAD_S + (this.wordsHeard ? WORDS_PRE_S : 0);
+    const horizon = this.pace.beatAfter(now, look / spb);
     const recorded = this.library.loaded(ctx, this.instrument);
-    this.schedule(this.ptr, this.anchorBeat, this.anchorTime, this.passStart, end, horizon, spb, recorded, !!this.order[this.index].keys);
+    this.schedule(this.ptr, this.anchorBeat, this.anchorTime, this.passStart, end, horizon, spb, recorded, !!this.order[this.index].keys, this.order[this.index].verse ?? 1);
     // The stretches after it, as much of them as falls within the lookahead.
     let at = this.timeOf(end, spb);
-    for (let k = 1; at < ctx.currentTime + LOOKAHEAD_S; k++) {
+    for (let k = 1; at < ctx.currentTime + look; k++) {
       const next = this.upcoming(k);
       if (!next) break;
       const ptr = (this.ahead[k - 1] ??= this.pointersFrom(next.from));
-      const reach = this.pace.beatAfter(next.from, (ctx.currentTime + LOOKAHEAD_S - at) / spb);
-      this.schedule(ptr, next.from, at, next.from, next.to, reach, spb, recorded, !!(next as PlanSegment).keys);
+      const reach = this.pace.beatAfter(next.from, (ctx.currentTime + look - at) / spb);
+      this.schedule(ptr, next.from, at, next.from, next.to, reach, spb, recorded, !!(next as PlanSegment).keys, (next as PlanSegment).verse ?? 1);
       at += this.pace.span(next.from, next.to - next.from) * spb;
     }
 
@@ -746,11 +796,14 @@ export class SongPlayer {
     recorded: LoadedInstrument | null,
     /** The accompaniment alone (an introduction or interlude): the voices are left out. */
     keys = false,
+    /** Which verse the pass is (the words are sung in the first). */
+    verse = 1,
   ): void {
     const ctx = this.ctx!;
     for (const part of this.playedParts()) {
       const acc = isAccPart(part);
       if (keys && !acc) continue;
+      const words = acc ? null : this.wordsFor(part, verse);
       // The accompaniment's (or a layer's) own sound: the organ drawn by the synth, the rest recorded (the synth until
       // they're loaded). A layer sounds, follows the key and the dynamics as the accompaniment does.
       const sound = acc ? this.accSoundOf(part) : null;
@@ -792,7 +845,8 @@ export class SongPlayer {
           else if (sound) {
             if (accSound) this.recording(part, accSound, midi, at, len, shape);
             else this.voice(part, midi, at, len, shape);
-          } else if (recorded?.names) this.sung(part, recorded, e, midi, at, len, shape);
+          } else if (words) this.wordsNote(part, words, events, i, end, passStart, t, shape.peak ?? 1);
+          else if (recorded?.names) this.sung(part, recorded, e, midi, at, len, shape);
           else if (recorded) this.recording(part, recorded, midi, at, len, shape);
           else this.voice(part, midi, at, len, shape);
         }
@@ -940,6 +994,60 @@ export class SongPlayer {
     this.recording(part, { name: inst.name, samples: [s] }, midi, t, len, { ...shape, attack: undefined });
   }
 
+  /**
+   * A note sung with its words: its stretch of the part's recording (where its beats fall in it, at the tempo it was
+   * sung at), from `t`. Notes in a row join with a short crossfade, so the recording plays straight on through them
+   * as it was sung (the same sound either side of the join). A note after a rest starts a little early, for its
+   * consonants and breath; a play started mid-phrase picks up its first note's consonant, faded in; a note before a
+   * rest (or the end of the stretch played) rings on into it, for its last consonants.
+   */
+  private wordsNote(part: string, rec: AudioBufferLike, events: NoteEvent[], i: number, end: number, passStart: number, t: number, level: number): void {
+    const c = this.ctx!;
+    const w = this.words!;
+    // Where a beat is in the recording.
+    const at = (beat: number) => w.delay + w.leadIn + this.pace.span(0, beat) * (60 / w.tempo);
+    const e = events[i];
+    const prev = events[i - 1];
+    const next = events[i + 1];
+    const dur = Math.min(e.dur, end - e.start);
+    const afterPrev = !!prev && Math.abs(prev.start + prev.dur - e.start) < 1e-6;
+    const joinedBefore = afterPrev && prev.start >= passStart - 1e-6;
+    const joinedAfter = dur === e.dur && !!next && next.start < end - 1e-6 && Math.abs(e.start + e.dur - next.start) < 1e-6;
+    const restBefore = prev ? at(e.start) - at(prev.start + prev.dur) : at(e.start) - w.delay;
+    const pre = joinedBefore ? 0 : afterPrev ? WORDS_PICKUP_S : Math.max(0, Math.min(WORDS_PRE_S, restBefore));
+    const restAfter = next && dur === e.dur ? at(next.start) - at(e.start + e.dur) : WORDS_POST_S;
+    const post = joinedAfter || dur < e.dur ? WORDS_XFADE_S : Math.max(WORDS_XFADE_S, Math.min(WORDS_POST_S, restAfter));
+    let when = t - pre;
+    let offset = at(e.start) - pre;
+    let len = at(e.start + dur) - at(e.start) + pre + post;
+    if (when < c.currentTime) {
+      offset += c.currentTime - when;
+      len -= c.currentTime - when;
+      when = c.currentTime;
+    }
+    if (len <= 0.01 || offset >= rec.duration) return;
+    const fadeIn = Math.min(len / 2, joinedBefore ? WORDS_XFADE_S : afterPrev ? WORDS_PICKUP_S : 0.03);
+    const fadeOut = Math.min(len / 2, joinedAfter ? WORDS_XFADE_S : post);
+    const peak = level * WORDS_LEVEL;
+    const src = c.createBufferSource!();
+    src.buffer = rec;
+    const env = c.createGain();
+    env.gain.setValueAtTime(0, when);
+    env.gain.linearRampToValueAtTime(peak, when + fadeIn);
+    env.gain.setValueAtTime(peak, when + len - fadeOut);
+    env.gain.linearRampToValueAtTime(0, when + len);
+    src.connect(env);
+    env.connect(this.gainFor(part));
+    src.onended = () => {
+      this.live.delete(src);
+      src.disconnect();
+      env.disconnect();
+    };
+    src.start(when, Math.max(0, offset));
+    src.stop(when + len + 0.01);
+    this.live.add(src);
+  }
+
   private gainFor(part: string): GainNodeLike {
     let g = this.gains.get(part);
     if (!g) {
@@ -968,7 +1076,8 @@ export class SongPlayer {
     const level = isAccPart(part) ? partLevel(ACC_PART, this.mix) * this.accLevel(part) : partLevel(part, this.mix) * (PART_BASE[part] ?? DEFAULT_BASE);
     g.gain.setTargetAtTime(level, this.ctx!.currentTime, 0.03);
     // How much of it is heard in the hall: by what it plays on (a voice part on the sound chosen).
-    this.sends.get(part)?.gain.setTargetAtTime(HALL_SEND[isAccPart(part) ? this.accSoundOf(part) : this.instrument] ?? 0.2, this.ctx!.currentTime, 0.05);
+    const voices = this.words?.parts[part] && this.wordsHeard ? 'words' : this.instrument;
+    this.sends.get(part)?.gain.setTargetAtTime(HALL_SEND[isAccPart(part) ? this.accSoundOf(part) : voices] ?? 0.2, this.ctx!.currentTime, 0.05);
   }
 
   /** An accompaniment's part's volume: none while it's off (or the layer is), a layer's by what it plays on. */

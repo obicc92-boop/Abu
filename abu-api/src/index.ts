@@ -61,6 +61,7 @@ import {
 import { adminEmails, adminQueue, approveSong, declineSong, syncAdmin, waitingCount } from './domain/admin';
 import { checkAccompaniment, getAccompaniment, putAccompaniment, removeAccompaniment } from './domain/accompaniment';
 import { checkLine as checkSheetLine, checkWhole, LINE_KINDS, lineSheetKeys, putLineSheet, sheetCheck, uncheckLine, type LineKind } from './domain/line-checks';
+import { approveSinging, askToSing, isSinging, jobFailed, jobSung, keptSinging, nextJob, singingQueue, songSinging, type SungPart } from './domain/singing';
 import {
   chatDetails,
   deleteMessage,
@@ -227,6 +228,30 @@ app.get('/lines/:song/:file', async (c) => {
   });
 });
 
+/** A part of a song sung with its words (src/domain/singing.ts), by its key: a new recording gets a new key. */
+app.get('/singing/:song/:job/:file', async (c) => {
+  const file = await c.env.SHEETS.get(`singing/${c.req.param('song')}/${c.req.param('job')}/${c.req.param('file')}`);
+  if (!file) throw notFound('No such recording.');
+  return new Response(file.body, { headers: { 'content-type': 'audio/mp4', 'cache-control': 'public, max-age=31536000, immutable' } });
+});
+
+/** What a song's page plays sung with its words: the approved recording, while it fits the music; for an admin, the job too. */
+app.get('/songs/:id/singing', async (c) => {
+  const session = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
+  // Only for whoever can see the song.
+  await getSong(c.env.DB, c.req.param('id'), session?.user.id ?? null);
+  const admin = !!session && adminEmails(c.env.ADMIN_EMAILS).has(session.user.email.toLowerCase());
+  return c.json(await songSinging(c.env.DB, c.req.param('id'), admin), 200, { 'cache-control': 'private, no-cache' });
+});
+
+/** A song's recordings that are no longer needed (neither its job's nor its live one's), deleted. */
+async function tidySinging(env: Env, songId: string, all = false): Promise<void> {
+  const keep = all ? new Set<string>() : await keptSinging(env.DB, songId);
+  const listed = await env.SHEETS.list({ prefix: `singing/${songId}/` });
+  const gone = listed.objects.map((o) => o.key).filter((k) => ![...keep].some((p) => k.startsWith(p)));
+  if (gone.length) await env.SHEETS.delete(gone);
+}
+
 app.get('/covers/:song/:file', async (c) => {
   const key = `covers/${c.req.param('song')}/${c.req.param('file')}`;
   const file = await c.env.COVERS.get(key);
@@ -336,6 +361,8 @@ app.delete('/songs/:id', signedIn, async (c) => {
   if (sheet) await c.env.SHEETS.delete(sheet);
   if (lines.length) await c.env.SHEETS.delete(lines);
   if (cover) await c.env.COVERS.delete(cover);
+  // Its words' recordings too.
+  c.executionCtx.waitUntil(tidySinging(c.env, c.req.param('id'), true).catch((e: unknown) => console.error('singing files:', e)));
   return c.json({ ok: true });
 });
 
@@ -782,6 +809,74 @@ app.delete('/admin/songs/:id/accompaniment/check', adminOnly, async (c) => {
   await checkAccompaniment(c.env.DB, c.get('userId'), c.req.param('id'), false);
   return c.json({ ok: true });
 });
+/**
+ * Sung with its words (src/domain/singing.ts): ask for it to be sung (again, with a note on what to do better), put
+ * the recording waiting live, and the queue.
+ */
+app.post('/admin/songs/:id/singing', adminOnly, async (c) => {
+  await askToSing(c.env.DB, c.get('userId'), c.req.param('id'), text(await body(c), 'note') ?? null);
+  c.executionCtx.waitUntil(tidySinging(c.env, c.req.param('id')).catch((e: unknown) => console.error('singing files:', e)));
+  return c.json({ ok: true });
+});
+app.post('/admin/songs/:id/singing/approve', adminOnly, async (c) => {
+  await approveSinging(c.env.DB, c.get('userId'), c.req.param('id'));
+  c.executionCtx.waitUntil(tidySinging(c.env, c.req.param('id')).catch((e: unknown) => console.error('singing files:', e)));
+  return c.json({ ok: true });
+});
+app.get('/admin/singing', adminOnly, async (c) => c.json(await singingQueue(c.env.DB)));
+
+/* ---------- The Mac that sings (abu-app/scripts/sounds/solfa/singer.py), with SINGER_TOKEN ---------- */
+
+/** The same, in a time that doesn't depend on where they differ. */
+function sameSecret(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const singerOnly = createMiddleware<App>(async (c, next) => {
+  const token = c.env.SINGER_TOKEN;
+  const given = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
+  if (!token || token.length < 32 || !sameSecret(given, token)) throw new AppError(403, 'Only SolfaScores’ singer can do that.');
+  await next();
+});
+/** The next song to sing (204: none). */
+app.get('/singer/next', singerOnly, async (c) => {
+  const job = await nextJob(c.env.DB);
+  return job ? c.json(job) : c.body(null, 204);
+});
+/** A part's recording (AAC in an .m4a), for the job being sung. */
+app.put('/singer/:song/:job/:part', singerOnly, async (c) => {
+  const { song, job, part } = c.req.param();
+  if (!/^[A-Za-z0-9]{1,12}$/.test(part)) throw badRequest('Which part is it?');
+  if (!(await isSinging(c.env.DB, song, job))) throw new AppError(409, 'That job isn’t being sung now.');
+  const audio = await c.req.arrayBuffer();
+  if (!audio.byteLength || audio.byteLength > 40 * 1024 * 1024) throw badRequest('A part’s recording is up to 40 MB.');
+  const key = `singing/${song}/${job}/${part}.m4a`;
+  await c.env.SHEETS.put(key, audio, { httpMetadata: { contentType: 'audio/mp4' } });
+  return c.json({ key, bytes: audio.byteLength });
+});
+/** Sung: waiting for an admin (or, if the music changed meanwhile, back in the queue). */
+app.post('/singer/:song/:job/done', singerOnly, async (c) => {
+  const b = await body(c);
+  const parts = Array.isArray(b.parts) ? (b.parts as Record<string, unknown>[]) : [];
+  const sung = {
+    tempo: typeof b.tempo === 'number' ? b.tempo : 0,
+    lead_in: typeof b.lead_in === 'number' ? b.lead_in : 0,
+    parts: parts.map((p): SungPart => ({ part: String(p.part ?? ''), key: String(p.key ?? ''), seconds: Number(p.seconds) || 0, bytes: Number(p.bytes) || 0 })),
+  };
+  if (!(sung.tempo >= 20 && sung.tempo <= 300) || !(sung.lead_in >= 0 && sung.lead_in < 5)) throw badRequest('At what tempo was it sung?');
+  const r = await jobSung(c.env.DB, c.req.param('song'), c.req.param('job'), sung);
+  c.executionCtx.waitUntil(tidySinging(c.env, c.req.param('song')).catch((e: unknown) => console.error('singing files:', e)));
+  return c.json(r);
+});
+/** It couldn't be sung, and why (for the admin). */
+app.post('/singer/:song/:job/failed', singerOnly, async (c) => {
+  await jobFailed(c.env.DB, c.req.param('song'), c.req.param('job'), text(await body(c), 'note') ?? '');
+  c.executionCtx.waitUntil(tidySinging(c.env, c.req.param('song')).catch((e: unknown) => console.error('singing files:', e)));
+  return c.json({ ok: true });
+});
+
 app.post('/admin/songs/:id/decline', adminOnly, async (c) => {
   const note = (await body(c)).note;
   await declineSong(c.env.DB, c.get('userId'), c.req.param('id'), typeof note === 'string' ? note : null);

@@ -432,6 +432,23 @@ export interface AdminSong {
 }
 
 /** A line of a song's original sheet, for an admin to check the song's line of sol-fa against. */
+/**
+ * A song sung with its words (abu-api/src/domain/singing.ts): each part's recording, the tempo it was sung at, and how
+ * long before beat 0 each part starts.
+ */
+export interface Sung {
+  job: string;
+  tempo: number;
+  lead_in: number;
+  parts: { part: string; key: string; seconds: number; bytes: number }[];
+}
+export type SingingStatus = 'waiting' | 'singing' | 'ready' | 'approved' | 'failed';
+/** A song's singing: the recording everyone hears; for an admin, the job too (null: never asked for). */
+export interface SongSinging {
+  live: Sung | null;
+  job?: { status: SingingStatus; note: string | null; asked_at: string; sung_at: string | null; ahead: number; sung: Sung | null } | null;
+}
+
 export interface SheetLine {
   line: number;
   /** The picture's key (lines/<song>/<file>.png): lineSheetUrl. */
@@ -671,6 +688,14 @@ export const api = {
    * Live for everyone. From Check the whole sheet, `whole`: every line (and the verses after the first, line 0) checked
    * at once first, each as its text is now (wholeChecks in src/lib/song-pieces.ts), and the accompaniment too.
    */
+  /** A song sung with its words: the recording to play, and for an admin where its singing has got to. */
+  songSinging: (id: string) => request<SongSinging>(`/songs/${encodeURIComponent(id)}/singing`),
+  /** An admin: sing it (again), with a note on what to do better. */
+  askToSing: (id: string, note?: string | null) => request<{ ok: true }>(`/admin/songs/${encodeURIComponent(id)}/singing`, json('POST', { note: note ?? null })),
+  /** An admin: the singing waiting for a check is the one everyone hears. */
+  approveSinging: (id: string) => request<{ ok: true }>(`/admin/songs/${encodeURIComponent(id)}/singing/approve`, { method: 'POST' }),
+  /** An admin: songs being sung, waiting, sung and waiting for a check, or that couldn't be. */
+  singingQueue: () => request<{ song_id: string; title: string; status: SingingStatus; note: string | null; asked_at: string; sung_at: string | null }[]>('/admin/singing'),
   approveSong: (songId: string, whole?: { line: number; text: string }[]) =>
     request<{ ok: true }>(`/admin/songs/${songId}/approve`, whole ? json('POST', { whole }) : { method: 'POST' }),
   /** Not live: said no to, or taken down, with a note for whoever shared it. */
@@ -907,6 +932,9 @@ export const avatarUrl = (key: string | null | undefined): string | null => (key
 
 /** A line of a song's original sheet, from its key (lines/<song>/<picture>.png). */
 export const lineSheetUrl = (key: string): string => `${API_URL}/api/${key}`;
+
+/** A part of a song sung with its words, by its key (singing/<song>/<job>/<part>.m4a). */
+export const singingUrl = (key: string): string => `${API_URL}/api/${key}`;
 
 /** A song's cover picture's address, from its key (covers/<song>/<picture>.jpg); null without one. */
 export const coverUrl = (key: string | null | undefined): string | null => (key ? `${API_URL}/api/${key}` : null);
