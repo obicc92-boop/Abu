@@ -509,3 +509,38 @@ describe('files', () => {
     );
   });
 });
+
+describe('a file without a time signature, and a bar split at a line break', () => {
+  // When I Survey's upload gives no time; its bars hold three crotchets, and its sheet splits a bar between "died,"
+  // ending a line and "my" starting the next (the owner, 3 December 2026: "This song is originally on 3/4 time but
+  // it's transcribed in 4/4 time"). Read as 4/4, every bar had a beat of rest added, and the split bar three.
+  const SURVEY = scoreXml([
+    {
+      name: 'Melody',
+      attributes: '<divisions>1</divisions><key><fifths>0</fifths></key><clef><sign>G</sign><line>2</line></clef>',
+      bars: [
+        { length: 1, voices: [{ voice: '1', notes: 'C4/1', words: ['When'] }] },
+        { length: 3, voices: [{ voice: '1', notes: 'E4/1 F4/1 D4/1', words: ['I', 'sur-', '-vey'] }] },
+        { length: 2, voices: [{ voice: '1', notes: 'E4/1 D4/1', words: ['the', 'cross'] }] },
+        { length: 1, voices: [{ voice: '1', notes: 'D4/1', words: ['my'] }] },
+        { length: 3, voices: [{ voice: '1', notes: 'G4/2 A4/1', words: ['rich', 'gain'] }] },
+        { length: 2, voices: [{ voice: '1', notes: 'C4/2', words: ['pride'] }] },
+      ],
+    },
+  ]);
+
+  it('takes the time its bars are filled to, and writes the split bar whole on the line it starts', () => {
+    const out = musicXmlToSolfa(SURVEY, { systems: [[0, 1, 2], [3, 4, 5]] });
+    expect(out.time).toBe('3/4');
+    expect(out.text).toContain('time: 3/4');
+    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d | m :f :r | m :r :r |', 'S  s :- :l | d :- |']);
+    expect(out.text.split('\n').filter((l) => l.startsWith('W '))).toEqual(['W  When I sur-vey the cross my', 'W  rich gain pride']);
+    expect(out.problems).toEqual([]);
+  });
+
+  it('reads a file’s own time as before, and leaves a split bar alone when its second half is all its line has', () => {
+    expect(readMusicXml(SURVEY).times).toEqual([{ at: 0, beats: 3, beatType: 4, guessed: true }]);
+    const out = musicXmlToSolfa(SURVEY, { systems: [[0, 1, 2], [3], [4, 5]] });
+    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d | m :f :r | m :r |', 'S  r |', 'S  s :- :l | d :- |']);
+  });
+});

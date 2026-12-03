@@ -81,6 +81,12 @@ export interface XMeasure {
   number: string;
   /** A pickup (anacrusis) or other short bar, as the file marks it. */
   implicit: boolean;
+  /**
+   * Half of a bar the sheet splits at a line break (When I Survey's "died," ending a line and "my" starting the next,
+   * two short bars making one): the first half, or the second. Neither is filled out with rests; the sol-fa writes
+   * them as one bar (to-solfa.ts).
+   */
+  split?: 'first' | 'second';
 }
 
 export interface XClef {
@@ -110,6 +116,8 @@ export interface XTime {
   at: number;
   beats: number;
   beatType: number;
+  /** Not in the file: worked out from how full its bars are (`timeFromBars`). */
+  guessed?: boolean;
 }
 
 export interface XScore {
@@ -186,14 +194,24 @@ export function readMusicXml(xml: string): XScore {
     directions.push(d);
   };
 
-  childrenOf(root, 'part').forEach((partNode, pi) => {
+  // How full each of the first part's bars is, to know a time the file leaves out and a bar a sheet splits.
+  const partNodes = childrenOf(root, 'part');
+  const fills = partNodes.length ? barFills(partNodes[0]) : [];
+  // A file with no time signature at all (When I Survey's upload: its 3/4 read as 4/4, every bar a beat of rest
+  // longer; the owner, 3 December 2026: "This song is originally on 3/4 time but it's transcribed in 4/4 time"): the
+  // time its bars are filled to.
+  const timeless = !partNodes.some((p) => childrenOf(p, 'measure').some((m) => childrenOf(m, 'attributes').some((a) => child(a, 'time'))));
+  const guessed = timeless ? timeFromBars(fills) : null;
+  if (guessed) score.times.push({ at: 0, ...guessed, guessed: true });
+
+  partNodes.forEach((partNode, pi) => {
     const part: XPart = { id: attrs(partNode).id, name: names[attrs(partNode).id] ?? '', staves: 1, clefs: {}, notes: [] };
     const verse = firstVerse(partNode);
     let divisions = 1;
     let transpose = 0;
     let at = 0;
-    let beats = 4;
-    let beatType = 4;
+    let beats = guessed?.beats ?? 4;
+    let beatType = guessed?.beatType ?? 4;
 
     childrenOf(partNode, 'measure').forEach((m, mi) => {
       // Every part follows the first part's bars, so voices stay together even if a part's bar is underfilled.
@@ -320,8 +338,14 @@ export function readMusicXml(xml: string): XScore {
         // its time is a pickup whether the file marks it or not: MuseScore marks it only when it's left out of the
         // bars' count (O Come, All Ye Faithful's "O", a beat long on its sheet, filled a whole bar of rests in sol-fa).
         const implicit = attrs(m).implicit === 'yes' || (mi === 0 && reach > 0 && reach < nominal - 1e-6);
-        const length = implicit ? reach : Math.max(reach, nominal);
-        score.measures.push({ start: at, length, number: attrs(m).number ?? String(mi + 1), implicit });
+        // Two short bars side by side that make one whole bar: a bar the sheet splits (see XMeasure.split).
+        const short = (i: number) => i > 0 && i < fills.length - 1 && fills[i] > EPS && fills[i] < nominal - EPS;
+        const makesOne = (a: number, b: number) => short(a) && short(b) && Math.abs(fills[a] + fills[b] - nominal) < EPS;
+        const split = makesOne(mi, mi + 1) ? ('first' as const) : makesOne(mi - 1, mi) ? ('second' as const) : undefined;
+        // The last bar balancing a pickup (a beat's pickup, a bar a beat short at the end) isn't filled out either.
+        const closing = mi === fills.length - 1 && mi > 0 && fills[0] > EPS && fills[0] < nominal - EPS && Math.abs(fills[0] + reach - nominal) < EPS;
+        const length = implicit || split || closing ? reach : Math.max(reach, nominal);
+        score.measures.push({ start: at, length, number: attrs(m).number ?? String(mi + 1), implicit, ...(split ? { split } : {}) });
         at += length;
       }
     });
@@ -332,6 +356,43 @@ export function readMusicXml(xml: string): XScore {
 
   directions.sort((a, b) => a.at - b.at);
   return score;
+}
+
+/** How full each bar of a part is, in quarter notes: as far as its fullest voice reaches (grace notes take no time). */
+function barFills(partNode: XNode): number[] {
+  let divisions = 1;
+  return childrenOf(partNode, 'measure').map((m) => {
+    let cursor = 0;
+    let reach = 0;
+    for (const el of kids(m)) {
+      const tag = tagOf(el);
+      if (tag === 'attributes') {
+        const div = child(el, 'divisions');
+        if (div) divisions = num(div, 1) || 1;
+      } else if (tag === 'backup') cursor -= num(child(el, 'duration')) / divisions;
+      else if (tag === 'forward' || (tag === 'note' && !child(el, 'grace') && !child(el, 'chord'))) {
+        cursor += num(child(el, 'duration')) / divisions;
+        reach = Math.max(reach, cursor);
+      }
+    }
+    return reach;
+  });
+}
+
+/**
+ * The time a score's bars are filled to, for a file that gives none: the length most of its bars have (its first and
+ * last may be short), in crotchets (3 → 3/4), six as minims (3/2), a half-beat over as quavers (1.5 → 3/8).
+ */
+export function timeFromBars(fills: number[]): { beats: number; beatType: number } | null {
+  const middle = (fills.length > 2 ? fills.slice(1, -1) : fills).map((f) => Math.round(f * 4) / 4).filter((f) => f > 0);
+  const counts = new Map<number, number>();
+  for (const f of middle) counts.set(f, (counts.get(f) ?? 0) + 1);
+  const most = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0];
+  if (!most) return null;
+  if (most === 6) return { beats: 3, beatType: 2 };
+  if (Number.isInteger(most)) return { beats: most, beatType: 4 };
+  if (Number.isInteger(most * 2)) return { beats: most * 2, beatType: 8 };
+  return null;
 }
 
 /** A dynamic's text as SolfaScores writes it (`p`, `mf`, `sfz`), from MusicXML's `<dynamics><mf/></dynamics>`. */
