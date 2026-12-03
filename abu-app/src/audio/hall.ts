@@ -25,6 +25,8 @@ export const HALL_SEND: Readonly<Record<string, number>> = {
   strings: 0.3,
   choir: 0.36,
   'choir-old': 0.3,
+  // The sol-fa voice a little drier than the choir, so each name is heard clearly.
+  solfa: 0.24,
   organ: 0.34,
   trumpet: 0.26,
   timpani: 0.26,

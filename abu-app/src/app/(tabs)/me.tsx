@@ -759,7 +759,8 @@ function LookPreview({ sides }: { sides: Palette[] }) {
 /**
  * The player's sound (owner's request, 21 November 2026): the synth, or a recorded piano, strings or choir, each
  * downloaded once when chosen and kept on the phone (and the first choir, kept as "Choir 2" for anyone who
- * prefers it). Every player follows it from its next note.
+ * prefers it), or the sol-fa names, each note sung to its name (2 December 2026). Every player follows it from its
+ * next note.
  */
 function SoundChoices({ chosen }: { chosen: Instrument }) {
   const styles = useStyles();
@@ -771,7 +772,9 @@ function SoundChoices({ chosen }: { chosen: Instrument }) {
       : state === 'loading'
         ? `Downloading the ${name}…`
         : state === 'ready'
-          ? `The ${name} is kept on this phone, so it plays without data.`
+          ? chosen === 'solfa'
+            ? 'Each note is sung to its name: doh, ray, me. Kept on this phone, so it plays without data.'
+            : `The ${name} is kept on this phone, so it plays without data.`
           : state === 'failed'
             ? `The ${name} couldn’t download. Songs play with the synth until it can.`
             : `The ${name} downloads when a song plays, then stays on this phone.`;
@@ -824,7 +827,9 @@ function About() {
         https://archive.org/details/SalamanderGrandPianoV3. Trimmed, converted to mono and re-encoded. Choir: VocalSet (J.
         Wilkins, P. Seetharaman, A. Wahl, B. Pardo), via epic-choir by thepok, CC BY 4.0
         (https://creativecommons.org/licenses/by/4.0/), https://doi.org/10.5281/zenodo.1442513. Trimmed, looped, converted
-        to mono and re-encoded. Choir 2: Fluid (R3) SoundFont, Copyright (c) 2000-2002, 2008 Frank Wen, MIT licence.
+        to mono and re-encoded. Sol-fa names: sung by an open AI singing model in the voices of two VocalSet singers (the
+        same credit, CC BY 4.0), cut, tuned, looped and re-encoded. Choir 2: Fluid (R3) SoundFont, Copyright (c) 2000-2002,
+        2008 Frank Wen, MIT licence.
         Strings, trumpet and timpani: public domain recordings. The licences in full: solfascores.com/sounds/LICENSES.txt
       </Text>
       {/* The staff reader learned in part from PDMX, whose licence asks for this credit (src/staff/README.md). */}

@@ -126,12 +126,13 @@ export function useSongPlayer(song: ParsedSong | null, songKey: number, myPart: 
   const sound = useChosenSound();
   useEffect(() => player.setInstrument(sound), [player, sound]);
   // Made ready as soon as there's a song to play, so the first play starts at once on it: downloaded the first time
-  // (the choir, about 220 KB) and decoded. The phone's audio is only made here (started by Play, from the tap).
+  // (the choir, about 220 KB) and decoded, and for the sol-fa voice the song's names cut out of their files. The
+  // phone's audio is only made here (started by Play, from the tap).
   useEffect(() => {
     if (!song?.total || sound === 'synth') return;
     const ctx = getAudioContext();
-    if (ctx) void sounds.load(ctx, sound);
-  }, [song, sound]);
+    if (ctx) void sounds.load(ctx, sound).then(() => player.getReady(ctx));
+  }, [song, sound, player]);
 
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless

@@ -45,6 +45,7 @@ import {
 } from './expression-curve';
 import { HALL_SEND, makeHall } from './hall';
 import { NOTE_SHAPES, sampleFor, sounds, type Instrument, type Loadable, type LoadedInstrument, type SoundLibrary } from './instruments';
+import { nameVoice, sungName } from './sung-names';
 import type { AudioContextLike, AudioNodeLike, GainNodeLike } from './types';
 
 /** How often the scheduler runs. */
@@ -396,10 +397,40 @@ export class SongPlayer {
     const wanted: Loadable[] = [this.instrument, ...(this.accompaniment.on ? this.accSounds() : [])];
     const loads = wanted.map((s) => this.library.load(ctx, s));
     this.loadAccSounds();
-    if (wanted.every((s) => s === 'synth' || this.library.loaded(ctx, s))) return;
+    // The sol-fa voice's names the song needs, cut out once its files are in: all of it within READY_WAIT_S.
+    const ready = Promise.all(loads).then(() => this.namesReady(ctx));
+    if (wanted.every((s) => s === 'synth' || this.library.loaded(ctx, s)) && !this.library.loaded(ctx, this.instrument)?.names) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([Promise.all(loads), new Promise<void>((r) => (timer = setTimeout(r, READY_WAIT_S * 1000)))]);
+    await Promise.race([ready, new Promise<void>((r) => (timer = setTimeout(r, READY_WAIT_S * 1000)))]);
     clearTimeout(timer);
+  }
+
+  /**
+   * Gets the sound ready for this song before Play is tapped (the song's page opening): its recordings downloaded and
+   * decoded, and for the sol-fa voice the names the song's notes are sung to cut out of their files, so the first
+   * play starts at once on them.
+   */
+  async getReady(ctx: AudioContextLike): Promise<void> {
+    if (this.instrument === 'synth') return;
+    await this.library.load(ctx, this.instrument);
+    await this.namesReady(ctx);
+  }
+
+  /**
+   * The sol-fa voice: the names the song's notes are sung to (at the key it's played in), cut out of their files
+   * before the first note (they're kept as downloaded, as all of them decoded would fill a cheap phone: instruments.ts,
+   * SungNames).
+   */
+  private async namesReady(ctx: AudioContextLike): Promise<void> {
+    const names = this.library.loaded(ctx, this.instrument)?.names;
+    if (!names || !this.song) return;
+    const notes = this.song.parts.flatMap((part) =>
+      this.eventsOf(part).map((e) => {
+        const midi = noteMidi(part, e, dohAt(this.doh[part] ?? [], e.start), this.transpose);
+        return { voice: nameVoice(part, midi), name: sungName(e), midi };
+      }),
+    );
+    await names.prepare(notes);
   }
 
   /** The introduction, interludes and verses of a play of the whole song, from its next play. */
@@ -761,7 +792,8 @@ export class SongPlayer {
           else if (sound) {
             if (accSound) this.recording(part, accSound, midi, at, len, shape);
             else this.voice(part, midi, at, len, shape);
-          } else if (recorded) this.recording(part, recorded, midi, at, len, shape);
+          } else if (recorded?.names) this.sung(part, recorded, e, midi, at, len, shape);
+          else if (recorded) this.recording(part, recorded, midi, at, len, shape);
           else this.voice(part, midi, at, len, shape);
         }
         i++;
@@ -895,6 +927,17 @@ export class SongPlayer {
       src.stop(silent + 0.05);
       this.live.add(src);
     }
+  }
+
+  /**
+   * One note sung to its own name, doh, ray, me (the sol-fa voice: sung-names.ts): its name's recording nearest the
+   * note, played as `recording` plays one, by one singer, each note starting with its own consonant even under a slur
+   * (a choir singing a part on its names names every note). Until its recording is decoded, the synth.
+   */
+  private sung(part: string, inst: LoadedInstrument, e: NoteEvent, midi: number, t: number, len: number, shape: NoteShape): void {
+    const s = inst.names!.sample(nameVoice(part, midi), sungName(e), midi);
+    if (!s) return this.voice(part, midi, t, len, shape);
+    this.recording(part, { name: inst.name, samples: [s] }, midi, t, len, { ...shape, attack: undefined });
   }
 
   private gainFor(part: string): GainNodeLike {

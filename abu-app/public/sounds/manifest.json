@@ -755,5 +755,13 @@
    }
   ],
   "totalBytes": 109840
+ },
+ "solfa": {
+  "sampleRate": 24000,
+  "kbps": 32,
+  "click": "click-aac-24000.m4a",
+  "names": "solfa/names.json",
+  "notes": [],
+  "totalBytes": 1094392
  }
 }

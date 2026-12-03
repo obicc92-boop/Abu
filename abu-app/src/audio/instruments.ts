@@ -10,9 +10,10 @@
  */
 import { API_URL } from '@/api/config';
 
+import type { SungName } from './sung-names';
 import type { AudioBufferLike, AudioContextLike } from './types';
 
-export type Instrument = 'synth' | 'piano' | 'strings' | 'choir' | 'choir-old';
+export type Instrument = 'synth' | 'piano' | 'strings' | 'choir' | 'choir-old' | 'solfa';
 /**
  * Every sound there is to load: the ones Me offers, and those only an accompaniment's layers play (Handel's trumpets
  * and timpani over the Hallelujah's strings: src/solfa/accompaniment.ts, AccLayer).
@@ -26,10 +27,12 @@ export const SOUNDS_VERSION = 2;
  * Bump when public/sounds/manifest.json changes (a sound added), so phones fetch the new list; the files it lists keep
  * SOUNDS_VERSION, so the copies phones have kept still play without data.
  */
-export const MANIFEST_VERSION = 3;
+export const MANIFEST_VERSION = 4;
 
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
-export const MANIFEST_BYTES = 13_441;
+export const MANIFEST_BYTES = 13_598;
+/** The sol-fa voice's recordings and their decoder check (scripts/sounds/solfa.mjs). */
+export const SOLFA_BYTES = 1_094_392 + 8_474;
 
 export interface InstrumentInfo {
   name: Instrument;
@@ -48,6 +51,8 @@ export const INSTRUMENTS: readonly InstrumentInfo[] = [
   { name: 'strings', label: 'Strings', bytes: 352_800 + 7_308 + MANIFEST_BYTES },
   { name: 'choir', label: 'Choir', bytes: 204_336 + 6_264 + MANIFEST_BYTES },
   { name: 'choir-old', label: 'Choir 2', bytes: 241_056 + 6_264 + MANIFEST_BYTES },
+  // Each note sung to its own name, doh, ray, me (src/audio/sung-names.ts).
+  { name: 'solfa', label: 'Sol-fa names', bytes: SOLFA_BYTES + MANIFEST_BYTES },
 ];
 
 /**
@@ -65,6 +70,8 @@ export const NOTE_SHAPES: Readonly<Record<Recorded, { attack: number; release: n
   strings: { attack: 0.02, release: 0.25 },
   choir: { attack: 0.02, release: 0.2 },
   'choir-old': { attack: 0.02, release: 0.2 },
+  // A sung name starts with its consonant, in the recording; it ends as a singer's does, quickly.
+  solfa: { attack: 0.004, release: 0.12 },
   // A trumpet's tongued start is in its recording; it stops cleanly.
   trumpet: { attack: 0.01, release: 0.15 },
   // Struck: the recording is the whole stroke, dying away; the player lets it ring (engine.ts, TIMPANI_RING_S).
@@ -73,8 +80,9 @@ export const NOTE_SHAPES: Readonly<Record<Recorded, { attack: number; release: n
 
 export const isInstrument = (v: unknown): v is Instrument => INSTRUMENTS.some((i) => i.name === v);
 
-/** "460 KB", to the nearest 10. */
-export const sizeText = (bytes: number): string => `${Math.max(10, Math.round(bytes / 10_000) * 10)} KB`;
+/** "460 KB", to the nearest 10; "1.1 MB" from a megabyte. */
+export const sizeText = (bytes: number): string =>
+  bytes >= 995_000 ? `${(bytes / 1_000_000).toFixed(1)} MB` : `${Math.max(10, Math.round(bytes / 10_000) * 10)} KB`;
 
 /** One recorded note, ready to play. */
 export interface Sample {
@@ -100,6 +108,8 @@ export interface LoadedInstrument {
   samples: Sample[];
   /** The choir's: the same notes split by who sings them, each by the note it was recorded at. */
   voices?: Partial<Record<Voice, Sample[]>>;
+  /** The sol-fa voice's: each name sung by women and by men at several notes, decoded as songs need them. */
+  names?: SungNames;
 }
 
 /** The recording to play a note with: the nearest; of two as near, the one above (played lower sounds more natural). */
@@ -162,15 +172,20 @@ export function decoderDelay(click: AudioBufferLike): number | null {
 /** public/sounds/manifest.json, as scripts/sounds/build.mjs writes it. */
 interface ManifestNote {
   midi: number;
-  /** The choir's: who sings it. */
+  /** The choir's and the sol-fa voice's: who sings it. */
   voice?: Voice;
+  /** The sol-fa voice's: the name sung, where it starts in its file (a voice's names at one note share one), and how long it is. */
+  syllable?: SungName;
+  at?: number;
+  seconds?: number;
   file: string;
   gain?: number;
   cents?: number;
   loopStart?: number;
   loopEnd?: number;
 }
-type Manifest = Partial<Record<Recorded, { click: string; notes: ManifestNote[] }>>;
+/** A sound's entry; the sol-fa names' notes are in a file of their own (`names`), to keep this list small. */
+type Manifest = Partial<Record<Recorded, { click: string; notes: ManifestNote[]; names?: string }>>;
 
 type Fetcher = (url: string) => Promise<{ ok: boolean; status?: number; json(): Promise<unknown>; arrayBuffer(): Promise<ArrayBuffer> }>;
 
@@ -270,6 +285,27 @@ export class SoundLibrary {
     const set = (await this.readManifest())[name];
     if (!set) throw new Error(`The sounds have no ${name}.`);
     const delay = await this.delay(ctx, set.click);
+    // The sol-fa voice: every file downloaded (so it plays without data later), the names cut out as songs need them.
+    if (set.names) {
+      const notes = ((await (await this.get(set.names)).json()) as { notes: ManifestNote[] }).notes;
+      const files = [...new Set(notes.map((n) => n.file))];
+      const bytes = new Map(await Promise.all(files.map(async (f) => [f, await (await this.get(f)).arrayBuffer()] as const)));
+      const takes = notes.map(
+        (n): NameTake => ({
+          voice: n.voice ?? 'women',
+          name: n.syllable!,
+          midi: n.midi,
+          gain: n.gain ?? 1,
+          tune: (n.cents ?? 0) / 100,
+          at: n.at ?? 0,
+          seconds: n.seconds ?? 1,
+          loop: n.loopStart !== undefined && n.loopEnd !== undefined ? { start: n.loopStart, end: n.loopEnd } : null,
+          file: n.file,
+          bytes: bytes.get(n.file)!,
+        }),
+      );
+      return { name, samples: [], names: new SungNames(ctx, takes, delay) };
+    }
     const samples = await Promise.all(
       set.notes.map(async (n): Promise<Sample> => ({
         midi: n.midi,
@@ -327,3 +363,135 @@ export class SoundLibrary {
 
 /** The app's own: every player shares what's loaded. */
 export const sounds = new SoundLibrary();
+
+/** A sung name's recording, as downloaded: in its file with the voice's other names at that note, cut out when a song needs it. */
+export interface NameTake {
+  voice: Voice;
+  name: SungName;
+  /** The note it was sung at. */
+  midi: number;
+  gain: number;
+  tune: number;
+  /** Where it starts in its file, and how long it is, in seconds (as encoded: before the decoder's silence). */
+  at: number;
+  seconds: number;
+  /** Where the vowel held repeats, from its start. */
+  loop: { start: number; end: number } | null;
+  file: string;
+  bytes: ArrayBuffer;
+}
+
+/** How many sung names are kept decoded at once: a song's take about 40; each about a fifth of a megabyte. */
+export const MOST_DECODED = 96;
+
+/**
+ * The sol-fa voice's recordings: sixteen names, sung by women and by men every four semitones, kept as downloaded
+ * (about a megabyte, a file for each voice and note) and cut out only as a song needs them: all of them decoded would
+ * take about 50 MB, too much for a cheap phone. A play gets ready the ones its notes need first (`prepare`), each
+ * file decoded once for them and let go of; a note whose own isn't ready yet sings with the nearest of its name that
+ * is, and asks for its own.
+ */
+export class SungNames {
+  private readonly decoded = new Map<NameTake, Sample>();
+  private readonly cutting = new Map<NameTake, Promise<void>>();
+
+  constructor(
+    private readonly ctx: AudioContextLike,
+    private readonly takes: readonly NameTake[],
+    private readonly delay: number,
+  ) {}
+
+  /** The recording nearest the note, of its name and voice (of two as near, the one above). */
+  private nearest(voice: Voice, name: SungName, midi: number): NameTake | null {
+    let best: NameTake | null = null;
+    for (const t of this.takes) {
+      if (t.voice !== voice || t.name !== name) continue;
+      const d = Math.abs(t.midi - midi);
+      if (!best || d < Math.abs(best.midi - midi) || (d === Math.abs(best.midi - midi) && t.midi > best.midi)) best = t;
+    }
+    return best;
+  }
+
+  /**
+   * What to sing the note with now: its nearest recording if it's ready, else the nearest ready of its name (no more
+   * than six semitones away), asking for its own meanwhile; null if none is ready.
+   */
+  sample(voice: Voice, name: SungName, midi: number): Sample | null {
+    const take = this.nearest(voice, name, midi);
+    if (!take) return null;
+    const own = this.decoded.get(take);
+    if (own) {
+      // Most recently used last, so the ones let go of first are those sung longest ago.
+      this.decoded.delete(take);
+      this.decoded.set(take, own);
+      return own;
+    }
+    void this.cut([take]);
+    let best: Sample | null = null;
+    for (const [t, s] of this.decoded) {
+      if (t.voice === voice && t.name === name && Math.abs(t.midi - midi) <= 6 && (!best || Math.abs(t.midi - midi) < Math.abs(best.midi - midi))) best = s;
+    }
+    return best;
+  }
+
+  /** Gets ready the recordings the notes need (each the nearest of its name and voice), for a play about to start. */
+  async prepare(notes: Iterable<{ voice: Voice; name: SungName; midi: number }>): Promise<void> {
+    const wanted = new Set<NameTake>();
+    for (const n of notes) {
+      const t = this.nearest(n.voice, n.name, n.midi);
+      if (t) wanted.add(t);
+    }
+    await this.cut([...wanted]);
+  }
+
+  /** How many are ready now (for the tests). */
+  get decodedCount(): number {
+    return this.decoded.size;
+  }
+
+  /** Cuts these names out of their files: each file decoded once for all of them, then let go of. */
+  private async cut(takes: NameTake[]): Promise<void> {
+    const todo = takes.filter((t) => !this.decoded.has(t) && !this.cutting.has(t));
+    const waits = takes.map((t) => this.cutting.get(t)).filter(Boolean);
+    const byFile = new Map<string, NameTake[]>();
+    for (const t of todo) byFile.set(t.file, [...(byFile.get(t.file) ?? []), t]);
+    for (const [, group] of byFile) {
+      const p = this.cutFrom(group);
+      for (const t of group) this.cutting.set(t, p);
+      waits.push(p);
+    }
+    await Promise.all(waits);
+  }
+
+  private async cutFrom(group: NameTake[]): Promise<void> {
+    try {
+      // A copy: decoding takes the bytes it's given, and these are kept to cut again after being let go of.
+      const file = await this.ctx.decodeAudioData!(group[0].bytes.slice(0));
+      const rate = file.sampleRate;
+      for (const t of group) {
+        const from = Math.round((t.at + this.delay) * rate);
+        const n = Math.min(Math.round(t.seconds * rate), Math.max(0, file.getChannelData(0).length - from));
+        // Its own small buffer, where the phone can make one; else the whole file, played from where it starts.
+        const own = this.ctx.createBuffer?.(1, Math.max(1, n), rate);
+        if (own) own.getChannelData(0).set(file.getChannelData(0).subarray(from, from + n));
+        const start = own ? 0 : from / rate;
+        this.decoded.set(t, {
+          midi: t.midi,
+          buffer: own ?? file,
+          gain: t.gain,
+          tune: t.tune,
+          offset: start,
+          loop: t.loop ? { start: start + t.loop.start, end: start + t.loop.end } : null,
+        });
+        for (const old of this.decoded.keys()) {
+          if (this.decoded.size <= MOST_DECODED) break;
+          this.decoded.delete(old);
+        }
+      }
+    } catch {
+      // Not decoded (a bad download): the synth sings those notes.
+    } finally {
+      for (const t of group) this.cutting.delete(t);
+    }
+  }
+}

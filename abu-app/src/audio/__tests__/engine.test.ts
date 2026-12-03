@@ -1318,3 +1318,57 @@ describe('the hall, and the choir’s parts sung by several', () => {
     }
   });
 });
+
+describe('SongPlayer singing the sol-fa names', () => {
+  const asCtx = (ctx: FakeContext) => ctx as unknown as AudioContextLike;
+  type Name = { syllable: string; voice: string; midi: number; file: string; at: number; cents?: number; loopStart: number; loopEnd: number };
+  const { notes: names } = JSON.parse(readFileSync(join(SOUNDS, 'solfa/names.json'), 'utf8')) as { notes: Name[] };
+  /** The recording a note should be sung with: its name and voice's nearest (of two as near, the one above). */
+  const expected = (voice: string, syllable: string, midi: number) =>
+    names
+      .filter((n) => n.voice === voice && n.syllable === syllable)
+      .sort((a, b) => Math.abs(a.midi - midi) - Math.abs(b.midi - midi) || b.midi - a.midi)[0];
+  /** public/sounds from disk, each file's bytes its own name, so the copy the voice decodes is known by them. */
+  function solfaSounds() {
+    const library = new SoundLibrary('/sounds/', async (url: string) => {
+      const file = url.replace(/^\/sounds\//, '').replace(/\?.*$/, '');
+      return {
+        ok: true,
+        status: 200,
+        json: async () => JSON.parse(readFileSync(join(SOUNDS, file), 'utf8')) as unknown,
+        arrayBuffer: async () => new TextEncoder().encode(file).buffer as ArrayBuffer,
+      };
+    });
+    const decode = async (b: ArrayBuffer) => {
+      const file = new TextDecoder().decode(b);
+      const x = new Float32Array(file.startsWith('click-') ? 48000 : 48000 * 20);
+      if (file.startsWith('click-')) x[Math.round((CLICK_AT + DELAY) * 48000)] = 0.6;
+      return { file, sampleRate: 48000, duration: x.length / 48000, getChannelData: () => x };
+    };
+    return { library, decode } as unknown as ReturnType<typeof recorded>;
+  }
+
+  it('sings each note to its name, women for the sopranos and men for the tenors, from its place in its file', async () => {
+    const sounds = solfaSounds();
+    // In G: the sopranos' d r (G4 A4), the tenors' m (written B4, sung B3) under a slur into f.
+    const { ctx, player, advance } = setup('S  d :r |\nT  (m :f) |', { time: '2/4', key: 7 }, sounds);
+    await sounds.library.load(asCtx(ctx), 'solfa');
+    player.setInstrument('solfa');
+    await player.play();
+    advance(2.5);
+    const sung = ctx.sources.map((x) => ({ file: (x.buffer as unknown as { file: string }).file, at: x.at, offset: x.offset, rate: x.playbackRate.value }));
+    const check = (voice: string, syllable: string, midi: number, at: number) => {
+      const n = expected(voice, syllable, midi);
+      const s = sung.find((x) => Math.abs(x.at - at) < 1e-6 && x.file === n.file && Math.abs(x.offset - (n.at + DELAY)) < 1e-6);
+      expect(s).toBeDefined();
+      expect(s!.rate).toBeCloseTo(2 ** ((midi - n.midi + (n.cents ?? 0) / 100) / 12), 9);
+    };
+    check('women', 'd', 67, 0.08);
+    check('women', 'r', 69, 1.08);
+    check('men', 'm', 59, 0.08);
+    // Slurred, f still starts on its own consonant (from its start in its file, not from its held vowel).
+    check('men', 'f', 60, 1.08);
+    // One singer a part, not three.
+    expect(sung.filter((x) => Math.abs(x.at - 0.08) < 1e-6)).toHaveLength(2);
+  });
+});
