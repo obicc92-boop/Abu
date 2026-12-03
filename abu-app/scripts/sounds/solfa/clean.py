@@ -44,9 +44,15 @@ BEFORE, AFTER = 0.3, 0.25
 # Hissed consonants: how much is kept before the voice (s), faded in over (s), how much quieter (dB), and its highs
 # above SHELF_HZ quieter again (dB).
 HISS = {'s': (0.09, 0.04, -5.0, -6.0), 'se': (0.09, 0.04, -5.0, -6.0), 'f': (0.07, 0.03, -3.0, -4.0), 'fe': (0.07, 0.03, -3.0, -4.0)}
-# t: its burst, then the end of its breath into the voice, if longer than BURST_MAX.
+# t: its burst, then the end of its breath into the voice, if longer than BURST_MAX: a short, unaspirated t, as te is
+# sung in sol-fa, not the English "tsee" the model sang (the owner, 3 December 2026, after the first repair: "some
+# consonants of the solfa like t is still sounding very sharp"; it was 0.05 s, its highs 15 dB under the vowel).
 T_NAMES = {'t', 'ta'}
-BURST, BREATH, BURST_MAX, T_GAIN, T_SHELF = 0.02, 0.04, 0.07, -2.0, -5.0
+BURST, BREATH, BURST_MAX, T_GAIN, T_SHELF = 0.015, 0.015, 0.035, -6.0, -10.0
+# No consonant's highs (above SPLIT_HZ) louder than this against its vowel, over its loudest 5 ms (d's are about
+# -30, s's -22 after the above, t's were -15).
+CONS_CAP_DB = -24.0
+SPLIT_HZ = 3000
 # Other names (a voice from the start: d, r, m, l…): no more than this before the voice is kept.
 VOICED_KEEP = 0.04
 SHELF_HZ = 5000
@@ -60,7 +66,9 @@ SUB_DB = -25.0
 # reaching 3 dB under only after about 0.1 s): in a line of names that's a gap at every note, like a breath (the owner,
 # 3 December 2026: "there is still small pause in between… It seems as if they are breathing in between notes"). Its
 # first LIFT_S is brought up to no more than LIFT_DB under the vowel (by LIFT_MAX at most), as a voice already singing
-# goes into its next name; the consonant before the voice (s, t, f) is left as it is.
+# goes into its next name; the consonant before the voice (s, t, f) is left as it is. Only its body is (below
+# SPLIT_HZ): lifted whole, the breath at a voice's start came up too, and te and de started sharp (their highs 5 and 8
+# dB louder). Its highs there are kept no brighter than the held vowel's own.
 LIFT_S, LIFT_DB, LIFT_MAX = 0.15, -8.0, 18.0
 
 
@@ -97,20 +105,46 @@ def resample_at(x, pos):
     return (xs * w).sum(axis=1).astype(np.float32)
 
 
+def split(x):
+    """x as its body (below SPLIT_HZ) and its highs, with no change of phase, adding up to x."""
+    if len(x) < 32:
+        return x, np.zeros_like(x)
+    b, a = butter(2, SPLIT_HZ / (SR / 2))
+    low = filtfilt(b, a, x, padlen=min(len(x) - 1, 3 * max(len(a), len(b))))
+    return low, x - low
+
+
 def lifted(v):
-    """The voice v (from where it starts) with its first LIFT_S brought up to LIFT_DB under its held vowel."""
+    """The voice v (from where it starts): its body's first LIFT_S brought up to LIFT_DB under its held vowel's, its
+    highs there no brighter than the held vowel's."""
     k = int(0.01 * SR)
-    env = np.sqrt(np.convolve(v ** 2, np.ones(k) / k, mode='same'))
-    held = np.median(env[int(0.25 * SR): int(0.6 * SR)])
+    env = lambda z: np.sqrt(np.convolve(z ** 2, np.ones(k) / k, mode='same'))
     n = min(len(v), int(LIFT_S * SR))
-    g = np.clip(held * db(LIFT_DB) / (env[:n] + 1e-9), 1, db(LIFT_MAX))
-    # Back to the voice as sung over the last 50 ms, the gain smoothed over 5 ms so it never flutters.
+    # Back to the voice as sung over the last 50 ms, each gain smoothed over 5 ms so it never flutters.
     taper = np.clip((n - np.arange(n)) / (0.05 * SR), 0, 1)
-    g = 1 + (g - 1) * taper
-    g = np.convolve(np.pad(g, (60, 60), mode='edge'), np.ones(120) / 120, mode='same')[60:-60]
-    out = v.copy()
-    out[:n] *= g
-    return out
+    smooth = lambda g: np.convolve(np.pad(1 + (g - 1) * taper, (60, 60), mode='edge'), np.ones(120) / 120, mode='same')[60:-60]
+    low, high = split(v)
+    out = []
+    for part, lo, hi in ((low, 0.0, LIFT_MAX), (high, -18.0, 0.0)):
+        e = env(part)
+        held = np.median(e[int(0.25 * SR): int(0.6 * SR)])
+        aim = held * (db(LIFT_DB) if hi > 0 else 1)
+        g = np.clip(aim / (e[:n] + 1e-12), db(lo), db(hi))
+        part = part.copy()
+        part[:n] *= smooth(g)
+        out.append(part)
+    return (out[0] + out[1]).astype(np.float32)
+
+
+def capped(cons, vowel_rms):
+    """A consonant with its highs brought down until their loudest 5 ms are CONS_CAP_DB under the vowel, if over."""
+    low, high = split(cons)
+    k = int(0.005 * SR)
+    if len(high) < k:
+        return cons
+    peak = max(np.sqrt(np.mean(high[i:i + k] ** 2)) for i in range(0, len(high) - k + 1, k // 2))
+    over = 20 * np.log10(peak / vowel_rms + 1e-12) - CONS_CAP_DB
+    return (low + high * db(-over)).astype(np.float32) if over > 0 else cons
 
 
 def on_the_note(v, cents):
@@ -189,6 +223,7 @@ def clean_name(x, name, midi):
         cons = fade_in(shelf(cons, T_SHELF), 0.003) * db(T_GAIN)
     else:
         cons = fade_in(cons[-int(VOICED_KEEP * SR):], 0.005)
+    cons = capped(cons, np.sqrt(np.mean(vowel ** 2)))
     off = cents[start:start + int(0.1 / FRAME)][ok[start:start + int(0.1 / FRAME)]]
     held = cents[start + int(0.25 / FRAME): start + int(0.75 / FRAME)][ok[start + int(0.25 / FRAME): start + int(0.75 / FRAME)]]
     report = dict(start_off=round(float(np.median(off)) if len(off) else 0), held_off=round(float(np.median(held)) if len(held) else 0),
