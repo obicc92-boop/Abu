@@ -175,7 +175,14 @@ function SongRow({ song, list }: { song: AdminSong; list: List }) {
               {l}
             </Text>
           ))}
-          {song.review_note ? <Text style={styles.small}>You said: “{song.review_note}”</Text> : null}
+          {/* An admin's note when saying no; on a song waiting, a note for the admin (what was corrected: the lines to check again). */}
+          {song.review_note ? (
+            song.review === 'declined' ? (
+              <Text style={styles.small}>You said: “{song.review_note}”</Text>
+            ) : (
+              <Text style={[styles.small, { color: colors.accent }]}>{song.review_note}</Text>
+            )
+          ) : null}
           {lined && list !== 'live' ? (
             <Text style={[styles.small, allChecked && { color: colors.ok }]}>
               Lines checked against the sheet: {song.lines_checked} of {song.sheet_lines}

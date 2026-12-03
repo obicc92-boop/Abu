@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 import { strToU8, zipSync } from 'fflate';
 
+import { parseSolfa } from '@/solfa';
+
 import { findVoices, musicXmlToSolfa, readMusicXml, syllable, unzipMxl } from '..';
 
 /**
@@ -529,18 +531,22 @@ describe('a file without a time signature, and a bar split at a line break', () 
     },
   ]);
 
-  it('takes the time its bars are filled to, and writes the split bar whole on the line it starts', () => {
+  it('takes the time its bars are filled to, and writes the split bar as the sheet has it, read as one bar', () => {
     const out = musicXmlToSolfa(SURVEY, { systems: [[0, 1, 2], [3, 4, 5]] });
     expect(out.time).toBe('3/4');
     expect(out.text).toContain('time: 3/4');
-    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d | m :f :r | m :r :r |', 'S  s :- :l | d :- |']);
-    expect(out.text.split('\n').filter((l) => l.startsWith('W '))).toEqual(['W  When I sur-vey the cross my', 'W  rich gain pride']);
+    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d | m :f :r | m :r |', 'S  r | s :- :l | d :- |']);
+    expect(out.text.split('\n').filter((l) => l.startsWith('W '))).toEqual(['W  When I sur-vey the cross', 'W  my rich gain pride']);
     expect(out.problems).toEqual([]);
+    expect(readMusicXml(SURVEY).times).toEqual([{ at: 0, beats: 3, beatType: 4, guessed: true }]);
+    // The halves make one bar: no bar is short, and every note is where it sounds.
+    const song = parseSolfa(out.text, { time: out.time });
+    expect(song.errors).toEqual([]);
+    expect(song.events.S.map((e) => e.start)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 9, 10]);
   });
 
-  it('reads a file’s own time as before, and leaves a split bar alone when its second half is all its line has', () => {
-    expect(readMusicXml(SURVEY).times).toEqual([{ at: 0, beats: 3, beatType: 4, guessed: true }]);
-    const out = musicXmlToSolfa(SURVEY, { systems: [[0, 1, 2], [3], [4, 5]] });
-    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d | m :f :r | m :r |', 'S  r |', 'S  s :- :l | d :- |']);
+  it('reads a split bar only at a line break: inside a line, two short bars are still short', () => {
+    const song = parseSolfa('time: 3/4\nS  d | m :f :r | m :r | r | s :- :l | d :- |');
+    expect(song.errors.map((e) => e.message)).toEqual(['Soprano, bar 3 has 2 beats; 3/4 needs 3.', 'Soprano, bar 4 has 1 beat; 3/4 needs 3.']);
   });
 });

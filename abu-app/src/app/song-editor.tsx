@@ -648,6 +648,12 @@ function Editor({
         }
       />
       {written ? <Steps at={2} names={WRITE_STEPS} /> : null}
+      {/* A note for the admin on a song waiting (what was corrected, the lines to check again). */}
+      {checking && song?.review === 'pending' && song.review_note ? (
+        <Card tone="sand">
+          <Body>{song.review_note}</Body>
+        </Card>
+      ) : null}
       {checking && !wide ? (
         <View style={styles.wrap}>
           <Chip label="The sol-fa" on={checkView === 'solfa'} onPress={() => setCheckView('solfa')} />

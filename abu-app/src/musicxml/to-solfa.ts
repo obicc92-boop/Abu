@@ -154,7 +154,7 @@ export function scoreBars(score: XScore, problems: string[] = []) {
     const len = m.length / beatQ;
     const whole = Math.ceil(len - EPS);
     if (Math.abs(whole - len) > EPS && i > 0) problems.push(`Bar ${m.number} lasts ${+len.toFixed(2)} beats; it’s written as ${whole}.`);
-    // (Half of a bar the sheet splits at a line break is short: the two are written as one, below.)
+    // (Half of a bar the sheet splits at a line break is short: the two make one, as sol-fa reads it.)
     if (i > 0 && i < measures.length - 1 && whole !== bpb && !m.split) problems.push(`Bar ${m.number} has ${whole} beats; ${bpb} are expected.`);
     barBeats.push(Math.max(1, whole));
     barStart.push(beatAt);
@@ -349,15 +349,6 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
     if (current.length) systems.push(current);
   }
 
-  // A bar the sheet splits at a line break (two short bars making one: XMeasure.split) is written whole, on the line it
-  // starts on, as sol-fa's lines end at a barline: its second half moves up from the start of the next line, unless
-  // that would leave the line with nothing (each line keeps its picture of the sheet).
-  const joinsBefore = new Set(measures.flatMap((m, i) => (m.split === 'second' && measures[i - 1]?.split === 'first' ? [i] : [])));
-  for (let k = 0; k + 1 < systems.length; k++) {
-    const next = systems[k + 1];
-    if (joinsBefore.has(next[0]) && systems[k][systems[k].length - 1] === next[0] - 1 && next.length > 1) systems[k].push(next.shift()!);
-  }
-
   const head = [
     score.title ? `title: ${oneLine(score.title)}` : '',
     score.composer ? `composer: ${oneLine(score.composer)}` : '',
@@ -380,9 +371,9 @@ function write(score: XScore, lines: VoiceLine[], opts: SolfaOptions, firstDoh?:
         const ends = line.part === first ? after[bar] : [];
         return ends.length ? `${text} ${ends.map((m) => `{${m}}`).join(' ')}` : text;
       });
-      // The halves of a split bar on one line, as one bar.
-      const joined = barsText.reduce((text, bar, j) => (j === 0 ? bar : `${text}${joinsBefore.has(sys[j]) && sys[j - 1] === sys[j] - 1 ? ' :' : ' | '}${bar}`), '');
-      rows.push(`${line.part.padEnd(2)} ${joined} |`);
+      // (A bar the sheet splits at a line break is written as it has it: the end of one line and the start of the next,
+      // which sol-fa reads as one bar: src/solfa/parse.ts.)
+      rows.push(`${line.part.padEnd(2)} ${barsText.join(' | ')} |`);
       const words = joinWords(sys.flatMap((bar) => lyricsByBar[line.part][bar]));
       if (words) rows.push(`W  ${words}`);
     }

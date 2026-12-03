@@ -8,11 +8,15 @@
  * Each song in the database (data/library/songs-now.json: id, title, solfa, doh, time_signature; and
  * accompaniments-now.json) is matched by title to the upload it came from (final-review.json of both rounds; its score,
  * read again by the fixed reader, says how full each bar really is). In the text as it is now (an admin's fixes kept):
- * each bar's empty beats past what it really holds come out (only beats with nothing in them, in every part's row), and
- * a split bar's second half moves to the end of the line before, with its syllables, so the bar is whole (unless it's
- * all its line has). The time is set to the score's. Proved: every note, its length and syllable the same, each a
+ * each bar's empty beats past what it really holds come out (only beats with nothing in them, in every part's row): a
+ * split bar's halves stay where the sheet has them, ending one line and starting the next, which the reader takes for
+ * one bar (as the owner fixed some by hand that day). The time is set to the score's. A live song whose only change
+ * would be the empty beat after its last note is left as it is. Proved: every note, its length and syllable the same, each a
  * number of beats sooner that only grows through the song, no new problems. A hymn's organ made from its parts is
- * made again; a score's accompaniment moves the same way. Writes data/library/split-bars.sql.
+ * made again; a score's accompaniment moves the same way. Each song goes back to Waiting with a note for the admin on the
+ * lines corrected (the owner, the same day: "the corrected songs should go back to the admin with a note on the
+ * corrected lines"); those lines' checks no longer match their text, so Check line by line asks for them again, and the
+ * others stay checked. Writes data/library/split-bars.sql.
  *
  *   npx tsx scripts/library-split-bars.ts
  */
@@ -20,12 +24,25 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { readMusicXml, unzipMxl } from '../../abu-app/src/musicxml';
-import { parseSolfa, splitWords, type ParsedSong } from '../../abu-app/src/solfa';
+import { parseSolfa, type ParsedSong } from '../../abu-app/src/solfa';
 import { makeAccompaniment } from '../../abu-app/src/solfa/made-accompaniment';
 
 const PDMX = process.env.PDMX_DIR ?? '/Users/somtoo/Desktop/Somtoo projects/Sonkomusic app/apps/reader/data/pdmx';
 const dir = join(__dirname, '..', 'data', 'library');
-const songs = JSON.parse(readFileSync(join(dir, 'songs-now.json'), 'utf8')) as { id: string; title: string; solfa: string; doh: number; time_signature: string }[];
+const songs = JSON.parse(readFileSync(join(dir, 'songs-now.json'), 'utf8')) as { id: string; title: string; solfa: string; doh: number; time_signature: string; audience: string; review: string | null }[];
+const TODAY = process.env.TODAY ?? new Date().toISOString().slice(0, 10).split('-').reverse().join('-');
+/** "1", "1 and 3", "1–5", "1, 2 and 4–6": line numbers as a person reads them. */
+function numbers(ns: number[]): string {
+  const runs: string[] = [];
+  for (let i = 0; i < ns.length; ) {
+    let j = i;
+    while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++;
+    runs.push(j - i >= 2 ? `${ns[i]}–${ns[j]}` : j > i ? `${ns[i]}, ${ns[j]}` : `${ns[i]}`);
+    i = j + 1;
+  }
+  const all = runs.join(', ').split(', ');
+  return all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}` : all[0];
+}
 const rounds = [join(dir, 'final-review.json'), join(dir, '..', 'library-round1', 'final-review.json')].filter((f) => existsSync(f));
 const sources = rounds.flatMap((f) => JSON.parse(readFileSync(f, 'utf8')) as { work?: string; title: string; mxl: string }[]);
 const accs = JSON.parse(readFileSync(join(dir, 'accompaniments-now.json'), 'utf8')) as { song_id: string; label: string; notes: string }[];
@@ -101,13 +118,6 @@ function cut(beats: string[], keep: number): string[] | null {
   return beats.slice(0, keep);
 }
 
-/** The first `n` syllables of a words row, and the rest, as text. */
-function takeSyllables(body: string, n: number): [string, string] {
-  const syl = splitWords(body);
-  const join = (xs: string[]) => xs.reduce((s, x, i) => (i === 0 ? x : s + (xs[i - 1].endsWith('-') && x !== '-' && x !== '_' ? '' : ' ') + x), '');
-  return [join(syl.slice(0, n)), join(syl.slice(n))];
-}
-
 const sql: string[] = [];
 let changed = 0;
 for (const s of songs) {
@@ -158,34 +168,6 @@ for (const s of songs) {
     console.log(`?  ${s.title}: ${bad}; left as it is`);
     continue;
   }
-  // A split bar's second half up to the end of the line before (with its syllables), unless it's all its line has.
-  let moved = 0;
-  g = 0;
-  for (let li = 0; li + 1 < lines.length; li++) {
-    g += barsIn[li];
-    const first = measures[g - 1];
-    const second = measures[g];
-    const next = lines[li + 1];
-    const nextBars = next.rows.find((r) => r.kind === 'part')!.bars!.length;
-    if (first?.split !== 'first' || second?.split !== 'second' || nextBars < 2) continue;
-    const startBeat = oldStart[g];
-    for (const r of next.rows.filter((x) => x.kind === 'part')) {
-      const half = r.bars!.shift()!;
-      const prev = lines[li].rows.find((x) => x.kind === 'part' && x.label === r.label)!;
-      const last = prev.bars![prev.bars!.length - 1];
-      prev.bars![prev.bars!.length - 1] = [...last, ...half];
-      // Its syllables: one for each note in the half that isn't slurred on (as the words are read).
-      const ev = (before.events[r.label] ?? []).filter((e) => e.start >= startBeat - EPS && e.start < startBeat + oldLens[g] - EPS && !e.slurred);
-      const words = next.rows.find((x) => x.kind === 'words' && x.under === r.label);
-      const prevWords = lines[li].rows.find((x) => x.kind === 'words' && x.under === r.label);
-      if (words && prevWords && ev.length) {
-        const [take, rest] = takeSyllables(text[words.at].replace(/^W\s+/, ''), ev.length);
-        text[words.at] = `W  ${rest}`;
-        text[prevWords.at] = `${text[prevWords.at].trimEnd()} ${take}`;
-      }
-    }
-    moved++;
-  }
   // The rows written again.
   for (const l of lines) {
     for (const r of l.rows.filter((x) => x.kind === 'part')) {
@@ -217,11 +199,28 @@ for (const s of songs) {
     console.log(`!  ${s.title}: ${problems.slice(0, 3).join('; ')}`);
     continue;
   }
+  // Only the empty beat after its last note, on a song already live: not worth taking it down for.
+  const cutBars = firstRows.flatMap((r) => r.bars!.map((b) => b.length));
+  const changedBars = cutBars.flatMap((n, i) => (n !== oldLens[i] ? [i] : []));
+  if (s.review === 'approved' && s.time_signature === timeText && changedBars.every((i) => i === cutBars.length - 1)) {
+    console.log(`=  ${s.title}: live, and only its last bar's empty beat to take out; left as it is`);
+    continue;
+  }
   changed++;
   const out = before.total - after.total;
+  // The lines of music corrected (counted from 1, as Check line by line counts them), for the admin's note.
+  const was = s.solfa.split('\n');
+  const corrected = lines.flatMap((l, li) => (l.rows.some((r) => was[r.at] !== text[r.at]) ? [li + 1] : []));
+  const note =
+    `Corrected ${TODAY}: rests the converter had added are taken out (every note and word the same)` +
+    (s.time_signature === timeText ? '' : `; the time is ${timeText}, not ${s.time_signature}`) +
+    `. Check again: line${corrected.length === 1 ? '' : 's'} ${numbers(corrected)}.`;
+  // Back to Waiting with the note; a song an admin said no to stays so, with what they said.
+  const back = s.audience === 'everyone' && s.review !== 'declined' ? `, review = 'pending', review_note = ${q(note)}, reviewed_by = null, reviewed_at = null` : '';
   sql.push(
-    `update songs set solfa = ${q(fixed)}, time_signature = ${q(timeText)}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ${q(s.id)} and solfa = ${q(s.solfa)};`,
+    `update songs set solfa = ${q(fixed)}, time_signature = ${q(timeText)}${back}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') where id = ${q(s.id)} and solfa = ${q(s.solfa)};`,
   );
+  console.log(`   ${note}`);
   // Where each old beat is now: the beats taken out before it.
   const soprano = parts[0];
   const pairs = (before.events[soprano] ?? []).map((e, i) => [e.start, after.events[soprano][i].start] as const);
@@ -240,7 +239,7 @@ for (const s of songs) {
     sql.push(`update song_accompaniments set notes = ${q(JSON.stringify(notes))}, checked_by = null, checked_at = null where song_id = ${q(s.id)};`);
     accNote = `, its ${acc.label.toLowerCase()} moved too`;
   }
-  console.log(`+  ${s.title.padEnd(40)} ${s.time_signature === timeText ? timeText : `${s.time_signature} → ${timeText}`}: ${out} beat${out === 1 ? '' : 's'} of rest out${moved ? `, ${moved} split bar${moved === 1 ? '' : 's'} joined` : ''}${accNote}`);
+  console.log(`+  ${s.title.padEnd(40)} ${s.time_signature === timeText ? timeText : `${s.time_signature} → ${timeText}`}: ${out} beat${out === 1 ? '' : 's'} of rest out${accNote}${s.review === 'approved' ? ' (was live: back to Waiting)' : s.review === 'declined' ? ' (said no to: stays so)' : ''}`);
 }
 writeFileSync(join(dir, 'split-bars.sql'), sql.join('\n') + '\n');
 console.log(`${changed} songs, ${sql.length} statements`);

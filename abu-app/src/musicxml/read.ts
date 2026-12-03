@@ -83,8 +83,8 @@ export interface XMeasure {
   implicit: boolean;
   /**
    * Half of a bar the sheet splits at a line break (When I Survey's "died," ending a line and "my" starting the next,
-   * two short bars making one): the first half, or the second. Neither is filled out with rests; the sol-fa writes
-   * them as one bar (to-solfa.ts).
+   * two short bars making one): the first half, or the second. Neither is filled out with rests; the sol-fa writes them
+   * as the sheet has them, ending one line and starting the next, and reads them as one bar (src/solfa/parse.ts).
    */
   split?: 'first' | 'second';
 }

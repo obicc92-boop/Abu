@@ -445,7 +445,14 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
         // chorus starting on its own upbeat, as hymn books print it: owner's hymn book, 28 November 2026).
         const pickup = bi === 0 && (ki === 0 || (!!rs.name.trim() && beats.length * 2 <= bpb));
         const ending = ki === kept.length - 1 && bi === bars.length - 1;
-        if (beats.length > bpb || (beats.length < bpb && !pickup && !ending)) {
+        // A bar split at a line break, as hymn books print a line starting on its pickup: the end of one line and the
+        // start of the next make one whole bar between them (the owner's own fixes, 3 December 2026: "d :-|" ending a
+        // line, "d |" starting the next).
+        const lineAt = rs.barLines[p];
+        const whole = (a: number, b: number) =>
+          a >= 0 && b < bars.length && lineAt[a] !== lineAt[b] && bars[a].length < bpb && bars[b].length < bpb && bars[a].length + bars[b].length === bpb;
+        const split = whole(bi, bi + 1) || whole(bi - 1, bi);
+        if (beats.length > bpb || (beats.length < bpb && !pickup && !ending && !split)) {
           errors.push({
             message: `${partName(p)}, bar ${n} has ${beats.length} beat${beats.length === 1 ? '' : 's'}; ${time.label} needs ${bpb}.`,
             line,

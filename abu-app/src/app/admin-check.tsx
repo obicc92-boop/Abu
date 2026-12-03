@@ -353,6 +353,12 @@ export default function AdminCheckScreen() {
   return (
     <Page footer={footer}>
       <TopBar back title={song.data?.title ?? 'Check line by line'} subtitle={`Check line by line · ${checkedCount} of ${steps} checked`} />
+      {/* A note for the admin on a song waiting (what was corrected, the lines to check again). */}
+      {song.data?.review === 'pending' && song.data.review_note ? (
+        <Card tone="sand">
+          <Body>{song.data.review_note}</Body>
+        </Card>
+      ) : null}
       {song.isPending || sheet.isPending ? <Loading /> : null}
       {song.error ? <ErrorText message={song.error.message} /> : null}
       {sheet.error ? <ErrorText message={sheet.error.message} /> : null}
