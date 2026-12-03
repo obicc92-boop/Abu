@@ -550,3 +550,49 @@ describe('a file without a time signature, and a bar split at a line break', () 
     expect(song.errors.map((e) => e.message)).toEqual(['Soprano, bar 3 has 2 beats; 3/4 needs 3.', 'Soprano, bar 4 has 1 beat; 3/4 needs 3.']);
   });
 });
+
+describe('men’s voices in four lines', () => {
+  // It Is Well "arranged for male voices: 2 tenor 2 bass" (the owner, 3 December 2026): four parts named "Tenor",
+  // "Tenor", "Bass", "Bass" came out as one tenor and one bass.
+  const tenorClef = '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>';
+  const bassClef = '<clef><sign>F</sign><line>4</line></clef>';
+  const part = (name: string, clef: string, notes: string): PartSpec => ({
+    name,
+    attributes: `<divisions>1</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time>${clef}`,
+    bars: [{ length: 2, voices: [{ voice: '1', notes, words: ['Peace', 'peace'] }] }],
+  });
+
+  it('keeps every line of parts that share a voice’s name, numbered', () => {
+    const out = musicXmlToSolfa(scoreXml([part('Tenor', tenorClef, 'E4/1 G4/1'), part('Tenor', tenorClef, 'C4/1 E4/1'), part('Bass', bassClef, 'G3/1 C4/1'), part('Bass', bassClef, 'C3/1 C3/1')]));
+    expect(out.parts).toEqual(['T1', 'T2', 'B1', 'B2']);
+    expect(parseSolfa(out.text, { time: out.time }).parts).toEqual(['T1', 'T2', 'B1', 'B2']);
+  });
+
+  it('reads two men’s staves of two voices each as TTBB', () => {
+    const out = musicXmlToSolfa(
+      scoreXml([
+        {
+          name: 'Men',
+          attributes: `<divisions>1</divisions><key><fifths>0</fifths></key><time><beats>2</beats><beat-type>4</beat-type></time><staves>2</staves>${tenorClef.replace('<clef>', '<clef number="1">')}${bassClef.replace('<clef>', '<clef number="2">')}`,
+          bars: [
+            {
+              length: 2,
+              voices: [
+                { voice: '1', staff: 1, notes: 'E4/1 G4/1', words: ['Peace', 'peace'] },
+                { voice: '2', staff: 1, notes: 'C4/1 E4/1' },
+                { voice: '5', staff: 2, notes: 'G3/1 C4/1' },
+                { voice: '6', staff: 2, notes: 'C3/1 C3/1' },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    expect(out.parts).toEqual(['T1', 'T2', 'B1', 'B2']);
+  });
+
+  it('reads a bar shared between a verse and its refrain as one bar', () => {
+    const song = parseSolfa('time: 4/4\nT  s | s :- :f :m | d :- |\nW  When peace like a soul.\n\n[Refrain]\nT  s :s | s :- :- :- |\nW  It is well');
+    expect(song.errors).toEqual([]);
+  });
+});

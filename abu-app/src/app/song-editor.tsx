@@ -716,7 +716,7 @@ function Editor({
                 {voicesChosen
                   ? 'Tap it again to go back to what its parts say.'
                   : voicesFound
-                    ? `Its parts say ${voicesFound.toLowerCase()}. Choose another if it’s sung another way.`
+                    ? `Its parts say “${voicesFound}”. Choose another if it’s sung another way.`
                     : 'Who sings it, so people searching can find it.'}
               </Body>
             </View>

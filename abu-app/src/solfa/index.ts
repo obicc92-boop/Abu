@@ -29,4 +29,4 @@ export {
 } from './accompaniment';
 export { ACC_STYLES, chordName, chordNames, chordOf, makeAccompaniment, songChords, type AccStyle, type BeatChord } from './made-accompaniment';
 export { followVoices, type Followed } from './follow-voices';
-export { VOICES, chosenVoices, songVoices, voicesFromParts, voicesMatch, voicesPattern, withVoices, type Voices } from './voices';
+export { VOICES, chosenVoices, songVoices, voicesFromParts, voicesMatch, voicesPattern, voicing, withVoices, type Voices } from './voices';

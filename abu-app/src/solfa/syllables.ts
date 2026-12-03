@@ -93,10 +93,12 @@ export function normalizePart(label: string): string {
     : label.charAt(0).toUpperCase() + label.slice(1).toLowerCase();
 }
 
-/** Display name for a part label: "S" → "Soprano", "SoloB" → "Bass solo"; other labels unchanged. */
+/** Display name for a part label: "S" → "Soprano", "SoloB" → "Bass solo", "T1" → "Tenor 1"; other labels unchanged. */
 export function partName(part: string): string {
   const solo = part.match(SOLO_VOICE);
   if (solo) return `${partName(solo[1].toUpperCase())} solo`;
+  const numbered = /^([SATB])(\d)$/.exec(part);
+  if (numbered) return `${partName(numbered[1])} ${numbered[2]}`;
   return ({ S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass' } as Record<string, string>)[part] ?? part;
 }
 

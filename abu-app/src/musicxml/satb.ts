@@ -2,6 +2,8 @@
  * Finds the soprano, alto, tenor and bass lines in a score, however it's laid
  * out: four parts, two staves with two voices each (the hymn-book layout),
  * chords on one stem, or a single tune. Each line comes out one note at a time.
+ * Men's or women's voices alone in more lines (TTBB, SSAA: the owner, 3 December 2026, of It Is Well "arranged for
+ * male voices: 2 tenor 2 bass", read as one tenor and one bass) come out numbered: T1, T2, B1, B2.
  */
 import type { XNote, XPart, XScore } from './read';
 
@@ -21,7 +23,7 @@ export interface LineNote {
 }
 
 export interface VoiceLine {
-  /** S, A, T or B (or "S" alone for a tune). */
+  /** S, A, T or B (or "S" alone for a tune); numbered where a voice has two lines (T1, T2). */
   part: string;
   notes: LineNote[];
   /** The score's part (index) and staff it was taken from, for the dynamics written there. */
@@ -181,23 +183,53 @@ export function findVoices(score: XScore): Voices {
   // others their upper (Hark the Herald's basses split for the last refrain, the upper ones on the alto's tune).
   const byName = new Map<string, Lane[]>();
   for (const l of lanes) if (l.named) byName.set(l.named, [...(byName.get(l.named) ?? []), l]);
+  // Separate parts with one voice's name (TTBB's "Tenor", "Tenor", "Bass", "Bass") are each a line of their own,
+  // numbered in the score's order; one part splitting on its staff is still one line.
   if (byName.size >= 2 && lanes.every((l) => l.named)) {
-    const pick = (p: string) => {
-      const own = byName.get(p)!;
-      return p === 'B' ? own[own.length - 1] : own[0];
-    };
-    return { lines: ['S', 'A', 'T', 'B'].filter((p) => byName.has(p)).map((p) => ({ part: p, notes: pick(p).notes, from: pick(p).from })), layout: 'named parts' };
+    const pick = (own: Lane[], p: string) => (p === 'B' ? own[own.length - 1] : own[0]);
+    const lines = ['S', 'A', 'T', 'B']
+      .filter((p) => byName.has(p))
+      .flatMap((p) => {
+        const own = byName.get(p)!;
+        const parts = [...new Set(own.map((l) => l.from.part))];
+        if (parts.length < 2) return [{ part: p, notes: pick(own, p).notes, from: pick(own, p).from }];
+        return parts.map((pi, k) => {
+          const l = pick(own.filter((x) => x.from.part === pi), p);
+          return { part: `${p}${k + 1}`, notes: l.notes, from: l.from };
+        });
+      });
+    return { lines, layout: 'named parts' };
   }
 
-  const high = lanes.filter((l) => !l.low).slice(0, 2);
-  const low = lanes.filter((l) => l.low).slice(0, 2);
-  const lines: VoiceLine[] = [];
   const line = (part: string, l: Lane): VoiceLine => ({ part, notes: l.notes, from: l.from });
+  const numbered = (p: string, ls: Lane[]): VoiceLine[] => (ls.length === 1 ? [line(p, ls[0])] : ls.map((l, k) => line(`${p}${k + 1}`, l)));
+  const allHigh = lanes.filter((l) => !l.low);
+  const allLow = lanes.filter((l) => l.low);
+  const layout = `${parts.length} part${parts.length === 1 ? '' : 's'}, ${lanes.length} line${lanes.length === 1 ? '' : 's'}`;
+  // Men's voices alone in three or four lines (TTB, TTBB): tenors on the treble clef sung an octave lower, basses on
+  // the bass clef (or the upper half and the lower).
+  if (!allHigh.length && allLow.length > 2) {
+    const tenorClef = (l: Lane) => score.parts[l.from.part]?.clefs[l.from.staff]?.sign === 'G';
+    let t = allLow.filter(tenorClef);
+    let b = allLow.filter((l) => !tenorClef(l));
+    if (!t.length || !b.length) [t, b] = [allLow.slice(0, Math.ceil(allLow.length / 2)), allLow.slice(Math.ceil(allLow.length / 2))];
+    return { lines: [...numbered('T', t.slice(0, 2)), ...numbered('B', b.slice(-2))], layout };
+  }
+  // Women's voices alone in three or four lines (SSA, SSAA): the top staff's lines sopranos, the next's altos.
+  if (!allLow.length && allHigh.length > 2) {
+    const top = allHigh.filter((l) => l.from.part === allHigh[0].from.part && l.from.staff === allHigh[0].from.staff);
+    const s = top.length >= 2 && top.length < allHigh.length ? top : allHigh.slice(0, Math.ceil(allHigh.length / 2));
+    return { lines: [...numbered('S', s.slice(0, 2)), ...numbered('A', allHigh.filter((l) => !s.includes(l)).slice(0, 2))], layout };
+  }
+
+  const high = allHigh.slice(0, 2);
+  const low = allLow.slice(0, 2);
+  const lines: VoiceLine[] = [];
   if (high[0]) lines.push(line('S', high[0]));
   if (high[1]) lines.push(line('A', high[1]));
   if (low.length === 2) lines.push(line('T', low[0]), line('B', low[1]));
   else if (low[0]) lines.push(line('B', low[0]));
   // A tune for men alone (e.g. TTBB with no treble staff): its top line leads.
   if (!high.length && lines.length) lines.sort((a, b) => 'TB'.indexOf(a.part) - 'TB'.indexOf(b.part));
-  return { lines, layout: `${parts.length} part${parts.length === 1 ? '' : 's'}, ${lanes.length} line${lanes.length === 1 ? '' : 's'}` };
+  return { lines, layout };
 }

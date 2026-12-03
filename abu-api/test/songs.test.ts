@@ -53,7 +53,7 @@ describe('The library', () => {
     const solo = await save('For a tenor', 'T  d :r |m :- |');
     const withSolo = await save('With a bass solo', `SoloB  s :s |s :- |\n${SATB}`);
     const quartet = await save('For four singers', SATB, ['Hymn', 'Quartet']);
-    expect([choir.voices, solo.voices, withSolo.voices, quartet.voices]).toEqual(['Choir', 'Tenor solo', 'Choir with bass solo', 'Quartet']);
+    expect([choir.voices, solo.voices, withSolo.voices, quartet.voices]).toEqual(['Choir (SATB)', 'Tenor solo', 'Choir (SATB) with bass solo', 'Quartet (SATB)']);
 
     const found = async (q: string) => (await send<Song[]>(`/songs?${q}`, 'GET', ada.cookie)).body.map((s) => s.id).filter((id) => [choir.id, solo.id, withSolo.id, quartet.id].includes(id));
     expect(await found('q=tenor%20solo')).toEqual([solo.id]);
@@ -62,8 +62,11 @@ describe('The library', () => {
     expect(await found('tag=Quartet')).toEqual([quartet.id]);
 
     // Chosen no more: its parts say again. And a part added changes what they say.
-    expect((await send<{ voices: string }>(`/songs/${quartet.id}`, 'PATCH', ada.cookie, { tags: ['Hymn'] })).body.voices).toBe('Choir');
-    expect((await send<{ voices: string }>(`/songs/${solo.id}`, 'PATCH', ada.cookie, { solfa: 'T  d :r |m :- |\nB  d :d |d :- |' })).body.voices).toBe('Duet');
+    expect((await send<{ voices: string }>(`/songs/${quartet.id}`, 'PATCH', ada.cookie, { tags: ['Hymn'] })).body.voices).toBe('Choir (SATB)');
+    // Men's voices alone (the owner, 3 December 2026: It Is Well "arranged for male voices"), found by their voicing.
+    expect((await send<{ voices: string }>(`/songs/${solo.id}`, 'PATCH', ada.cookie, { solfa: 'T  d :r |m :- |\nB  d :d |d :- |' })).body.voices).toBe('Male voices (TB)');
+    expect(await found('tag=Male%20voices')).toEqual([solo.id]);
+    expect(await found('q=TB')).toContain(solo.id);
   });
 });
 

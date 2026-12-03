@@ -452,7 +452,13 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
         const whole = (a: number, b: number) =>
           a >= 0 && b < bars.length && lineAt[a] !== lineAt[b] && bars[a].length < bpb && bars[b].length < bpb && bars[a].length + bars[b].length === bpb;
         const split = whole(bi, bi + 1) || whole(bi - 1, bi);
-        if (beats.length > bpb || (beats.length < bpb && !pickup && !ending && !split)) {
+        // A section ending part way through a bar that the next one's upbeat completes, or starting on that upbeat (a
+        // verse ending on "soul." and its refrain starting "It is", the bar shared between them, as It Is Well's men's
+        // arrangement has it, 3 December 2026).
+        const nextFirst = bi === bars.length - 1 ? kept[ki + 1]?.bars[p]?.[0] : undefined;
+        const prevLast = bi === 0 && ki > 0 ? kept[ki - 1]?.bars[p]?.[kept[ki - 1].bars[p].length - 1] : undefined;
+        const shared = (!!nextFirst && beats.length + nextFirst.length === bpb) || (!!prevLast && prevLast.length + beats.length === bpb);
+        if (beats.length > bpb || (beats.length < bpb && !pickup && !ending && !split && !shared)) {
           errors.push({
             message: `${partName(p)}, bar ${n} has ${beats.length} beat${beats.length === 1 ? '' : 's'}; ${time.label} needs ${bpb}.`,
             line,
