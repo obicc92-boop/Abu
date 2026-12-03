@@ -1,6 +1,12 @@
 """The sung sol-fa names' scores for SoulX-Singer: every name at one pitch, each held 1.3 s with a rest after, eight to a
-segment. python3 syllables.py women|men MIDI... -> targets/<voice>-<midi>.json and jobs-<name>.json"""
-import json, sys, os
+segment. Run from the model's folder (Music app/tools/soulx-singer), where the voices it copies are (voices/):
+   python3 <repo>/abu-app/scripts/sounds/solfa/syllables.py <dir> women|men MIDI...
+writes <dir>/targets/<voice>-<midi>.json and <dir>/jobs-<voice>.json, the jobs for render.py (every path absolute, as
+render.py works from the model's code folder), each rendering to <dir>/<voice>-<midi>.wav."""
+import json
+import os
+import sys
+
 from meta import segment
 
 # The names as sung in tonic sol-fa (Curwen's): doh ray me fah soh lah te; sharps in "ee", flats in "aw".
@@ -9,7 +15,8 @@ NAMES = [('d', 'en_D-OW1'), ('r', 'en_R-EY1'), ('m', 'en_M-IY1'), ('f', 'en_F-AA
 LEAD, NOTE, REST = 0.4, 1.3, 0.45
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-def target(voice, midi):
+
+def target(out, voice, midi):
     segs, start = [], 0
     for half in (NAMES[:8], NAMES[8:]):
         notes = [('<SP>', LEAD, 0, 1)]
@@ -18,12 +25,18 @@ def target(voice, midi):
         seg = segment(notes, start, f'{voice}-{midi}-{len(segs)}')
         segs.append(seg)
         start = seg['time'][1]
-    path = f'{HERE}/targets/{voice}-{midi}.json'
-    os.makedirs(f'{HERE}/targets', exist_ok=True)
+    path = os.path.join(out, 'targets', f'{voice}-{midi}.json')
     json.dump(segs, open(path, 'w'), indent=1)
     return path
 
+
 if __name__ == '__main__':
-    voice, pitches = sys.argv[1], [int(x) for x in sys.argv[2:]]
-    jobs = [{'prompt_wav': f'{HERE}/{voice}_voice.wav', 'prompt_meta': f'{HERE}/{voice}_voice.json', 'target_meta': target(voice, m), 'out': f'{HERE}/out/{voice}-{m}.wav'} for m in pitches]
-    print(json.dumps(jobs))
+    out, voice, pitches = os.path.abspath(sys.argv[1]), sys.argv[2], [int(x) for x in sys.argv[3:]]
+    assert voice in ('women', 'men') and pitches, 'syllables.py <dir> women|men MIDI...'
+    prompt = os.path.abspath(os.path.join('voices', f'{voice}_voice.wav'))
+    assert os.path.exists(prompt), f'No {prompt}: run this from the model\'s folder (tools/soulx-singer)'
+    os.makedirs(os.path.join(out, 'targets'), exist_ok=True)
+    jobs = [{'prompt_wav': prompt, 'prompt_meta': os.path.join(HERE, f'{voice}_voice.json'), 'target_meta': target(out, voice, m), 'out': os.path.join(out, f'{voice}-{m}.wav')} for m in pitches]
+    path = os.path.join(out, f'jobs-{voice}.json')
+    json.dump(jobs, open(path, 'w'), indent=1)
+    print(f'{path}: {len(jobs)} pitches, about {len(jobs) * 8} minutes to sing')
