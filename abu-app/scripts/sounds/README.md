@@ -75,12 +75,13 @@ The **sol-fa names** (2 December 2026, the owner: "a voice that can sing the sol
    - A breath is taken at the end of each phrase.
    - The song is cut into pieces only at breaths and rests.
 2. **First pass**: `render.py` with `"control": "score"`. The model draws its own pitch line, and the words come out clearest.
-3. **The repair**: `solfa/refine.py <dir>/<part>.json <first pass>.wav <dir2>/<part>.json`. It takes the first pass's pitch line and fills the gaps a voice shouldn't make (on m, l, d and vowels). It keeps the silences for s, t, f, h and rests, and the line's small dips, which tell the model where consonants go.
+3. **The repair**: `solfa/refine.py <dir>/<part>.json <first pass>.wav <dir2>/<part>.json`. It takes the first pass's pitch line and fills the gaps a voice shouldn't make (on m, l, d and vowels). It keeps the silences for s, t, f, h and rests, and the line's small dips, which tell the model where consonants go. It also puts every held note back on its written pitch (the owner, 3 December 2026: "Sometimes it misses the pitch, and the ending, it totally missed"). The first pass sings many notes 30–40 cents off and lets long ones sag, and the second pass sings whatever line it's given. So the line's slow drift is taken out, and only its quick movement, up to 20 cents, is kept.
 4. **Second pass**: `render.py` with `"control": "melody"` on the repaired scores. The words are nearly as clear, and the voice flows from note to note.
 
 Two checks:
 - `solfa/flow.py <render.wav> <part.json>` measures the gap at each note change. Real singers' gaps are 0–10 ms, except on s, t, f, p and k.
 - `solfa/words.py SONG.solfa <render.wav>...` measures how many words a speech recogniser understands. It uses Whisper small, English, downloaded once to `models/whisper`, and compares what it hears with the song file's W lines.
+- `solfa/pitch.py <render.wav> <part.json> [<repaired part.json>]` measures where each held note lands, in cents from the written note, and what the line it was given said. Aim for within 10 cents; a choir hears 25 as out of tune. Its readings can jump an octave on a note; check one like that with `librosa.pyin` before believing it.
 
 Results for Abide with Me, verse 1, from the first trial to this method:
 
@@ -89,7 +90,7 @@ Results for Abide with Me, verse 1, from the first trial to this method:
 | Words understood | 72–76% | 83–86% |
 | Typical gap at a note change | 20–65 ms | 20–30 ms |
 
-Tuning held or improved; the alto went from 33 to 36 of 40 notes within half a semitone.
+With the notes put back on pitch, 31 to 39 notes a part land within 10 cents of the written note, against 9 to 17 before; the soprano and alto had ended about 40 cents flat and now end on pitch. The words understood stayed between 76% and 90%.
 
 Tried and dropped: a pitch line drawn from the notes. It flowed best (20 ms gaps), but words understood fell to 76%, with or without small dips added on voiced consonants.
 
