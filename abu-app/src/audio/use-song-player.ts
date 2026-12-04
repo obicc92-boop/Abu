@@ -92,6 +92,8 @@ export function useSongPlayer(
     const mine = myPart && parts.includes(myPart) ? myPart : (parts[0] ?? null);
     return { muted: {}, solo: null, mine, focus: !!myPart && parts.length > 1 };
   });
+  // A made accompaniment's style chosen to play in place of the song's own (below), for this song.
+  const [styleChoice, setStyleChoice] = useState<{ for: Accompaniment; style: AccStyle } | null>(null);
 
   // The listener's part often arrives after the screen opens (signing in loads it): it becomes "Mine",
   // with focus, unless they've already picked one.
@@ -124,6 +126,7 @@ export function useSongPlayer(
     setTempo(song ? defaultTempo(song) : 84);
     setTranspose(0);
     setLoop(false);
+    setStyleChoice(null);
     const parts = song?.parts ?? [];
     const mine = myPart && parts.includes(myPart) ? myPart : (parts[0] ?? null);
     setMix({ muted: {}, solo: null, mine, focus: !!myPart && parts.length > 1 });
@@ -170,10 +173,13 @@ export function useSongPlayer(
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless
   // turned on. On, how loud and the rest are kept on the phone; the instrument starts as the score's (or the
-  // style's), song by song.
+  // style's), song by song. A song with its own can be played with a made one instead, Gentle or Praise (the owner,
+  // 4 December 2026: "The song's own… Gentle or Praise, with the song's own still played first"), song by song.
   const accPrefs = useAccPrefs();
-  const made = useMemo(() => (song?.total && song.parts.length && !acc && !plain ? makeAccompaniment(song, accPrefs.style) : null), [song, acc, accPrefs.style, plain]);
-  const accPlayed = acc ?? made;
+  const instead = acc && !plain && styleChoice?.for === acc ? styleChoice.style : null;
+  const madeStyle = acc ? instead : accPrefs.style;
+  const made = useMemo(() => (song?.total && song.parts.length && madeStyle && !plain ? makeAccompaniment(song, madeStyle) : null), [song, madeStyle, plain]);
+  const accPlayed = instead && made ? made : (acc ?? made);
   useEffect(() => player.setAccompanimentNotes(accPlayed), [player, accPlayed]);
   const accOn = acc ? accPrefs.on : accPrefs.madeOn;
   const [accChoice, setAccChoice] = useState<{ for: Accompaniment | null; instrument: AccInstrument } | null>(null);
@@ -188,9 +194,9 @@ export function useSongPlayer(
   // The introduction written in the score, when the song opens with one (the Hallelujah's strings), with the layers
   // playing: it's the introduction, so none is added before it.
   const ownIntro = useMemo(() => {
-    if (!song?.total || !acc) return null;
+    if (!song?.total || !acc || accPlayed !== acc) return null;
     return ownIntroduction(song, acc, (acc.layers ?? []).filter((l) => !layersOff.includes(l.label)));
-  }, [song, acc, layersOff]);
+  }, [song, acc, accPlayed, layersOff]);
   // A play of the whole song: its introduction (its last or first bars, the accompaniment alone, unless it has its
   // own), and every verse, with an interlude (its last bars) between, as the options say.
   const performance = useMemo((): Performance => {
@@ -257,6 +263,10 @@ export function useSongPlayer(
           ...accPrefs,
           source: accPlayed.source,
           label: accPlayed.label,
+          /** The made one's style: the one chosen for this song in place of its own, else the phone's. */
+          style: instead ?? accPrefs.style,
+          /** The song's own accompaniment, when it has one, played or not (a made one can play in its place). */
+          own: acc && !plain ? { label: acc.label, instrument: acc.instrument } : null,
           on: accOn,
           instrument: accInstrument,
           verses: 1 + (song?.extraVerses.length ?? 0),
@@ -292,9 +302,14 @@ export function useSongPlayer(
     setAccInstrument: (instrument: AccInstrument) => setAccChoice({ for: accPlayed, instrument }),
     /** A layer (Trumpets) on or off, for this song. */
     setAccLayer: (label: string, on: boolean) => setLayersChoice({ for: accPlayed, off: on ? layersOff.filter((l) => l !== label) : [...new Set([...layersOff, label])] }),
-    /** The made accompaniment's style; its instrument follows. */
-    setAccStyle: (style: AccStyle) => {
-      setAccPrefs({ style });
+    /**
+     * The made accompaniment's style; its instrument follows. For a song with its own, `own` plays that one again
+     * and a style plays in its place, while this song is open (another song, and its own plays first again); else the
+     * style is kept on the phone.
+     */
+    setAccStyle: (style: AccStyle | 'own') => {
+      if (acc && !plain) setStyleChoice(style === 'own' ? null : { for: acc, style });
+      else if (style !== 'own') setAccPrefs({ style });
       setAccChoice(null);
     },
     setAccOptions: (change: Partial<Pick<AccPrefs, 'intro' | 'introBars' | 'interlude' | 'allVerses' | 'chords'>>) => setAccPrefs(change),

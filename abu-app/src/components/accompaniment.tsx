@@ -2,6 +2,7 @@
  * The accompaniment on a song's page (the owner's yes to the mock-up, 1 December 2026; src/solfa/accompaniment.ts):
  * a row under the parts, on or off, with the instrument it plays on, and its options in a sheet: the instrument,
  * how loud, the accompaniment on its own (to sing a part over it), and For the pianist (the sheet, line by line).
+ * A song with its own can play one SolfaScores makes instead (Style: The song’s own, Gentle or Praise).
  * An accompaniment with layers (the Hallelujah's trumpets and timpani over its strings) has each on or off there too.
  */
 import { Pressable, ScrollView, Switch, Text, View } from 'react-native';
@@ -21,6 +22,8 @@ export interface AccState {
   level: number;
   instrument: AccInstrument;
   style: AccStyle;
+  /** The song's own accompaniment, when it has one, played or not: a made one, Gentle or Praise, can play instead. */
+  own?: { label: string; instrument: AccInstrument } | null;
   intro: 'none' | 'last' | 'first';
   introBars: number;
   interlude: number;
@@ -85,7 +88,8 @@ export function AccompanimentSheet(props: {
   onClose(): void;
   acc: AccState;
   onInstrument(i: AccInstrument): void;
-  onStyle(s: AccStyle): void;
+  /** A style chosen; `own`: the song's own accompaniment again. */
+  onStyle(s: AccStyle | 'own'): void;
   onOptions(change: AccOptions): void;
   onLevel(level: number): void;
   /** A layer turned on or off. */
@@ -140,23 +144,34 @@ export function AccompanimentSheet(props: {
       subtitle={
         acc.source === 'score'
           ? `Written in the original score for ${accName(acc, layers).toLowerCase()}. It moves with Tempo and Key.`
-          : 'None is written for this song, so SolfaScores plays one from its own parts.'
+          : acc.own
+            ? `SolfaScores plays this one from the song’s parts, in place of its own ${instrumentName(acc.own.instrument).toLowerCase()}.`
+            : 'None is written for this song, so SolfaScores plays one from its own parts.'
       }
     >
       <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 16, paddingBottom: 8 }}>
-        {acc.source === 'made'
-          ? choices(
+        {acc.own || acc.source === 'made'
+          ? choices<AccStyle | 'own'>(
               'STYLE',
-              ACC_STYLES.map((x) => ({ value: x.name, label: x.label, hint: x.hint })),
-              acc.style,
+              // A song with its own: that one (first, as it plays), or Gentle or Praise in its place.
+              acc.own
+                ? [
+                    { value: 'own', label: 'The song’s own', hint: instrumentName(acc.own.instrument).toLowerCase() },
+                    ...ACC_STYLES.filter((x) => x.name !== 'hymn').map((x) => ({ value: x.name, label: x.label, hint: x.hint })),
+                  ]
+                : ACC_STYLES.map((x) => ({ value: x.name, label: x.label, hint: x.hint })),
+              acc.source === 'score' ? 'own' : acc.style,
               onStyle,
             )
-          : choices(
+          : null}
+        {acc.source === 'score'
+          ? choices(
               layers.length ? `PLAY THE ${acc.label.toUpperCase()} ON` : 'PLAY IT ON',
               ACC_INSTRUMENTS.map((x) => ({ value: x.name, label: x.label })),
               acc.instrument,
               onInstrument,
-            )}
+            )
+          : null}
         {layers.length && onLayer ? (
           <View style={{ gap: 8 }}>
             <Text style={styles.kicker}>WITH</Text>

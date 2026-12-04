@@ -147,11 +147,13 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   const keysAlone = !!section && section.kind !== 'verse';
 
   // Chord names over the sol-fa, at the start and middle of each bar where the chord changes, in the key played.
+  const chordsOn = !!p.accompaniment?.chords;
+  const writtenPlaying = p.accompaniment?.source === 'score';
   const chords = useMemo(() => {
-    if (!p.accompaniment?.chords) return null;
-    // A tune with a written accompaniment: the harmony is the accompaniment's.
+    if (!chordsOn) return null;
+    // A tune with a written accompaniment playing: the harmony is the accompaniment's.
     const withAcc =
-      accData && accData.source === 'score' && parsed.parts.length < 3
+      accData && accData.source === 'score' && writtenPlaying && parsed.parts.length < 3
         ? { ...parsed, parts: [...parsed.parts, ACC_PART], events: { ...parsed.events, [ACC_PART]: accompanimentEvents(accData) } }
         : parsed;
     const strong = new Set<number>();
@@ -162,7 +164,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
     }
     const at = songChords(withAcc).filter((c) => strong.has(c.beat));
     return chordNames(at, mod12(song.key + p.transpose));
-  }, [p.accompaniment?.chords, accData, parsed, bars, song.key, p.transpose]);
+  }, [chordsOn, writtenPlaying, accData, parsed, bars, song.key, p.transpose]);
 
   // Keep the line being played in view.
   const following = useFollowLine();
@@ -186,7 +188,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           transpose={p.transpose}
           mine={group?.part ? p.mix.mine : null}
           barActions={barActions}
-          accompaniment={p.accompaniment?.on && accData ? { label: accName(accData, layersOn), only: accOnly } : null}
+          accompaniment={p.accompaniment?.on && p.accompaniment.source === 'score' && accData ? { label: accName(accData, layersOn), only: accOnly } : null}
           tempo={p.tempo}
           chords={chords}
           lyricsFaint={!!section && section.verse > 1}
