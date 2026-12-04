@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Sung } from '@/api/client';
 import { songBars } from '@/score/bars';
-import { makeAccompaniment, ownIntroduction, suggestedStyle, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
+import { makeAccompaniment, ownIntroduction, suggestedStyle, writtenInScore, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
 
 import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
@@ -174,14 +174,16 @@ export function useSongPlayer(
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless
   // turned on. On, how loud and the rest are kept on the phone; the instrument starts as the score's (or the
   // style's), song by song. The made one's style starts as the song is usually played (`suggestedStyle`: Praise for
-  // a spiritual, Gentle for a folk song, else Hymn, the organ); a song with its own starts with that, and can play
-  // Gentle or Praise in its place (the owner, 4 December 2026: "The song's own… Gentle or Praise, with the song's own
-  // still played first"). A style picked lasts while the song is open.
+  // a spiritual, Gentle for a folk song, else Hymn, the organ). A hymn whose organ plays its own parts starts with
+  // that, and can play Gentle or Praise in its place (the owner, 4 December 2026: "The song's own… Gentle or Praise,
+  // with the song's own still played first"); one written in the score plays only that (the owner, the same day: "a
+  // written accompaniment… should only play the written accompaniment"). A style picked lasts while the song is open.
   const accPrefs = useAccPrefs();
   const tagsKey = (tags ?? []).join('\n');
   const time = song?.meta.time;
   const suggested = useMemo(() => suggestedStyle(tagsKey ? tagsKey.split('\n') : [], time), [tagsKey, time]);
-  const picked = !plain && styleChoice && styleChoice.for === (acc ?? song) ? styleChoice.style : null;
+  const onlyWritten = writtenInScore(acc);
+  const picked = !plain && !onlyWritten && styleChoice && styleChoice.for === (acc ?? song) ? styleChoice.style : null;
   const madeStyle = acc ? picked : (picked ?? suggested);
   const made = useMemo(() => (song?.total && song.parts.length && madeStyle && !plain ? makeAccompaniment(song, madeStyle) : null), [song, madeStyle, plain]);
   const accPlayed = acc && picked && made ? made : (acc ?? made);
@@ -270,8 +272,8 @@ export function useSongPlayer(
           label: accPlayed.label,
           /** The made one's style: the one picked for this song, else the one it starts with. */
           style: madeStyle ?? suggested,
-          /** The song's own accompaniment, when it has one, played or not (a made one can play in its place). */
-          own: acc && !plain ? { label: acc.label, instrument: acc.instrument } : null,
+          /** A hymn's own organ, played or not (a made one can play in its place); null when written in the score. */
+          own: acc && !plain && !onlyWritten ? { label: acc.label, instrument: acc.instrument } : null,
           on: accOn,
           instrument: accInstrument,
           verses: 1 + (song?.extraVerses.length ?? 0),
@@ -309,7 +311,8 @@ export function useSongPlayer(
     setAccLayer: (label: string, on: boolean) => setLayersChoice({ for: accPlayed, off: on ? layersOff.filter((l) => l !== label) : [...new Set([...layersOff, label])] }),
     /**
      * The made accompaniment's style, while this song is open (another song starts as it's usually played); its
-     * instrument follows. For a song with its own, `own` plays that one again, and a style plays in its place.
+     * instrument follows. For a hymn's organ, `own` plays that one again, and a style plays in its place; an
+     * accompaniment written in the score has no style (it plays as written).
      */
     setAccStyle: (style: AccStyle | 'own') => {
       setStyleChoice(style === 'own' ? null : { for: acc ?? song, style });

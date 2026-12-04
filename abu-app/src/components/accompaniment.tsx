@@ -22,7 +22,7 @@ export interface AccState {
   level: number;
   instrument: AccInstrument;
   style: AccStyle;
-  /** The song's own accompaniment, when it has one, played or not: a made one, Gentle or Praise, can play instead. */
+  /** A hymn's own organ, played or not: a made one, Gentle or Praise, can play instead. Null for one written in the score. */
   own?: { label: string; instrument: AccInstrument } | null;
   intro: 'none' | 'last' | 'first';
   introBars: number;
@@ -153,7 +153,8 @@ export function AccompanimentSheet(props: {
         {acc.own || acc.source === 'made'
           ? choices<AccStyle | 'own'>(
               'STYLE',
-              // A song with its own: that one (first, as it plays), or Gentle or Praise in its place.
+              // A hymn's organ: that one (first, as it plays), or Gentle or Praise in its place. One written in the
+              // score has no style (`own` is null for it): it plays only as written.
               acc.own
                 ? [
                     { value: 'own', label: 'The song’s own', hint: instrumentName(acc.own.instrument).toLowerCase() },

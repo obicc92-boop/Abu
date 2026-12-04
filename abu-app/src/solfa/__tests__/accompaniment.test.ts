@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { accName, accompanimentOnly, accompanimentWithin, allAccNotes, isAccPart, layerPart, layerSoundFor, ownIntroduction, readAccompaniment, type Accompaniment } from '../accompaniment';
+import { accName, accompanimentOnly, accompanimentWithin, allAccNotes, HYMN_ORGAN_LABEL, isAccPart, layerPart, layerSoundFor, ownIntroduction, readAccompaniment, writtenInScore, type Accompaniment } from '../accompaniment';
 import { parseSolfa } from '../parse';
 
 // Handel's Hallelujah in small: the strings alone for a bar, then the voices with the trumpets and timpani, then the
@@ -129,5 +129,15 @@ describe('the introduction a song opens with', () => {
     const acc: Accompaniment = { source: 'score', label: 'Strings', instrument: 'strings', notes: [[4, 4, 0]], layers: [{ label: 'Timpani', instrument: 'timpani', notes: [[0, 4, -12]] }] };
     expect(ownIntroduction(tune, acc)).toEqual({ from: 0, to: 4 });
     expect(ownIntroduction(tune, acc, [])).toBeNull();
+  });
+});
+
+describe('writtenInScore', () => {
+  it("is a score's piano, organ or strings, never a hymn's organ playing its parts nor one SolfaScores makes", () => {
+    expect(writtenInScore({ source: 'score', label: 'Piano' })).toBe(true);
+    expect(writtenInScore({ source: 'score', label: 'Organ (rehearsal)' })).toBe(true);
+    expect(writtenInScore({ source: 'score', label: HYMN_ORGAN_LABEL })).toBe(false);
+    expect(writtenInScore({ source: 'made', label: 'Gentle (made by SolfaScores)' })).toBe(false);
+    expect(writtenInScore(null)).toBe(false);
   });
 });

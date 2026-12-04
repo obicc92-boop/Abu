@@ -52,6 +52,20 @@ export interface Accompaniment {
   layers?: AccLayer[];
 }
 
+/**
+ * A hymn's organ: its own four parts played on the organ, note for note, kept as its accompaniment
+ * (abu-reader/scripts/library-hymn-organ.ts). Nothing more is written for these hymns.
+ */
+export const HYMN_ORGAN_LABEL = 'Organ (the hymn’s parts)';
+
+/**
+ * Written in the score itself: a composer's or arranger's piano, organ or strings (And Can It Be's piano, the
+ * Hallelujah's strings), not a hymn's organ playing its parts. It plays alone: SolfaScores never plays one of its own
+ * in its place (the owner, 4 December 2026: "a written accompaniment should not have the generated accompaniment…
+ * should only play the written accompaniment").
+ */
+export const writtenInScore = (acc: Pick<Accompaniment, 'source' | 'label'> | null | undefined): boolean => !!acc && acc.source === 'score' && acc.label !== HYMN_ORGAN_LABEL;
+
 /** The most layers an accompaniment has, and notes in all (the main one's and its layers'). */
 export const MAX_LAYERS = 4;
 const MAX_NOTES = 20000;

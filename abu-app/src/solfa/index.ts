@@ -21,6 +21,8 @@ export {
   layerSoundFor,
   ownIntroduction,
   readAccompaniment,
+  writtenInScore,
+  HYMN_ORGAN_LABEL,
   type AccInstrument,
   type AccLayer,
   type AccNote,
