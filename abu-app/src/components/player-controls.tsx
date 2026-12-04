@@ -122,20 +122,29 @@ export function Stepper({ label, value, onStep, lessLabel, moreLabel }: StepperP
   );
 }
 
+/** The big round Play, which pauses while the song plays (Play again carries on from there). */
 export function PlayButton({ playing, onPress, size = 68 }: { playing: boolean; onPress(): void; size?: number }) {
   const styles = useStyles();
   const colors = useColors();
+  const bar = { width: Math.max(4, Math.round(size * 0.085)), height: Math.round(size * 0.3), borderRadius: 2, backgroundColor: colors.onPrimary };
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={playing ? 'Stop' : 'Play'}
+      accessibilityLabel={playing ? 'Pause' : 'Play'}
       style={({ pressed }) => [styles.play, { width: size, height: size, borderRadius: size / 2 }, pressed && { opacity: 0.85 }]}
     >
       <View style={[styles.playFill, { borderRadius: size / 2 }]}>
         <MainFill from={colors.primary} to={colors.primary2} />
       </View>
-      {playing ? <View style={styles.stopIcon} /> : <View style={styles.playIcon} />}
+      {playing ? (
+        <View style={{ flexDirection: 'row', gap: bar.width }}>
+          <View style={bar} />
+          <View style={bar} />
+        </View>
+      ) : (
+        <View style={styles.playIcon} />
+      )}
     </Pressable>
   );
 }
@@ -206,7 +215,6 @@ const useStyles = makeStyles((colors) => ({
     borderBottomColor: 'transparent',
     borderLeftColor: colors.onPrimary,
   },
-  stopIcon: { width: 20, height: 20, borderRadius: 3, backgroundColor: colors.onPrimary },
   // The gradient, clipped to the circle (the button itself isn't clipped, so its shadow shows).
   playFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' },
 }));

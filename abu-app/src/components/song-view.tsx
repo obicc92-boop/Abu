@@ -122,7 +122,17 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
     edit: mine.data?.can_edit ? (bar) => router.push({ pathname: '/song-editor', params: { id: song.id, bar: String(bar) } }) : undefined,
   };
   // What's playing, when it's part of the song: "Looping bar 5", "Playing from bar 5".
-  const playingPart = p.playing ? (p.range ? rangeLabel(p.range, bars) : fromBar && fromBar > 1 ? `Playing from bar ${fromBar}` : null) : null;
+  // Paused: where, with Stop to go back to the start (Play carries on from there).
+  const paused = !p.playing && p.pausedAt !== null;
+  const playingPart = p.playing
+    ? p.range
+      ? rangeLabel(p.range, bars)
+      : fromBar && fromBar > 1
+        ? `Playing from bar ${fromBar}`
+        : null
+    : paused
+      ? `Paused · bar ${barAt(bars, p.pausedAt ?? 0)?.bar ?? 1}`
+      : null;
   const keyName = KEY_NAMES[mod12(song.key + p.transpose)];
   const silent = useMemo(() => Object.fromEntries(parsed.parts.map((part) => [part, partLevel(part, p.mix) === 0])), [parsed, p.mix]);
 
@@ -249,7 +259,7 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
       {sectionLabel || playingPart ? (
         <View style={styles.playingPart} accessibilityLiveRegion="polite">
           {sectionLabel ? <View style={[styles.sectionDot, keysAlone && { backgroundColor: colors.accent }]} /> : null}
-          <Text style={styles.playingText}>{sectionLabel ?? playingPart}</Text>
+          <Text style={styles.playingText}>{sectionLabel ? `${paused ? 'Paused · ' : ''}${sectionLabel}` : playingPart}</Text>
           <Pressable onPress={p.stop} accessibilityRole="button" hitSlop={8} style={styles.stopPill}>
             <Text style={styles.stopText}>Stop</Text>
           </Pressable>

@@ -248,14 +248,34 @@ export function useSongPlayer(
     });
   };
 
-  /** Play (carrying on from a pause, in the stretch if one was playing), or stop. Call it straight from the tap. */
+  /**
+   * Stop where it is, to carry on from there with `togglePlay` (in the stretch, if one is playing, or where it was
+   * in the song's order of play: past a D.S., it carries on from the segno's pass; in verse 2, in verse 2).
+   */
+  const pause = () => {
+    if (!playing) return;
+    // The written beat sounding now, and where it is in the order of play.
+    const place = player.place();
+    const seg = place ? place.order[place.index] : null;
+    const at = place && seg ? Math.max(seg.from, Math.floor(place.beat)) : -1;
+    setPausedCounts(player.counting);
+    setDone(player.done());
+    player.stop();
+    if (place && at >= 0) {
+      setPausedPlace({ ...place, beat: at });
+      setBeat(at);
+      setPausedAt(at);
+    }
+  };
+
+  /**
+   * Play (carrying on from a pause, in the stretch if one was playing), or pause: every play button pauses (the
+   * owner, 4 December 2026: "there is no way someone can pause a playing song… it has to start every time from the
+   * beginning"; it stopped, and forgot where it was). Stop goes back to the start. Call it straight from the tap.
+   */
   const togglePlay = () => {
     if (playing) {
-      player.stop();
-      setPausedAt(null);
-      setPausedPlace(null);
-      setRange(null);
-      setDone(0);
+      pause();
       return;
     }
     // From the start, the whole song counts as practice; carrying on keeps what the play was.
@@ -342,25 +362,8 @@ export function useSongPlayer(
      */
     playRange: (from: number, to: number, opts: { loop?: boolean } = {}) =>
       start(Math.max(0, from), { from: Math.max(0, from), to, loop: !!opts.loop }, false),
-    /**
-     * Stop where it is, to carry on from there with `togglePlay` (in the stretch, if one is playing, or where it was
-     * in the song's order of play: past a D.S., it carries on from the segno's pass).
-     */
-    pause: () => {
-      if (!playing) return;
-      // The written beat sounding now, and where it is in the order of play.
-      const place = player.place();
-      const seg = place ? place.order[place.index] : null;
-      const at = place && seg ? Math.max(seg.from, Math.floor(place.beat)) : -1;
-      setPausedCounts(player.counting);
-      setDone(player.done());
-      player.stop();
-      if (place && at >= 0) {
-        setPausedPlace({ ...place, beat: at });
-        setBeat(at);
-        setPausedAt(at);
-      }
-    },
+    /** Stop where it is, to carry on from there with `togglePlay`. */
+    pause,
     stop: () => {
       player.stop();
       setPausedAt(null);

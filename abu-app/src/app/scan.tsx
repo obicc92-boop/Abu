@@ -830,7 +830,15 @@ function CheckStep({ lines, current, setCurrent, time, setTime, doh, note, updat
     },
     playBar: (from, to, loop) => player.playRange(from, to, { loop }),
   };
-  const playingNow = player.playing ? (player.range ? rangeLabel(player.range, bars) : fromBar && fromBar > 1 ? `Playing from bar ${fromBar}` : null) : null;
+  const playingNow = player.playing
+    ? player.range
+      ? rangeLabel(player.range, bars)
+      : fromBar && fromBar > 1
+        ? `Playing from bar ${fromBar}`
+        : null
+    : player.pausedAt !== null
+      ? `Paused · bar ${barAt(bars, player.pausedAt)?.bar ?? 1}`
+      : null;
   // Where the key changes, said plainly, so a misread bridge note or key is easy to spot.
   const keyNotes = useMemo(() => {
     const all = Object.values(parsed.events).flat();
