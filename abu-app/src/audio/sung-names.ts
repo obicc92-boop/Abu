@@ -10,7 +10,7 @@
 import { NOTE_RE } from '@/solfa/syllables';
 import type { NoteEvent } from '@/solfa/types';
 
-import type { Voice } from './instruments';
+import type { NameVoice } from './instruments';
 import { partVoice } from './instruments';
 
 /** The names there are recordings of. */
@@ -32,5 +32,11 @@ export function sungName(e: Pick<NoteEvent, 'text' | 'deg'>): SungName {
   return (syllable && SUNG_AS[syllable]) || BY_SEMITONE[((e.deg % 12) + 12) % 12];
 }
 
-/** Who sings a part's names: women for sopranos and altos, men for tenors and basses; a part of neither, by its pitch. */
-export const nameVoice = (part: string, midi: number): Voice => partVoice(part) ?? (midi >= 57 ? 'women' : 'men');
+/**
+ * Who sings a part's names: the sopranos' own voice for sopranos (S, S1, SoloS), women for altos, men for tenors and
+ * basses; a part of neither, by its pitch.
+ */
+export const nameVoice = (part: string, midi: number): NameVoice => {
+  const voice = partVoice(part) ?? (midi >= 57 ? 'women' : 'men');
+  return voice === 'women' && /^(solo\s*)?s\d*$/i.test(part) ? 'soprano' : voice;
+};

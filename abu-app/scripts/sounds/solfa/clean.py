@@ -9,7 +9,7 @@ started each name with its consonant on the beat, so the vowel came late behind 
 For each name in a render (sung at one note: syllables.py), this
  1. puts its voice on the note: the pitch measured every 5 ms (pYIN), and the sound played a little faster or slower
     as it goes (a varying resample, as a tape run faster raises the pitch), so the slide into the note and the slow
-    wandering go and the voice sits on the note from its start; only what's quicker than about 40 ms is left;
+    wandering go and the voice sits on the note from its start, its vibrato left as sung (FIX_S, SLOW_S);
  2. shortens and softens its consonant: s 0.09 s, f 0.07 s (each faded in), t its burst and the end of its breath;
     their highs above 5 kHz turned down (the sharpness), and the hiss itself quieter;
  3. brings its voice in firmly (LIFT_DB under the held vowel from its start, not from near silence), so a line of
@@ -58,7 +58,9 @@ SPLIT_HZ = 3000
 # The names sung in "ee" (te, de, re, fe, se, le, me): a bright vowel, its 2 to 4 kHz up to 10 dB stronger than doh's
 # or soh's (the men's most), which pierces. Turned down there by EE_CUT_DB, as a choir sings "ee" darker and rounder.
 EE_NAMES = {'t', 'de', 're', 'fe', 'se', 'le', 'm'}
-EE_BAND, EE_CUT_DB = (2000, 4500), -5.0
+# Halved on 4 December 2026 (-5 before): with the rest of the clean-up, the soprano had 4 to 6 dB less there than the
+# model sang and than real women singers (the owner: the soprano "doesn't sound so great and like a human soprano").
+EE_BAND, EE_CUT_DB = (2000, 4500), -2.5
 # Other names (a voice from the start: d, r, m, l…): no more than this before the voice is kept.
 VOICED_KEEP = 0.04
 SHELF_HZ = 5000
@@ -76,6 +78,15 @@ SUB_DB = -25.0
 # SPLIT_HZ): lifted whole, the breath at a voice's start came up too, and te and de started sharp (their highs 5 and 8
 # dB louder). Its highs there are kept no brighter than the held vowel's own.
 LIFT_S, LIFT_DB, LIFT_MAX = 0.15, -8.0, 18.0
+# The pitch put right fully only where the voice comes in (its slide up into the note), then only its slow drift, so
+# the vibrato stays: putting everything slower than 40 ms right (until 4 December 2026) held every note dead still, 0
+# cents of movement where real women singers have 5 to 12 without vibrato and a soprano 50 to 90 with it, which sounds
+# made by a machine (the owner: the soprano "doesn't sound so great and like a human soprano"). Fully until FIX_S into
+# the voice, slow only from FIX_S + BLEND_S; slow drift is the pitch averaged over SLOW_S (a vibrato's cycle or so).
+FIX_S, BLEND_S, SLOW_S = 0.08, 0.1, 0.24
+# How much of the vibrato is kept: the soprano's voice swings about 80 cents either way, an opera singer's; a choir's
+# soprano sings narrower, so a little over half (about 45).
+VIBRATO_KEEP = 0.55
 
 
 def db(v):
@@ -213,6 +224,11 @@ def clean_name(x, name, midi):
     c[k > last] = cents[last]
     c = np.convolve(medfilt(c, 5), np.ones(5) / 5, mode='same')
     c[:2], c[-2:] = c[2], c[-3]
+    w = int(SLOW_S / FRAME)
+    slow = np.convolve(np.pad(c, (w, w), mode='edge'), np.ones(w) / w, mode='same')[w:-w]
+    t = np.arange(len(c)) * FRAME
+    full = np.clip(1 - (t - FIX_S) / BLEND_S, 0, 1)
+    c = full * c + (1 - full) * (slow + (1 - VIBRATO_KEEP) * (c - slow))
     voice = lifted(on_the_note(x[von:], c))
     # The consonant: running back from the voice while louder than CONSONANT_DB under the vowel (gaps of 10 ms allowed).
     vowel = x[von + int(0.1 * SR): von + int(0.5 * SR)]
@@ -253,7 +269,7 @@ def main():
     os.makedirs(os.path.join(out, 'targets'), exist_ok=True)
     reports = []
     for f in sorted(os.listdir(src)):
-        if not (f.endswith('.wav') and (f.startswith('women-') or f.startswith('men-'))):
+        if not (f.endswith('.wav') and f.split('-')[0] in ('soprano', 'women', 'men')):
             continue
         voice_name, midi = f[:-4].split('-')
         midi = int(midi)

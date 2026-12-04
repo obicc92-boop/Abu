@@ -1369,7 +1369,7 @@ describe('SongPlayer singing the sol-fa names', () => {
     return { library, decode } as unknown as ReturnType<typeof recorded>;
   }
 
-  it('sings each note to its name, women for the sopranos and men for the tenors, from its place in its file', async () => {
+  it('sings each note to its name, the sopranos’ own voice for the sopranos and men for the tenors, from its place in its file', async () => {
     const sounds = solfaSounds();
     // In G: the sopranos' d r (G4 A4), the tenors' m (written B4, sung B3) under a slur into f.
     const { ctx, player, advance } = setup('S  d :r |\nT  (m :f) |', { time: '2/4', key: 7 }, sounds);
@@ -1391,8 +1391,8 @@ describe('SongPlayer singing the sol-fa names', () => {
       return n;
     };
     // Soh's s comes before the beat (consonants were measured on the recordings: up to 0.1 s).
-    expect(check('women', 'd', 67, 0).vowel).toBeGreaterThan(0);
-    check('women', 'r', 69, 1);
+    expect(check('soprano', 'd', 67, 0).vowel).toBeGreaterThan(0);
+    check('soprano', 'r', 69, 1);
     check('men', 'm', 59, 0);
     // Slurred, f still starts on its own consonant (from its start in its file, not from its held vowel).
     check('men', 'f', 60, 1);
@@ -1410,9 +1410,10 @@ describe('SongPlayer singing the sol-fa names', () => {
     advance(3.5);
     const t0 = 0.08 + NAME_LEAD_S;
     const [d, s] = ctx.sources;
-    const soh = expected('women', 's', 67);
-    // Soh's consonant starts its own length before its beat (as recorded at G4, played at its pitch).
-    expect(s.at).toBeCloseTo(t0 + 1 - soh.vowel, 9);
+    const soh = expected('soprano', 's', 67);
+    // Soh's consonant starts its own length before its beat (as recorded, played at its pitch: the soprano's nearest
+    // recording is F sharp 4's, played a semitone up, so its consonant is that much shorter).
+    expect(s.at).toBeCloseTo(t0 + 1 - soh.vowel / 2 ** ((67 - soh.midi + (soh.cents ?? 0) / 100) / 12), 9);
     expect(soh.vowel).toBeGreaterThan(0.05);
     // Doh sounds at full to soh's beat, then fades over NAME_XFADE_S while soh comes in.
     const dEnv = (d.to[0] as FakeGain).gain;

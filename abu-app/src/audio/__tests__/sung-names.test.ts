@@ -23,7 +23,8 @@ describe('the name a note is sung to', () => {
     expect(sung('', 10)).toBe('ta');
   });
   it('is sung by women for sopranos and altos, men for tenors and basses, and by pitch for a part of neither', () => {
-    expect([nameVoice('S', 50), nameVoice('A2', 50), nameVoice('T', 70), nameVoice('B', 70), nameVoice('SoloT', 70)]).toEqual(['women', 'women', 'men', 'men', 'men']);
+    expect([nameVoice('S', 50), nameVoice('A2', 50), nameVoice('T', 70), nameVoice('B', 70), nameVoice('SoloT', 70)]).toEqual(['soprano', 'women', 'men', 'men', 'men']);
+    expect([nameVoice('S1', 70), nameVoice('SoloS', 70), nameVoice('A', 70), nameVoice('SoloA', 70)]).toEqual(['soprano', 'soprano', 'women', 'women']);
     expect([nameVoice('Solo', 64), nameVoice('Solo', 48)]).toEqual(['women', 'men']);
   });
 });
@@ -67,6 +68,15 @@ describe('the sol-fa voice’s recordings', () => {
     expect(id(set.sample('men', 'r', 54))).toBe('men-r-55');
     // Of two as near, its own is the one above (played lower), not ready yet: the one below sings meanwhile.
     expect(id(set.sample('men', 'r', 57))).toBe('men-r-55');
+  });
+  it('sings sopranos with their own voice, or with the women’s where there is none', async () => {
+    const own = names([...takes, ...[67, 79].map((midi) => ({ voice: 'soprano' as const, name: 'd' as const, midi }))]);
+    await own.set.prepare([{ voice: 'soprano', name: 'd', midi: 78 }]);
+    expect(own.id(own.set.sample('soprano', 'd', 78))).toBe('soprano-d-79');
+    expect(own.id(own.set.sample('women', 'd', 66))).toBeNull(); // the altos' own, not cut out yet
+    const none = names(takes);
+    await none.set.prepare([{ voice: 'soprano', name: 'd', midi: 66 }]);
+    expect(none.id(none.set.sample('soprano', 'd', 66))).toBe('women-d-67');
   });
   it('sings with the nearest of its name that’s ready while its own is cut out, else nothing', async () => {
     const { decoded, set, id } = names(takes);

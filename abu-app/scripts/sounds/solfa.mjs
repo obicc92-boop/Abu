@@ -23,7 +23,9 @@ import { decodeF32, wrapTest } from './choir.mjs';
 
 const [rendersDir, outDir] = process.argv.slice(2);
 const SR = 24000;
-const KBPS = 32;
+// 48 since 4 December 2026 (32 before), as the files trimmed the top of the voice further (the owner: the soprano
+// "doesn't sound so great and like a human soprano").
+const KBPS = 48;
 const CLICK = 'click-aac-24000.m4a';
 const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const noteName = (midi) => `${NAMES[midi % 12]}${Math.floor(midi / 12) - 1}`;
@@ -66,12 +68,38 @@ function periodAt(x, at, midi) {
   return bl + (y0 - y2) / (2 * (y0 - 2 * best + y2));
 }
 
-/** Loops in the held vowel: whole periods long, starting and ending where the waveform matches best. */
+/** The period near `at` over a short window (25 ms), quick enough to follow a vibrato, in samples. */
+function periodNear(x, at, midi) {
+  const guess = SR / (440 * 2 ** ((midi - 69) / 12)), len = Math.max(Math.round(0.025 * SR), Math.round(2.2 * guess));
+  const nac = (lag) => { let s = 0, a = 0, b = 0; for (let i = at; i < at + len; i++) { s += x[i] * x[i + lag]; a += x[i] * x[i]; b += x[i + lag] * x[i + lag]; } return s / Math.sqrt(a * b || 1); };
+  let best = -2, bl = 0; for (let lag = Math.floor(guess * 0.92); lag <= Math.ceil(guess * 1.08); lag++) { const v = nac(lag); if (v > best) { best = v; bl = lag; } }
+  return bl;
+}
+
+/**
+ * Where the loop ends near `e0`, for one starting at `s`: within a vibrato's half cycle (0.1 s) either way, where the
+ * pitch is the same and moving the same way as at `s`, so a vibrato carries on through the join with no hiccup (the
+ * vibrato is kept since 4 December 2026: clean.py).
+ */
+function vibratoEnd(x, s, e0, midi) {
+  const d = Math.round(0.01 * SR), at = (a) => [periodNear(x, a, midi), periodNear(x, a + d, midi) - periodNear(x, a - d, midi)];
+  const [p0, v0] = at(s);
+  let best = Infinity, be = e0;
+  for (let e = e0 - Math.round(0.1 * SR); e <= e0 + Math.round(0.1 * SR); e += Math.round(0.005 * SR)) {
+    if (e - d < s || e + 2 * d + Math.round(0.03 * SR) >= x.length) continue;
+    const [p, v] = at(e);
+    const cost = Math.abs(p - p0) + 0.5 * Math.abs(v - v0) + Math.abs(e - e0) / SR;
+    if (cost < best) { best = cost; be = e; }
+  }
+  return be;
+}
+
+/** Loops in the held vowel: whole periods long, starting and ending where the vibrato and the waveform match best. */
 function loopsIn(x, midi) {
   const out = [];
   for (const from of LOOP_FROM) for (const len of LOOP_LEN) {
     const s = Math.round(from * SR), p = periodAt(x, s, midi);
-    const e0 = s + Math.round(Math.round((len * SR) / p) * p);
+    const e0 = vibratoEnd(x, s, s + Math.round(Math.round((len * SR) / p) * p), midi);
     let best = Infinity, be = e0;
     for (let e = e0 - Math.round(p / 2); e <= e0 + Math.round(p / 2); e++) {
       let d = 0; for (let k = -96; k < 0; k++) { const v = x[e + k] - x[s + k]; d += v * v; }
@@ -110,11 +138,11 @@ const names = { notes: [] };
 manifest.solfa = { sampleRate: SR, kbps: KBPS, click: CLICK, names: 'solfa/names.json', notes: [] };
 let total = 0;
 
-const renders = fs.readdirSync(rendersDir).filter((f) => /^(women|men)-\d+\.wav$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+const renders = fs.readdirSync(rendersDir).filter((f) => /^(soprano|women|men)-\d+\.wav$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 // The silence between names in a file, so one name's loop and fade never reach the next.
 const GAP = 0.08;
 for (const file of renders) {
-  const [, voice, m] = /^(women|men)-(\d+)\.wav$/.exec(file);
+  const [, voice, m] = /^(soprano|women|men)-(\d+)\.wav$/.exec(file);
   const midi = Number(m);
   const [y] = decodeF32(path.join(rendersDir, file), SR);
   const score = JSON.parse(fs.readFileSync(path.join(rendersDir, 'targets', `${voice}-${midi}.json`), 'utf8'));

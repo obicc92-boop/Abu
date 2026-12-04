@@ -22,17 +22,17 @@ export type Loadable = Instrument | 'trumpet' | 'timpani';
 export type Recorded = Exclude<Loadable, 'synth'>;
 
 /** Bump when the files in public/sounds change, so phones fetch them again rather than play the copies they kept. */
-export const SOUNDS_VERSION = 6;
+export const SOUNDS_VERSION = 7;
 /**
  * Bump when public/sounds/manifest.json changes (a sound added), so phones fetch the new list; the files it lists keep
  * SOUNDS_VERSION, so the copies phones have kept still play without data.
  */
-export const MANIFEST_VERSION = 8;
+export const MANIFEST_VERSION = 9;
 
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
 export const MANIFEST_BYTES = 13_598;
 /** The sol-fa voice's recordings and their decoder check (scripts/sounds/solfa.mjs). */
-export const SOLFA_BYTES = 1_038_783 + 8_474;
+export const SOLFA_BYTES = 2_339_239 + 8_474;
 
 export interface InstrumentInfo {
   name: Instrument;
@@ -103,6 +103,13 @@ export interface Sample {
 
 /** Who sings a choir's recording: the choir has one set of women's and one of men's. */
 export type Voice = 'women' | 'men';
+
+/**
+ * Who sings a sol-fa name: the sopranos' own voice (since 4 December 2026, the owner: the soprano "doesn't sound so
+ * great and like a human soprano"), else the women's (the altos') or the men's. Recordings without the sopranos' sing
+ * their notes with the women's.
+ */
+export type NameVoice = Voice | 'soprano';
 
 export interface LoadedInstrument {
   name: Recorded;
@@ -175,7 +182,7 @@ export function decoderDelay(click: AudioBufferLike): number | null {
 interface ManifestNote {
   midi: number;
   /** The choir's and the sol-fa voice's: who sings it. */
-  voice?: Voice;
+  voice?: NameVoice;
   /** The sol-fa voice's: the name sung, where it starts in its file (a voice's names at one note share one), and how long it is. */
   syllable?: SungName;
   at?: number;
@@ -376,7 +383,7 @@ export const sounds = new SoundLibrary();
 
 /** A sung name's recording, as downloaded: in its file with the voice's other names at that note, cut out when a song needs it. */
 export interface NameTake {
-  voice: Voice;
+  voice: NameVoice;
   name: SungName;
   /** The note it was sung at. */
   midi: number;
@@ -397,7 +404,7 @@ export interface NameTake {
 export const MOST_DECODED = 96;
 
 /**
- * The sol-fa voice's recordings: sixteen names, sung by women and by men every four semitones, kept as downloaded
+ * The sol-fa voice's recordings: sixteen names, sung by sopranos, women (the altos) and men at several notes, kept as downloaded
  * (about a megabyte, a file for each voice and note) and cut out only as a song needs them: all of them decoded would
  * take about 50 MB, too much for a cheap phone. A play gets ready the ones its notes need first (`prepare`), each
  * file decoded once for them and let go of; a note whose own isn't ready yet sings with the nearest of its name that
@@ -406,15 +413,25 @@ export const MOST_DECODED = 96;
 export class SungNames {
   private readonly decoded = new Map<NameTake, Sample>();
   private readonly cutting = new Map<NameTake, Promise<void>>();
+  /** Whether the sopranos have their own voice (else the women's sings for them). */
+  private readonly soprano: boolean;
 
   constructor(
     private readonly ctx: AudioContextLike,
     private readonly takes: readonly NameTake[],
     private readonly delay: number,
-  ) {}
+  ) {
+    this.soprano = takes.some((t) => t.voice === 'soprano');
+  }
+
+  /** Who sings for `voice`: the sopranos' own, if there is one, else the women's. */
+  private who(voice: NameVoice): NameVoice {
+    return voice === 'soprano' && !this.soprano ? 'women' : voice;
+  }
 
   /** The recording nearest the note, of its name and voice (of two as near, the one above). */
-  private nearest(voice: Voice, name: SungName, midi: number): NameTake | null {
+  private nearest(asked: NameVoice, name: SungName, midi: number): NameTake | null {
+    const voice = this.who(asked);
     let best: NameTake | null = null;
     for (const t of this.takes) {
       if (t.voice !== voice || t.name !== name) continue;
@@ -428,7 +445,8 @@ export class SungNames {
    * What to sing the note with now: its nearest recording if it's ready, else the nearest ready of its name (no more
    * than six semitones away), asking for its own meanwhile; null if none is ready.
    */
-  sample(voice: Voice, name: SungName, midi: number): Sample | null {
+  sample(asked: NameVoice, name: SungName, midi: number): Sample | null {
+    const voice = this.who(asked);
     const take = this.nearest(voice, name, midi);
     if (!take) return null;
     const own = this.decoded.get(take);
@@ -447,7 +465,7 @@ export class SungNames {
   }
 
   /** Gets ready the recordings the notes need (each the nearest of its name and voice), for a play about to start. */
-  async prepare(notes: Iterable<{ voice: Voice; name: SungName; midi: number }>): Promise<void> {
+  async prepare(notes: Iterable<{ voice: NameVoice; name: SungName; midi: number }>): Promise<void> {
     const wanted = new Set<NameTake>();
     for (const n of notes) {
       const t = this.nearest(n.voice, n.name, n.midi);

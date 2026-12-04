@@ -142,7 +142,7 @@ describe('the sounds in public/sounds', () => {
       'Strings 370 KB',
       'Choir 220 KB',
       'Choir 2 260 KB',
-      'Sol-fa names 1.1 MB',
+      'Sol-fa names 2.4 MB',
     ]);
     // The layers' own sounds (only an accompaniment's layers play them), with their decoder check.
     for (const name of ['trumpet', 'timpani'] as const) {
