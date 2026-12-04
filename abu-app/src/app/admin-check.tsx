@@ -20,8 +20,8 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type TextInputInstance } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Image, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View, type ScrollViewInstance, type TextInputInstance } from 'react-native';
 
 import { api, lineSheetUrl, type SheetLine } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
@@ -32,6 +32,7 @@ import { Score, type BarActions } from '@/components/score';
 import { SolfaCheck } from '@/components/solfa-check';
 import { PhoneKeyboardBar, SolfaKeypad } from '@/components/solfa-keypad';
 import { SongLine, type ActiveRow } from '@/components/song-rows';
+import { AccompanimentRow, AccompanimentSheet } from '@/components/accompaniment';
 import { AboveFooter, UndoButton } from '@/components/undo-button';
 import { Verses } from '@/components/verses';
 import { Body, Button, Card, Chip, ErrorText, Kicker, Loading, Page, TopBar } from '@/components/ui';
@@ -41,7 +42,7 @@ import { barsBefore, musicPiece, musicText, songPieces, versesBlock as versesOf,
 import { useUndo } from '@/lib/undo';
 import { tidyNotes } from '@/scan/line-text';
 import { songBars } from '@/score/bars';
-import { ACC_PART, accName, accompanimentOnly, accompanimentWithin, KEY_NAMES, parseKey, parseSolfa, partName, type Accompaniment } from '@/solfa';
+import { ACC_INSTRUMENTS, ACC_PART, accName, accompanimentOnly, accompanimentWithin, KEY_NAMES, parseKey, parseSolfa, partName, type Accompaniment } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts, partColor } from '@/theme/tokens';
@@ -66,6 +67,8 @@ export default function AdminCheckScreen() {
   );
   const [current, setCurrent] = useState(0);
   const [zoom, setZoom] = useState(false);
+  // The accompaniment's options, on its step.
+  const [accOpen, setAccOpen] = useState(false);
   const [width, setWidth] = useState(0);
   // Fixing the line here: the song's text as it's being changed (null while not fixing), the bar it was opened at (a
   // bar's Edit on the line), and the row being typed in with the sol-fa keys, as in the song editor.
@@ -116,6 +119,14 @@ export default function AdminCheckScreen() {
         ? !!accData?.checked
         : !!music[i] && lines[i]?.checked?.text === musicText(solfa, music[i].piece);
   const checkedCount = Array.from({ length: steps }, (_, i) => i).filter(isChecked).length;
+  // It opens on the first step still to check, once the lines and the accompaniment are known (the owner, 4 December
+  // 2026: a song sent back for its accompaniment alone opened on line 1, every line ticked, its step out of sight).
+  const [opened, setOpened] = useState(false);
+  if (!opened && song.data && sheet.data && !accQ.isPending) {
+    setOpened(true);
+    const first = Array.from({ length: steps }, (_, i) => i).find((i) => !isChecked(i));
+    if (first) setCurrent(first);
+  }
   const allChecked = count > 0 && checkedCount === steps && lines.length === music.length;
 
   // The line on its own, from the key it starts in (the song's, or the last "Doh is" before it), to draw and play.
@@ -271,6 +282,11 @@ export default function AdminCheckScreen() {
     },
   });
 
+  // The dots keep the step being checked in sight (the accompaniment's is last, past the lines).
+  const dotsRef = useRef<ScrollViewInstance>(null);
+  useEffect(() => {
+    dotsRef.current?.scrollTo({ x: Math.max(0, step * DOT_STEP - screen.width / 3), animated: true });
+  }, [step, screen.width]);
   if (s.status === 'signedIn' && !s.loadingMe && !s.admin) return <Redirect href="/" />;
   const go = (i: number) => {
     if (fixing) return;
@@ -377,7 +393,7 @@ export default function AdminCheckScreen() {
           ) : null}
 
           {/* A dot for each line: ticked once checked. */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dots}>
+          <ScrollView ref={dotsRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dots}>
             {Array.from({ length: steps }, (_, i) => {
               const on = i === step;
               const ok = isChecked(i);
@@ -401,33 +417,55 @@ export default function AdminCheckScreen() {
 {onAcc && accData ? (
           <>
           <Card style={styles.flush}>
-            <View style={styles.pad}>
+            <View style={[styles.pad, { gap: 10 }]}>
               <Kicker>The accompaniment · {accName(accData, accData.layers)}</Kicker>
               <Text style={styles.small}>
                 {accData.source === 'score'
                   ? 'Taken note for note from the score. Listen to it with the voices, against its staves on the sheet.'
                   : 'Made by SolfaScores from the song’s parts. Listen to it with the voices.'}
               </Text>
+              {/* Its row and options, as on the song's page (the owner, 4 December 2026: "the accompaniment doesn't
+                  even play or show any settings"): the instrument, how loud; the written one only, no style. */}
+              {whole.accompaniment ? (
+                <>
+                  <AccompanimentRow acc={{ ...whole.accompaniment, own: null }} onToggle={whole.setAccOn} onOptions={() => setAccOpen(true)} />
+                  <AccompanimentSheet
+                    open={accOpen}
+                    onClose={() => setAccOpen(false)}
+                    acc={{ ...whole.accompaniment, own: null }}
+                    onInstrument={whole.setAccInstrument}
+                    onStyle={whole.setAccStyle}
+                    onOptions={whole.setAccOptions}
+                    onLevel={whole.setAccLevel}
+                    onLayer={whole.setAccLayer}
+                    alone={whole.mix.solo === ACC_PART}
+                    onAlone={() => whole.toggleSolo(ACC_PART)}
+                  />
+                </>
+              ) : null}
+              <View style={styles.actions}>
+                <Button label={whole.playing && whole.mix.solo === ACC_PART ? 'Stop' : accData.layers?.length ? 'Instruments alone' : `${ACC_INSTRUMENTS.find((x) => x.name === whole.accompaniment?.instrument)?.label ?? accData.label} alone`} kind="ghost" onPress={() => (whole.playing && whole.mix.solo === ACC_PART ? whole.stop() : listen(true))} style={{ flex: 1 }} />
+                <Button label={whole.playing && whole.mix.solo !== ACC_PART ? 'Stop' : 'With the voices'} onPress={() => (whole.playing && whole.mix.solo !== ACC_PART ? whole.stop() : listen(false))} style={{ flex: 1 }} />
+              </View>
+              {whole.playing ? <Text style={styles.small}>Playing from the start{whole.beat >= 0 ? `, bar ${(wholeSong?.events[wholeSong.parts[0]]?.find((e) => e.start + e.dur > whole.beat)?.bar ?? 1)}` : ''}.</Text> : null}
             </View>
-            <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.paper}>
-              {width
-                ? lines.map((l) => (
-                    <Image
-                      key={l.line}
-                      source={{ uri: lineSheetUrl(l.key) }}
-                      style={{ width, height: Math.max(40, (width * l.height) / l.width) }}
-                      resizeMode="contain"
-                      accessibilityLabel={`The original sheet, line ${l.line}`}
-                    />
-                  ))
-                : null}
-            </View>
+            {/* The sheet in a box of its own, so Sounds right stays near. */}
+            <ScrollView style={{ maxHeight: Math.round(screen.height * 0.5) }} nestedScrollEnabled>
+              <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.paper}>
+                {width
+                  ? lines.map((l) => (
+                      <Image
+                        key={l.line}
+                        source={{ uri: lineSheetUrl(l.key) }}
+                        style={{ width, height: Math.max(40, (width * l.height) / l.width) }}
+                        resizeMode="contain"
+                        accessibilityLabel={`The original sheet, line ${l.line}`}
+                      />
+                    ))
+                  : null}
+              </View>
+            </ScrollView>
           </Card>
-          <View style={styles.actions}>
-            <Button label={whole.playing && whole.mix.solo === ACC_PART ? 'Stop' : accData.layers?.length ? 'Instruments alone' : `${accData.label} alone`} kind="ghost" onPress={() => (whole.playing && whole.mix.solo === ACC_PART ? whole.stop() : listen(true))} style={{ flex: 1 }} />
-            <Button label={whole.playing && whole.mix.solo !== ACC_PART ? 'Stop' : 'With the voices'} onPress={() => (whole.playing && whole.mix.solo !== ACC_PART ? whole.stop() : listen(false))} style={{ flex: 1 }} />
-          </View>
-          {whole.playing ? <Text style={styles.small}>Playing from the start{whole.beat >= 0 ? `, bar ${(wholeSong?.events[wholeSong.parts[0]]?.find((e) => e.start + e.dur > whole.beat)?.bar ?? 1)}` : ''}.</Text> : null}
           </>
         ) : onVerses ? (
           <>
@@ -718,8 +756,11 @@ function followedNote(f: { changed: number; left: number } | undefined, name: st
   return [took, left].filter(Boolean).join(' ') || null;
 }
 
+/** A step's dot and the gap after it. */
+const DOT_STEP = 42;
+
 const useStyles = makeStyles((colors) => ({
-  dots: { gap: 8, paddingVertical: 2 },
+  dots: { gap: DOT_STEP - 34, paddingVertical: 2 },
   dot: { width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
   dotDone: { borderColor: colors.ok },
   dotOn: { backgroundColor: colors.primary, borderColor: colors.primary },

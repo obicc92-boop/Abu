@@ -32,6 +32,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, type Audience, type PickedFile, type Song } from '@/api/client';
 import { useSongPlayer } from '@/audio/use-song-player';
+import { AccompanimentRow, AccompanimentSheet } from '@/components/accompaniment';
 import { PlayButton, Stepper } from '@/components/player-controls';
 import { useFollowLine } from '@/components/follow-line';
 import { Score, type BarActions } from '@/components/score';
@@ -54,7 +55,7 @@ import { askToCheckAgain, clearScanDraft, scanDraft, type ScanDraft } from '@/sc
 import { tidyNotes } from '@/scan/line-text';
 import { forgetScan } from '@/scan/saved';
 import { markSaved } from '@/import/many';
-import { chosenVoices, KEY_NAMES, parseSolfa, songVoices, VOICES, voicesFromParts, withVoices } from '@/solfa';
+import { ACC_PART, chosenVoices, KEY_NAMES, parseSolfa, songVoices, VOICES, voicesFromParts, withVoices } from '@/solfa';
 import { useSession } from '@/state/session';
 import { makeStyles, useColors } from '@/theme/theme';
 import { fonts } from '@/theme/tokens';
@@ -115,6 +116,12 @@ function Editor({
   const checking = check && editing && !!s.admin;
   // Its original sheet's lines and their checks, to show whole and to publish with every line checked.
   const sheet = useQuery({ queryKey: ['sheet-lines', song?.id], queryFn: () => api.sheetLines(song!.id), enabled: checking });
+  // Its accompaniment, to listen to with it before publishing (Publish checks it too): played with the song as it's
+  // saved, its row and options as on a song's page (the owner, 4 December 2026: "On the admin page, the accompaniment
+  // doesn't even play or show any settings of the accompaniment").
+  const accQ = useQuery({ queryKey: ['accompaniment', song?.id], queryFn: () => api.accompaniment(song!.id), enabled: checking, retry: false });
+  const accData = checking ? (accQ.data ?? null) : null;
+  const [accOpen, setAccOpen] = useState(false);
   // The sheet beside the sol-fa where there's room; on a phone, one or the other.
   const wide = useWindowDimensions().width >= 1000;
   const [checkView, setCheckView] = useState<'solfa' | 'sheet'>('solfa');
@@ -346,7 +353,7 @@ function Editor({
   // It plays even while some bars don't add up (owner's screenshot, 21 November 2026: Play from here greyed out on a
   // scanned song with a bar left to fix), as best it can, as the song's page does for a song saved anyway.
   const canPlay = !empty;
-  const player = useSongPlayer(canPlay ? parsed : null, doh);
+  const player = useSongPlayer(canPlay ? parsed : null, doh, null, undefined, accData && text === song?.solfa ? accData : null, { tags });
   // The line being played kept in sight as the song plays, but not while a line is open to write in: the page
   // stays with it.
   const following = useFollowLine();
@@ -653,6 +660,29 @@ function Editor({
         <Card tone="sand">
           <Body>{song.review_note}</Body>
         </Card>
+      ) : null}
+      {/* Its accompaniment: Play at the foot plays it with the song; its options as on the song's page. */}
+      {checking && accData && player.accompaniment ? (
+        <>
+          <AccompanimentRow acc={player.accompaniment} onToggle={player.setAccOn} onOptions={() => setAccOpen(true)} />
+          <Body muted>
+            {text === song?.solfa
+              ? `Play at the foot plays it with the song${player.accompaniment.on ? '' : ' when it’s on'}. Publish checks it too.`
+              : 'Save your changes to hear it with them. Publish checks it too.'}
+          </Body>
+          <AccompanimentSheet
+            open={accOpen}
+            onClose={() => setAccOpen(false)}
+            acc={player.accompaniment}
+            onInstrument={player.setAccInstrument}
+            onStyle={player.setAccStyle}
+            onOptions={player.setAccOptions}
+            onLevel={player.setAccLevel}
+            onLayer={player.setAccLayer}
+            alone={player.mix.solo === ACC_PART}
+            onAlone={() => player.toggleSolo(ACC_PART)}
+          />
+        </>
       ) : null}
       {checking && !wide ? (
         <View style={styles.wrap}>
