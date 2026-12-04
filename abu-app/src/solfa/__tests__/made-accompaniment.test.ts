@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { OLD100 } from '@/data/demo-songs';
 
-import { chordNames, chordOf, makeAccompaniment, parseSolfa, songChords } from '..';
+import { chordNames, chordOf, makeAccompaniment, parseSolfa, songChords, suggestedStyle } from '..';
 
 describe('chords', () => {
   it('are named by their root, with the bass after a slash when it isn’t the root', () => {
@@ -52,5 +52,25 @@ describe('an accompaniment SolfaScores makes', () => {
     const acc = makeAccompaniment(tune, 'hymn');
     // Doh's chord held over the first two beats (doh me soh, and doh below).
     expect(acc.notes.filter(([s]) => s === 0).map(([, , n]) => n).sort((a, b) => a - b)).toEqual([-12, 0, 4, 7]);
+  });
+});
+
+describe('the style a song starts in', () => {
+  // The live songs with none written (4 December 2026), by their tags and time.
+  it('is as the song is usually played', () => {
+    expect(suggestedStyle(['Spiritual', 'English'], '4/4')).toBe('praise'); // When the Saints Go Marching In
+    expect(suggestedStyle(['Traditional', 'English'], '4/4')).toBe('gentle'); // Auld Lang Syne
+    expect(suggestedStyle(['Christmas', 'English'], '6/8')).toBe('gentle'); // I Saw Three Ships
+    expect(suggestedStyle(['Hymn', 'English'], '2/4')).toBe('hymn'); // Be Thou My Vision
+    expect(suggestedStyle(['Classical', 'Latin', 'Lent'], '4/2')).toBe('hymn'); // Miserere
+    expect(suggestedStyle(['Highlife', 'Igbo'])).toBe('praise');
+    expect(suggestedStyle(['Worship'])).toBe('gentle');
+    expect(suggestedStyle([])).toBe('hymn');
+  });
+  it('keeps a hymn, a classical piece or an anthem on the organ, whatever else it is tagged', () => {
+    expect(suggestedStyle(['Hymn', 'Praise'], '3/4')).toBe('hymn');
+    expect(suggestedStyle(['Hymn'], '6/8')).toBe('hymn');
+    expect(suggestedStyle(['Anthem', 'Worship'])).toBe('hymn');
+    expect(suggestedStyle(['Praise', 'English'])).toBe('praise');
   });
 });

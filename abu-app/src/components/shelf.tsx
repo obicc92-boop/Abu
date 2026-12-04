@@ -40,6 +40,8 @@ export interface TileSong {
   cover?: string | null;
   /** It has sol-fa, though not to hand here (so it isn't "Sheet only"). */
   playable?: boolean;
+  /** Its tags (the style a made accompaniment starts in). */
+  tags?: string[];
 }
 
 export function Shelf({ title, note, onSeeAll, children }: { title: string; note?: string; onSeeAll?: () => void; children: ReactNode }) {
@@ -108,7 +110,7 @@ export function SongTile({ song, badge }: { song: TileSong; badge?: 'known' }) {
   const start = () => {
     if (!song.solfa || !parsed) return;
     if (isPlaying) return player.pause();
-    play({ id: song.id, title: song.title, composer: song.composer, solfa: song.solfa, key: song.doh, parsed, countable: !!song.countable, cover: song.cover ?? null });
+    play({ id: song.id, title: song.title, composer: song.composer, solfa: song.solfa, key: song.doh, parsed, countable: !!song.countable, cover: song.cover ?? null, tags: song.tags });
   };
   // With a cover, the picture shows while the song rests; the bars show over it while it plays or is paused.
   // With no sol-fa to hand there's no bar to show: its cover (a plain one until it has a picture) instead.

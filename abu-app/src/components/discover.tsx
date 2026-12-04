@@ -51,7 +51,7 @@ export function useQuickPlay() {
       }
       // Nothing to play (a sheet only): its page shows the sheet.
       if (!parsed) return router.push({ pathname: '/song/[id]', params: { id: s.id } });
-      play({ id: s.id, title: s.title, composer: s.composer, solfa: s.solfa, key: s.doh, parsed, countable: true, cover: s.cover_key });
+      play({ id: s.id, title: s.title, composer: s.composer, solfa: s.solfa, key: s.doh, parsed, countable: true, cover: s.cover_key, tags: s.tags });
     },
   };
 }

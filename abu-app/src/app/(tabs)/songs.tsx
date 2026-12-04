@@ -189,4 +189,5 @@ const tileOf = (x: Song): TileSong => ({
   solfa: x.solfa,
   countable: true,
   cover: x.cover_key,
+  tags: x.tags,
 });

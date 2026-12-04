@@ -91,8 +91,8 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
   // The app's own player (src/audio/now-playing.tsx): the song keeps playing when you leave this page, and its
   // plays are counted there.
   const nowSong = useMemo(
-    () => ({ id: song.id, title: song.title, composer: song.composer, solfa: song.solfa, key: song.key, parsed, countable: !!apiSong, cover: apiSong?.cover_key ?? null }),
-    [song.id, song.title, song.composer, song.solfa, song.key, parsed, apiSong],
+    () => ({ id: song.id, title: song.title, composer: song.composer, solfa: song.solfa, key: song.key, parsed, countable: !!apiSong, cover: apiSong?.cover_key ?? null, tags: apiSong?.tags ?? song.tags ?? [] }),
+    [song.id, song.title, song.composer, song.solfa, song.key, parsed, apiSong, song.tags],
   );
   const p = useSongPage(nowSong);
   const insets = useSafeAreaInsets();

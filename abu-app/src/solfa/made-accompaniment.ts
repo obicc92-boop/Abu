@@ -19,6 +19,26 @@ export const ACC_STYLES: readonly { name: AccStyle; label: string; hint: string;
   { name: 'praise', label: 'Praise', hint: 'rhythmic piano', instrument: 'piano' },
 ];
 
+const has = (tags: readonly string[], ...names: string[]) => tags.some((t) => names.includes(t.trim().toLowerCase()));
+
+/**
+ * The style a song starts in, as it's usually played (the owner, 4 December 2026: "Are you able to determine which
+ * song should start with organ… piano or strings… by how the music sounds or how they are usually played?", then
+ * "Yes"): spirituals, gospel, highlife and praise songs on the rhythmic piano (Praise); folk and traditional songs,
+ * worship songs, and a song in a lilting compound time (6/8, 9/8, 12/8) on broken chords (Gentle); hymns, carols and
+ * the church's choral music (sung unaccompanied, an organ playing the parts when a choir rehearses) on the organ
+ * (Hymn). A hymn, a classical piece or an anthem stays on the organ, whatever else it's tagged.
+ */
+export function suggestedStyle(tags: readonly string[], time = ''): AccStyle {
+  if (has(tags, 'spiritual', 'gospel', 'highlife')) return 'praise';
+  if (has(tags, 'hymn', 'classical', 'anthem')) return 'hymn';
+  if (has(tags, 'praise')) return 'praise';
+  if (has(tags, 'traditional', 'folk', 'worship')) return 'gentle';
+  const top = Number(/^\s*(\d+)\s*\/\s*8\s*$/.exec(time)?.[1]);
+  if (top >= 6 && top % 3 === 0) return 'gentle';
+  return 'hymn';
+}
+
 /** The harmony at a beat: its notes (semitones from doh, 0–11), its lowest sounding note (from doh), its root. */
 export interface BeatChord {
   beat: number;

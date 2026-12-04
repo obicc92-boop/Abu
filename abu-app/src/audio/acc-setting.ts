@@ -5,7 +5,6 @@
 import { useSyncExternalStore } from 'react';
 
 import { readSetting, writeSetting } from '@/lib/storage';
-import type { AccStyle } from '@/solfa';
 
 const KEY = 'abu.accompaniment';
 
@@ -16,8 +15,6 @@ export interface AccPrefs {
   madeOn: boolean;
   /** 0 (silent) to 1.5; 1 is a little under one part. */
   level: number;
-  /** How the one SolfaScores makes plays. */
-  style: AccStyle;
   /** An introduction before the song: none, its last line, or its first; and how many bars. */
   intro: 'none' | 'last' | 'first';
   introBars: number;
@@ -29,7 +26,7 @@ export interface AccPrefs {
   chords: boolean;
 }
 
-const DEFAULT: AccPrefs = { on: true, madeOn: false, level: 1, style: 'hymn', intro: 'none', introBars: 4, interlude: 2, allVerses: false, chords: false };
+const DEFAULT: AccPrefs = { on: true, madeOn: false, level: 1, intro: 'none', introBars: 4, interlude: 2, allVerses: false, chords: false };
 let current: AccPrefs | null = null;
 const listeners = new Set<() => void>();
 

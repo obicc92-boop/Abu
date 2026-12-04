@@ -31,6 +31,8 @@ export interface NowPlayingSong {
   countable: boolean;
   /** Its cover picture's key, if it has one (the bar over the tabs shows it). */
   cover?: string | null;
+  /** Its tags: the style its accompaniment starts in, when one is made (`suggestedStyle`). */
+  tags?: readonly string[];
 }
 
 type Player = ReturnType<typeof useSongPlayer>;
@@ -60,6 +62,7 @@ export function NowPlayingProvider({ children }: { children: ReactNode }) {
   const sung = (admin && singing.data?.job?.status === 'ready' ? singing.data.job.sung : null) ?? singing.data?.live ?? null;
   const player = useSongPlayer(song?.parsed ?? null, song?.key ?? 0, group?.part ?? null, song ? `${song.id}:${song.solfa.length}` : undefined, (song?.countable && acc.data) || null, {
     sung: song?.countable ? sung : null,
+    tags: song?.tags ?? null,
   });
   const queryClient = useQueryClient();
 
@@ -69,9 +72,10 @@ export function NowPlayingProvider({ children }: { children: ReactNode }) {
       setSong((now) => {
         if (!same(now, next)) return next;
         const cover = next.cover === undefined ? now.cover : next.cover;
-        return now.countable === next.countable && now.title === next.title && now.composer === next.composer && now.cover === cover
+        const tags = next.tags === undefined || next.tags.join('\n') === now.tags?.join('\n') ? now.tags : next.tags;
+        return now.countable === next.countable && now.title === next.title && now.composer === next.composer && now.cover === cover && now.tags === tags
           ? now
-          : { ...now, countable: next.countable, title: next.title, composer: next.composer, cover };
+          : { ...now, countable: next.countable, title: next.title, composer: next.composer, cover, tags };
       }),
     [],
   );

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { Sung } from '@/api/client';
 import { songBars } from '@/score/bars';
-import { makeAccompaniment, ownIntroduction, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
+import { makeAccompaniment, ownIntroduction, suggestedStyle, type AccInstrument, type Accompaniment, type AccStyle, type ParsedSong } from '@/solfa';
 
 import { setAccPrefs, useAccPrefs, type AccPrefs } from './acc-setting';
 
@@ -48,7 +48,7 @@ export function useSongPlayer(
   myPart: string | null = null,
   songId?: string,
   acc: Accompaniment | null = null,
-  { plain = false, sung = null }: { plain?: boolean; sung?: Sung | null } = {},
+  { plain = false, sung = null, tags = null }: { plain?: boolean; sung?: Sung | null; tags?: readonly string[] | null } = {},
 ) {
   const [beat, setBeat] = useState(-1);
   const [playing, setPlaying] = useState(false);
@@ -92,8 +92,8 @@ export function useSongPlayer(
     const mine = myPart && parts.includes(myPart) ? myPart : (parts[0] ?? null);
     return { muted: {}, solo: null, mine, focus: !!myPart && parts.length > 1 };
   });
-  // A made accompaniment's style chosen to play in place of the song's own (below), for this song.
-  const [styleChoice, setStyleChoice] = useState<{ for: Accompaniment; style: AccStyle } | null>(null);
+  // The accompaniment's style picked for this song (below): for the song's own accompaniment, or the song itself.
+  const [styleChoice, setStyleChoice] = useState<{ for: object | null; style: AccStyle } | null>(null);
 
   // The listener's part often arrives after the screen opens (signing in loads it): it becomes "Mine",
   // with focus, unless they've already picked one.
@@ -173,13 +173,18 @@ export function useSongPlayer(
   // Its accompaniment (src/solfa/accompaniment.ts), which may arrive after the song: joins in without stopping it.
   // A song with none written has one SolfaScores makes from its parts (src/solfa/made-accompaniment.ts), off unless
   // turned on. On, how loud and the rest are kept on the phone; the instrument starts as the score's (or the
-  // style's), song by song. A song with its own can be played with a made one instead, Gentle or Praise (the owner,
-  // 4 December 2026: "The song's own… Gentle or Praise, with the song's own still played first"), song by song.
+  // style's), song by song. The made one's style starts as the song is usually played (`suggestedStyle`: Praise for
+  // a spiritual, Gentle for a folk song, else Hymn, the organ); a song with its own starts with that, and can play
+  // Gentle or Praise in its place (the owner, 4 December 2026: "The song's own… Gentle or Praise, with the song's own
+  // still played first"). A style picked lasts while the song is open.
   const accPrefs = useAccPrefs();
-  const instead = acc && !plain && styleChoice?.for === acc ? styleChoice.style : null;
-  const madeStyle = acc ? instead : accPrefs.style;
+  const tagsKey = (tags ?? []).join('\n');
+  const time = song?.meta.time;
+  const suggested = useMemo(() => suggestedStyle(tagsKey ? tagsKey.split('\n') : [], time), [tagsKey, time]);
+  const picked = !plain && styleChoice && styleChoice.for === (acc ?? song) ? styleChoice.style : null;
+  const madeStyle = acc ? picked : (picked ?? suggested);
   const made = useMemo(() => (song?.total && song.parts.length && madeStyle && !plain ? makeAccompaniment(song, madeStyle) : null), [song, madeStyle, plain]);
-  const accPlayed = instead && made ? made : (acc ?? made);
+  const accPlayed = acc && picked && made ? made : (acc ?? made);
   useEffect(() => player.setAccompanimentNotes(accPlayed), [player, accPlayed]);
   const accOn = acc ? accPrefs.on : accPrefs.madeOn;
   const [accChoice, setAccChoice] = useState<{ for: Accompaniment | null; instrument: AccInstrument } | null>(null);
@@ -263,8 +268,8 @@ export function useSongPlayer(
           ...accPrefs,
           source: accPlayed.source,
           label: accPlayed.label,
-          /** The made one's style: the one chosen for this song in place of its own, else the phone's. */
-          style: instead ?? accPrefs.style,
+          /** The made one's style: the one picked for this song, else the one it starts with. */
+          style: madeStyle ?? suggested,
           /** The song's own accompaniment, when it has one, played or not (a made one can play in its place). */
           own: acc && !plain ? { label: acc.label, instrument: acc.instrument } : null,
           on: accOn,
@@ -303,13 +308,11 @@ export function useSongPlayer(
     /** A layer (Trumpets) on or off, for this song. */
     setAccLayer: (label: string, on: boolean) => setLayersChoice({ for: accPlayed, off: on ? layersOff.filter((l) => l !== label) : [...new Set([...layersOff, label])] }),
     /**
-     * The made accompaniment's style; its instrument follows. For a song with its own, `own` plays that one again
-     * and a style plays in its place, while this song is open (another song, and its own plays first again); else the
-     * style is kept on the phone.
+     * The made accompaniment's style, while this song is open (another song starts as it's usually played); its
+     * instrument follows. For a song with its own, `own` plays that one again, and a style plays in its place.
      */
     setAccStyle: (style: AccStyle | 'own') => {
-      if (acc && !plain) setStyleChoice(style === 'own' ? null : { for: acc, style });
-      else if (style !== 'own') setAccPrefs({ style });
+      setStyleChoice(style === 'own' ? null : { for: acc ?? song, style });
       setAccChoice(null);
     },
     setAccOptions: (change: Partial<Pick<AccPrefs, 'intro' | 'introBars' | 'interlude' | 'allVerses' | 'chords'>>) => setAccPrefs(change),

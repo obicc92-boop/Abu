@@ -433,6 +433,7 @@ const tileOf = (x: HomeSong): TileSong => ({
   solfa: x.solfa,
   countable: true,
   cover: x.cover_key,
+  tags: x.tags,
 });
 
 const styles_ = { section: { gap: 12 } } as const;
