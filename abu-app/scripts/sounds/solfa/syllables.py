@@ -1,6 +1,6 @@
 """The sung sol-fa names' scores for SoulX-Singer: every name at one pitch, each held 1.3 s with a rest after, eight to a
 segment. Run from the model's folder (Music app/tools/soulx-singer), where the voices it copies are (voices/):
-   python3 <repo>/abu-app/scripts/sounds/solfa/syllables.py <dir> soprano|women|men MIDI[m]...
+   python3 <repo>/abu-app/scripts/sounds/solfa/syllables.py <dir> soprano|alto|tenor|bass|women|men MIDI[m]...
 writes <dir>/targets/<voice>-<midi>.json and <dir>/jobs-<voice>.json, the jobs for render.py (every path absolute, as
 render.py works from the model's code folder), each rendering to <dir>/<voice>-<midi>.wav."""
 import json
@@ -35,7 +35,7 @@ if __name__ == '__main__':
     # left to itself, the model sings the sopranos' G5 an octave low, whoever's voice it copies (4 December 2026).
     out, voice = os.path.abspath(sys.argv[1]), sys.argv[2]
     pitches = [(int(x.rstrip('m')), x.endswith('m')) for x in sys.argv[3:]]
-    assert voice in ('soprano', 'women', 'men') and pitches, 'syllables.py <dir> soprano|women|men MIDI...'
+    assert voice in ('soprano', 'alto', 'tenor', 'bass', 'women', 'men') and pitches, 'syllables.py <dir> soprano|alto|tenor|bass|women|men MIDI[m]...'
     prompt = os.path.abspath(os.path.join('voices', f'{voice}_voice.wav'))
     assert os.path.exists(prompt), f'No {prompt}: run this from the model\'s folder (tools/soulx-singer)'
     os.makedirs(os.path.join(out, 'targets'), exist_ok=True)

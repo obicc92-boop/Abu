@@ -33,10 +33,13 @@ export function sungName(e: Pick<NoteEvent, 'text' | 'deg'>): SungName {
 }
 
 /**
- * Who sings a part's names: the sopranos' own voice for sopranos (S, S1, SoloS), women for altos, men for tenors and
- * basses; a part of neither, by its pitch.
+ * Who sings a part's names: each part its own voice (S, S1, SoloS the sopranos'; A the altos'; T the tenors'; B the
+ * basses'); a part of no fixed voice (a plain Solo) by its pitch, women's or men's, which the nearest of the parts'
+ * voices sings (`STAND_INS` in instruments.ts).
  */
+const OWN: Readonly<Record<string, NameVoice>> = { s: 'soprano', a: 'alto', t: 'tenor', b: 'bass' };
 export const nameVoice = (part: string, midi: number): NameVoice => {
-  const voice = partVoice(part) ?? (midi >= 57 ? 'women' : 'men');
-  return voice === 'women' && /^(solo\s*)?s\d*$/i.test(part) ? 'soprano' : voice;
+  const p = part.match(/^solo\s*([satb])$/i)?.[1] ?? part;
+  const letter = /^([satb])\d*$/i.exec(p)?.[1].toLowerCase();
+  return (letter && OWN[letter]) || partVoice(part) || (midi >= 57 ? 'women' : 'men');
 };

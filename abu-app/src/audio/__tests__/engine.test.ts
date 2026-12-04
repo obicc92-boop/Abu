@@ -1369,7 +1369,7 @@ describe('SongPlayer singing the sol-fa names', () => {
     return { library, decode } as unknown as ReturnType<typeof recorded>;
   }
 
-  it('sings each note to its name, the sopranos’ own voice for the sopranos and men for the tenors, from its place in its file', async () => {
+  it('sings each note to its name, each part in its own voice, from its place in its file', async () => {
     const sounds = solfaSounds();
     // In G: the sopranos' d r (G4 A4), the tenors' m (written B4, sung B3) under a slur into f.
     const { ctx, player, advance } = setup('S  d :r |\nT  (m :f) |', { time: '2/4', key: 7 }, sounds);
@@ -1393,9 +1393,9 @@ describe('SongPlayer singing the sol-fa names', () => {
     // Soh's s comes before the beat (consonants were measured on the recordings: up to 0.1 s).
     expect(check('soprano', 'd', 67, 0).vowel).toBeGreaterThan(0);
     check('soprano', 'r', 69, 1);
-    check('men', 'm', 59, 0);
+    check('tenor', 'm', 59, 0);
     // Slurred, f still starts on its own consonant (from its start in its file, not from its held vowel).
-    check('men', 'f', 60, 1);
+    check('tenor', 'f', 60, 1);
     // One singer a part, not three.
     expect(sung.filter((x) => x.at < t0 + 0.5)).toHaveLength(2);
   });

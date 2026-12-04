@@ -88,14 +88,15 @@ FIX_S, BLEND_S, SLOW_S = 0.08, 0.1, 0.24
 # soprano sings narrower. A little over half (about 45) was still "a little bit too much" (the owner, 4 December 2026,
 # hearing it: "this sounds more natural… the vibrato is a little bit too much… tune it down"), so about 30.
 VIBRATO_KEEP = 0.35
-# The sopranos' vibrato made steady, in cents either way (the owner, 4 December 2026: "reduce the vibrato to 20…
+# The parts' vibrato made steady, in cents either way (the owner, 4 December 2026, of the sopranos': "reduce the vibrato to 20…
 # when the soprano has to stretch the voice… the vibrato is really kind of unsteady"): the model's own swung 35 to 43
 # cents peak to trough, its depth changing 7 to 14 cents from one cycle to the next (most at F5) and its speed 0.5 to
 # 0.8 Hz, and a long note repeats a half second of it. Now each note's voice is put on the note and given an even
 # vibrato of this depth at the speed it sang (`vibrato_rate`), growing in from VIB_FROM over VIB_GROW s, as a
 # singer's does: a long note's loop is then whole cycles of it, at full depth (solfa.mjs, from vibrato.json, which
-# says each name's speed). Other voices as VIBRATO_KEEP says.
-STEADY_VIBRATO = {'soprano': 20.0}
+# says each name's speed). The altos, tenors and basses the same, from the same day ("Continue with other parts").
+# Other voices (the women's and men's of before) as VIBRATO_KEEP says.
+STEADY_VIBRATO = {'soprano': 20.0, 'alto': 20.0, 'tenor': 20.0, 'bass': 20.0}
 VIB_FROM, VIB_GROW = 0.2, 0.3
 VIB_RATES = (5.2, 6.5)
 
@@ -302,7 +303,7 @@ def main():
     os.makedirs(os.path.join(out, 'targets'), exist_ok=True)
     reports = []
     for f in sorted(os.listdir(src)):
-        if not (f.endswith('.wav') and f.split('-')[0] in ('soprano', 'women', 'men')):
+        if not (f.endswith('.wav') and f.split('-')[0] in ('soprano', 'alto', 'tenor', 'bass', 'women', 'men')):
             continue
         voice_name, midi = f[:-4].split('-')
         midi = int(midi)

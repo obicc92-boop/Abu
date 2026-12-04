@@ -142,7 +142,7 @@ describe('the sounds in public/sounds', () => {
       'Strings 370 KB',
       'Choir 220 KB',
       'Choir 2 260 KB',
-      'Sol-fa names 2.4 MB',
+      'Sol-fa names 3.7 MB',
     ]);
     // The layers' own sounds (only an accompaniment's layers play them), with their decoder check.
     for (const name of ['trumpet', 'timpani'] as const) {
@@ -189,17 +189,21 @@ describe('the sounds in public/sounds', () => {
     expect(Object.keys(manifest).sort()).toEqual(['choir', 'choir-old', 'piano', 'solfa', 'strings', 'timpani', 'trumpet']);
   });
 
-  it('sing every name, women and men, every four semitones over the parts’ range, each in its file and looped', () => {
+  it('sing every name, each part in its own voice, every three semitones over its range, each in its file and looped', () => {
     type Name = Note & { syllable: string; voice: string; at: number; vowel: number };
     const { notes } = JSON.parse(readFileSync(join(SOUNDS, manifest.solfa.names!), 'utf8')) as { notes: Name[] };
     const names = ['d', 'r', 'm', 'f', 's', 'l', 't', 'de', 're', 'fe', 'se', 'le', 'ra', 'ma', 'lo', 'ta'];
-    // Women from G3 (an alto's low F is two lower) to E♭5 (a soprano's high A is six higher: at G5 the model sang the
-    // names an octave low or rough, so they were left out, scripts/sounds/solfa/clean.py); men from E♭2 (a bass's low
-    // D is one lower) to G4 (a tenor's high A).
+    // The live songs' parts sing from G3 to D5 (altos), B2 to A4 (tenors, as sung) and D2 to D4 (basses); the
+    // sopranos from C4 to G5 (G5 sung to a drawn pitch line, as left to itself the model sang it an octave low,
+    // scripts/sounds/README.md). The women's and men's voices of before are no longer built: a part of no fixed voice
+    // (a plain Solo) is sung by the nearest of these (`STAND_INS` in instruments.ts).
     const pitches = (voice: string) => [...new Set(notes.filter((n) => n.voice === voice).map((n) => n.midi))].sort((a, b) => a - b);
-    expect(pitches('women')).toEqual([55, 59, 63, 67, 71, 75]);
-    expect(pitches('men')).toEqual([39, 43, 47, 51, 55, 59, 63, 67]);
-    for (const voice of ['women', 'men']) {
+    expect(pitches('soprano')).toEqual([60, 63, 66, 69, 72, 75, 77, 79]);
+    expect(pitches('alto')).toEqual([55, 58, 61, 64, 67, 70, 73]);
+    expect(pitches('tenor')).toEqual([48, 51, 54, 57, 60, 63, 66, 69]);
+    expect(pitches('bass')).toEqual([40, 43, 46, 49, 52, 55, 58, 61]);
+    expect([...new Set(notes.map((n) => n.voice))].sort()).toEqual(['alto', 'bass', 'soprano', 'tenor']);
+    for (const voice of ['soprano', 'alto', 'tenor', 'bass']) {
       for (const midi of pitches(voice)) {
         const here = notes.filter((n) => n.voice === voice && n.midi === midi);
         expect(here.map((n) => n.syllable)).toEqual(names);

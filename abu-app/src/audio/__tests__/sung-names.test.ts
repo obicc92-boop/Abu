@@ -23,8 +23,8 @@ describe('the name a note is sung to', () => {
     expect(sung('', 10)).toBe('ta');
   });
   it('is sung by women for sopranos and altos, men for tenors and basses, and by pitch for a part of neither', () => {
-    expect([nameVoice('S', 50), nameVoice('A2', 50), nameVoice('T', 70), nameVoice('B', 70), nameVoice('SoloT', 70)]).toEqual(['soprano', 'women', 'men', 'men', 'men']);
-    expect([nameVoice('S1', 70), nameVoice('SoloS', 70), nameVoice('A', 70), nameVoice('SoloA', 70)]).toEqual(['soprano', 'soprano', 'women', 'women']);
+    expect([nameVoice('S', 50), nameVoice('A2', 50), nameVoice('T', 70), nameVoice('B', 70), nameVoice('SoloT', 70)]).toEqual(['soprano', 'alto', 'tenor', 'bass', 'tenor']);
+    expect([nameVoice('S1', 70), nameVoice('SoloS', 70), nameVoice('A', 70), nameVoice('SoloA', 70), nameVoice('B2', 40)]).toEqual(['soprano', 'soprano', 'alto', 'alto', 'bass']);
     expect([nameVoice('Solo', 64), nameVoice('Solo', 48)]).toEqual(['women', 'men']);
   });
 });
@@ -77,6 +77,23 @@ describe('the sol-fa voice’s recordings', () => {
     const none = names(takes);
     await none.set.prepare([{ voice: 'soprano', name: 'd', midi: 66 }]);
     expect(none.id(none.set.sample('soprano', 'd', 66))).toBe('women-d-67');
+  });
+  it('sings each part with its own voice, or the women’s or men’s where it has none; a plain solo with the nearest part’s', async () => {
+    const parts = names([
+      ...[55, 67].map((midi) => ({ voice: 'alto' as const, name: 'd' as const, midi })),
+      ...[72, 79].map((midi) => ({ voice: 'soprano' as const, name: 'd' as const, midi })),
+      ...[48, 60].map((midi) => ({ voice: 'men' as const, name: 'd' as const, midi })),
+    ]);
+    await parts.set.prepare([
+      { voice: 'alto', name: 'd', midi: 66 },
+      { voice: 'tenor', name: 'd', midi: 59 },
+      { voice: 'women', name: 'd', midi: 75 },
+      { voice: 'women', name: 'd', midi: 60 },
+    ]);
+    expect(parts.id(parts.set.sample('alto', 'd', 66))).toBe('alto-d-67');
+    expect(parts.id(parts.set.sample('tenor', 'd', 59))).toBe('men-d-60'); // no tenors' voice: the men's
+    expect(parts.id(parts.set.sample('women', 'd', 75))).toBe('soprano-d-72'); // a plain solo, high: the sopranos'
+    expect(parts.id(parts.set.sample('women', 'd', 60))).toBe('alto-d-55'); // and lower: the altos'
   });
   it('sings with the nearest of its name that’s ready while its own is cut out, else nothing', async () => {
     const { decoded, set, id } = names(takes);

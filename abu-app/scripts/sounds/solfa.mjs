@@ -70,7 +70,7 @@ function periodAt(x, at, midi) {
 
 /**
  * Loops in the held vowel: whole periods long, starting and ending where the waveform matches best. With a steady
- * vibrato (`vibrato`: its speed, and where the voice starts, from clean.py's vibrato.json: the sopranos'), from once
+ * vibrato (`vibrato`: its speed, and where the voice starts, from clean.py's vibrato.json: the four parts'), from once
  * it's at its full depth and two or three whole cycles of it long, so a long note's vibrato carries on evenly through
  * the loop (the owner, 4 December 2026: on long notes the soprano's vibrato was "really kind of unsteady": her loops
  * repeated a stretch where it grew or changed).
@@ -120,14 +120,15 @@ const names = { notes: [] };
 manifest.solfa = { sampleRate: SR, kbps: KBPS, click: CLICK, names: 'solfa/names.json', notes: [] };
 let total = 0;
 
-// Each steady vibrato's speed (clean.py): the sopranos'.
+// Each steady vibrato's speed (clean.py): the four parts'.
 const speedsFile = path.join(rendersDir, 'vibrato.json');
 const speeds = fs.existsSync(speedsFile) ? JSON.parse(fs.readFileSync(speedsFile, 'utf8')) : {};
-const renders = fs.readdirSync(rendersDir).filter((f) => /^(soprano|women|men)-\d+\.wav$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+const renders = fs.readdirSync(rendersDir).filter((f) => /^(soprano|alto|tenor|bass|women|men)-\d+\.wav$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 // The silence between names in a file, so one name's loop and fade never reach the next.
 const GAP = 0.08;
+const FRAME = 1024;
 for (const file of renders) {
-  const [, voice, m] = /^(soprano|women|men)-(\d+)\.wav$/.exec(file);
+  const [, voice, m] = /^(soprano|alto|tenor|bass|women|men)-(\d+)\.wav$/.exec(file);
   const midi = Number(m);
   const [y] = decodeF32(path.join(rendersDir, file), SR);
   const score = JSON.parse(fs.readFileSync(path.join(rendersDir, 'targets', `${voice}-${midi}.json`), 'utf8'));
@@ -169,6 +170,9 @@ for (const file of renders) {
         if (wrapTest(one, delay, cand[0] / SR, cand[1] / SR).ok) { lp = cand; break; }
       }
       if (fs.existsSync(one)) fs.unlinkSync(one);
+      // The others to try in the file, from the one after it.
+      const k0 = tries.indexOf(lp);
+      const others = [...tries.slice(k0 + 1), ...tries.slice(0, k0)];
       const sound = unroll(x, lp);
       const off = centsOff(x, midi, lp);
       // A name sung far off its note (the model at the edge of a voice's range) is left out: the player sings that
@@ -180,22 +184,36 @@ for (const file of renders) {
       // Not tuned here: clean.py put every name on its note by pYIN, which follows a low voice better than this period
       // (it read two men's names, on their note, 21 and 28 cents off). Told, so a big difference is looked at.
       if (Math.abs(off) >= 15) console.log(`  ${voice} ${noteName(midi)} ${name}: read ${off} cents off here, left as clean.py tuned it`);
-      sung.push({ name, sound, lp, gain, vowel, cents: 0 });
+      sung.push({ name, x, others, sound, lp, gain, vowel, cents: 0 });
     }
   }
   if (!sung.length) continue;
   // One file: the names one after another, GAP apart.
   const rel = `solfa/${voice}-${noteName(midi)}.m4a`, out = path.join(outDir, rel);
-  const at = []; let len = 0;
-  for (const n of sung) { at.push(len); len += n.sound.length + Math.round(GAP * SR); }
-  const pack = new Float32Array(len + Math.round(0.2 * SR));
-  sung.forEach((n, k) => pack.set(n.sound, at[k]));
-  const bytes = encode(pack, out);
+  // Each name starting on an AAC frame (1024 samples), as it did when its loop was tried through the codec alone: the
+  // codec then treats its loop alike (4 December 2026: placed anywhere, 23 of the tenors' 127 loops ticked in the file
+  // that had passed alone). A loop that still ticks in the file is given its next choice, and the file made again, up
+  // to five times (the codec's state differs in a file of many names).
+  let at, len, bytes, ticking;
+  for (let round = 0; ; round++) {
+    at = []; len = 0;
+    for (const n of sung) { at.push(len); len = Math.ceil((len + n.sound.length + Math.round(GAP * SR)) / FRAME) * FRAME; }
+    const pack = new Float32Array(len + Math.round(0.2 * SR));
+    sung.forEach((n, k) => pack.set(n.sound, at[k]));
+    bytes = encode(pack, out);
+    ticking = sung.filter((n, k) => !wrapTest(out, delay, at[k] / SR + n.lp[0] / SR, at[k] / SR + n.lp[1] / SR).ok);
+    if (!ticking.length || round === 5) break;
+    for (const n of ticking) {
+      if (!n.others.length) continue;
+      n.others.push(n.lp);
+      n.lp = n.others.shift();
+      n.sound = unroll(n.x, n.lp);
+    }
+  }
   total += bytes;
-  let ticks = 0;
+  const ticks = ticking.length;
   sung.forEach((n, k) => {
     const from = at[k] / SR;
-    if (!wrapTest(out, delay, from + n.lp[0] / SR, from + n.lp[1] / SR).ok) ticks++;
     const e = { syllable: n.name, voice, midi, note: noteName(midi), file: rel, at: +from.toFixed(6), seconds: +(n.sound.length / SR).toFixed(4), gain: n.gain, vowel: +n.vowel.toFixed(4), loopStart: +(n.lp[0] / SR).toFixed(7), loopEnd: +(n.lp[1] / SR).toFixed(7) };
     if (n.cents) e.cents = n.cents;
     names.notes.push(e);

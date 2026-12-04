@@ -1,6 +1,7 @@
 """A voice for SoulX-Singer to copy, from a VocalSet singer's "Row, Row, Row Your Boat" (any technique; all were sung in
 C): cuts it after "…down the stream" and says when each word starts and at what pitch, as solfa/women_voice.json does.
-   python3 voice_meta.py <excerpt.wav> <out.wav> <out.json> <index>
+   python3 voice_meta.py <excerpt.wav> <out.wav> <out.json> <index> [shift]
+`shift`: semitones from the women's octave the singer sang it in (-12 for most of VocalSet's men).
 Each word is found by lining the sung pitch up with the tune (row row row your boat, gent-ly down the stream: C C C D E,
 E D E F G), the three "row"s parted where the sound dips between them. Prints each word's time and the pitch it was
 sung at, to check by eye."""
@@ -21,10 +22,10 @@ WORDS = [  # (phoneme, midi, note_type) as women_voice.json writes them
 ]
 
 
-def align(midi, voiced):
+def align(midi, voiced, shift=0):
     """Frames to states: 0 lead silence, 1..11 the words (6 the breath), 12 after. Each word at least 4 frames."""
     n = len(midi)
-    states = [('<SP>', 0)] + [(w[0], w[1]) for w in WORDS] + [('<SP>', 0)]
+    states = [('<SP>', 0)] + [(w[0], w[1] + shift if w[1] else 0) for w in WORDS] + [('<SP>', 0)]
     S = len(states)
     INF = 1e9
 
@@ -74,20 +75,22 @@ def align(midi, voiced):
     return path
 
 
-def main(src, out_wav, out_json, index):
+def main(src, out_wav, out_json, index, shift='0'):
+    shift = int(shift)
     x, sr = librosa.load(src, sr=44100, mono=True)
     hop = sr // FPS
-    f0, voiced, _ = librosa.pyin(x, fmin=180, fmax=1000, sr=sr, frame_length=4096, hop_length=hop)
+    f0, voiced, _ = librosa.pyin(x, fmin=180 * 2 ** (shift / 12), fmax=1000 * 2 ** (shift / 12), sr=sr, frame_length=4096, hop_length=hop)
     midi = librosa.hz_to_midi(np.where(voiced, f0, np.nan))
-    # Octave slips read as the note an octave off: fold to within a fifth of C4–G4.
-    midi = np.where(midi > 70, midi - 12, midi)
+    # Octave slips read as the note an octave off: fold to within a fifth of the tune (C4–G4, or as shifted).
+    midi = np.where(midi > 70 + shift, midi - 12, midi)
     smooth = np.array([np.nanmedian(midi[max(0, i - 6):i + 7]) if voiced[i] else np.nan for i in range(len(midi))])
     # Where "merrily" (high C) starts: the cut. Everything before it is aligned.
     after3 = np.arange(len(smooth)) > 3 * FPS
-    hi = np.where(after3 & (np.nan_to_num(librosa.hz_to_midi(np.where(voiced, f0, np.nan))) > 70.5))[0]
-    hi = [i for i in hi if np.sum(np.nan_to_num(librosa.hz_to_midi(np.where(voiced, f0, np.nan)))[i:i + 8] > 70.5) >= 6]
+    raw = np.nan_to_num(librosa.hz_to_midi(np.where(voiced, f0, np.nan)))
+    hi = np.where(after3 & (raw > 70.5 + shift))[0]
+    hi = [i for i in hi if np.sum(raw[i:i + 8] > 70.5 + shift) >= 6]
     end = hi[0] if hi else len(smooth)
-    path = align(np.nan_to_num(smooth[:end], nan=0.0), voiced[:end])
+    path = align(np.nan_to_num(smooth[:end], nan=0.0), voiced[:end], shift)
     # The three "row"s (states 1..3) are on one note: part them where the sound dips.
     rms = librosa.feature.rms(y=x, frame_length=hop * 2, hop_length=hop)[0][:end]
     rows = np.where((path >= 1) & (path <= 3))[0]
@@ -118,7 +121,7 @@ def main(src, out_wav, out_json, index):
         'duration': ' '.join(f'{d / FPS:.3f}' for _, d in keep),
         'text': ' '.join(st[0] for st, _ in keep),
         'phoneme': ' '.join(st[0] for st, _ in keep),
-        'note_pitch': ' '.join(str(st[1]) for st, _ in keep),
+        'note_pitch': ' '.join(str(st[1] + shift if st[1] else 0) for st, _ in keep),
         'note_type': ' '.join(str(st[2]) for st, _ in keep),
         'f0': ' '.join(f'{v:.1f}' for v in np.nan_to_num(f0s)),
     }
@@ -126,10 +129,10 @@ def main(src, out_wav, out_json, index):
     t = 0
     for (st, d) in keep:
         sung = np.nanmedian(midi[t:t + d]) if st[0] != '<SP>' and np.any(~np.isnan(midi[t:t + d])) else float('nan')
-        print(f'{t / FPS:5.2f}s {d / FPS:4.2f}s {st[0]:22s} {st[1]:3d}  sung {sung:5.1f}')
+        print(f'{t / FPS:5.2f}s {d / FPS:4.2f}s {st[0]:22s} {st[1] + shift if st[1] else 0:3d}  sung {sung:5.1f}')
         t += d
     print(f'{out_wav}: {total / FPS:.2f} s')
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])
