@@ -313,6 +313,46 @@ export function wordsFromSpaced(typed: string, notes: string): string {
 }
 
 /**
+ * Which row of notes a row of words is for, from where its words were typed (`typed`, spaced in the columns the
+ * line's rows share): the part it's under (`own`), unless its words start where that part has no notes and another
+ * part's notes are there; of parts that fit as well, the line's first (the tune's). The owner, 4 December 2026, of
+ * Francis typing a line's words under its tune in a row of words the scan had put under the bass, which sings only at
+ * the line's end: every word went back to the bass's notes ("after saving… it moves back again to its former
+ * position"). `rows`: the line's rows as shown.
+ */
+export function wordsOwner(typed: string, rows: readonly { part: string | null; text: string }[], own: number): number {
+  // Where each word typed apart from the one before starts (one a single space after it follows on, as it's kept).
+  const starts: number[] = [];
+  let end = 0;
+  for (const m of typed.matchAll(/\S+/g)) {
+    const at = m.index ?? 0;
+    if (!starts.length || at - end >= 2) starts.push(at);
+    end = at + m[0].length;
+  }
+  if (!starts.length) return own;
+  const fit = (j: number) => {
+    const columns = noteColumns(rows[j].text);
+    return starts.filter((s) => columns.some((c) => Math.abs(c - s) <= 1)).length;
+  };
+  const mine = own >= 0 && rows[own]?.part ? fit(own) : 0;
+  // Its own part keeps it while half its words or more start at its notes (a word under a note only another part
+  // sings, where the tune holds, doesn't move it).
+  if (mine * 2 >= starts.length) return own;
+  let best = own;
+  let most = mine;
+  rows.forEach((r, j) => {
+    if (!r.part || j === own) return;
+    const n = fit(j);
+    if (n > most) {
+      best = j;
+      most = n;
+    }
+  });
+  // Another part only where three quarters of its words or more start at its notes.
+  return most * 4 >= starts.length * 3 ? best : own;
+}
+
+/**
  * Whether a row read as words is only sol-fa's names ("fa - mi - re - doh"): a reader asked for the words
  * sometimes names the notes instead. Not words to keep.
  */

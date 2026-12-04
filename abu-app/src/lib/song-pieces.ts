@@ -128,6 +128,34 @@ export function withoutLine(text: string, piece: number): string {
   return lines.join('\n');
 }
 
+/**
+ * The text with one row of a line of music moved to just under another of its rows: a row of words to the part it's
+ * for (a row of words is the words of the part's row just above it).
+ */
+export function withRowMoved(text: string, piece: number, row: number, under: number): string {
+  const p = songPieces(text)[piece];
+  if (p?.kind !== 'music' || row >= p.rows.length || under >= p.rows.length || under < 0 || row === under || row === under + 1) return text;
+  const lines = text.split('\n');
+  const [moved] = lines.splice(p.from + row, 1);
+  lines.splice(p.from + (under < row ? under + 1 : under), 0, moved);
+  return lines.join('\n');
+}
+
+/**
+ * The text without one row of a line of music: a row of words, or a part's row with the rows of words under it (the
+ * part rests through the line). The line's only row of notes takes the whole line.
+ */
+export function withoutRow(text: string, piece: number, row: number): string {
+  const p = songPieces(text)[piece];
+  if (p?.kind !== 'music' || row >= p.rows.length) return text;
+  if (p.rows[row].part && p.rows.filter((r) => r.part).length === 1) return withoutLine(text, piece);
+  let to = row + 1;
+  if (p.rows[row].part) while (to < p.rows.length && !p.rows[to].part) to++;
+  const lines = text.split('\n');
+  lines.splice(p.from + row, to - row);
+  return lines.join('\n');
+}
+
 /** The text with an empty row of words under a part's row of notes. */
 export function withWordsRow(text: string, piece: number, row: number): string {
   const p = songPieces(text)[piece];

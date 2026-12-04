@@ -32,7 +32,7 @@ import Svg, { Path } from 'react-native-svg';
 import { keepCursor, placeCursor } from '@/lib/field-cursor';
 import { lowMarksShown, lowMarksTyped, type Selection } from '@/lib/solfa-keys';
 import { barNumbers, barSpans, checkRows } from '@/scan/bar-check';
-import { alignedRows, barColumns, wordsAsSpaced, wordsFromSpaced, wordsUnderNotes, type LineRow } from '@/scan/line-text';
+import { alignedRows, barColumns, wordsAsSpaced, wordsFromSpaced, wordsOwner, wordsUnderNotes, type LineRow } from '@/scan/line-text';
 import { beatOffset } from '@/score/bars';
 import { rowsLine } from '@/score/layout';
 import { partName, splitWords, type ParsedSong } from '@/solfa';
@@ -86,6 +86,12 @@ export interface LineRowsProps {
    * typed under (`wordsFromSpaced`), so words spaced under their notes stay there.
    */
   onType(row: number, text: string, saved?: string): void;
+  /**
+   * A row of words is left with its words typed under another part's notes than the part above it (`wordsOwner`):
+   * they're kept with that part's notes (`saved`), and the row is to go under it (`under`). Without it, a row of
+   * words is always the words of the part above it.
+   */
+  onWordsFor?(row: number, saved: string, under: number): void;
   onSelection(sel: Selection): void;
   /** The row is left (not just the keys touched, or the keyboards switched). */
   onLeave(row: number): void;
@@ -172,10 +178,16 @@ export function LineRows(props: LineRowsProps) {
   };
   const type = (i: number, typed: string) => handlers.onType(i, typed, rows[i].part ? undefined : savedWords(i, typed));
   const leave = (i: number) => {
-    // Kept as typed already; but in case the words were put back some other way.
     if (!rows[i].part && editing?.row === i) {
-      const saved = savedWords(i, editing.value);
-      if (splitWords(saved).join(' ') !== splitWords(rows[i].text).join(' ')) handlers.onType(i, editing.value, saved);
+      // Typed under another part's notes: the words go with that part, and the row under it.
+      const own = notesAbove(i);
+      const under = handlers.onWordsFor ? wordsOwner(editing.value, rows.map((r, j) => ({ part: r.part, text: valueOf(j) })), own) : own;
+      if (under !== own && under >= 0) handlers.onWordsFor?.(i, wordsFromSpaced(editing.value, valueOf(under)), under);
+      else {
+        // Kept as typed already; but in case the words were put back some other way.
+        const saved = savedWords(i, editing.value);
+        if (splitWords(saved).join(' ') !== splitWords(rows[i].text).join(' ')) handlers.onType(i, editing.value, saved);
+      }
     }
     handlers.onLeave(i);
   };

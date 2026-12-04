@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { alignedRows, barColumns, bestFree, changedShare, freeRepair, joinLine, keepsParts, namesNotWords, noteColumns, problemsByPart, sectionBeforeWords, sectionInWords, splitLine, tidyNotes, tidyTitle, withBarLinesInStep, withBarsInStep, withBridgeNotes, withFullEmptyBars, withGapsAsBars, withHalfBarsAsBars, withoutNameColumn, withRestingEdges, withShortBarsJoined, withSpacedBeats, withWords, wordsAsSpaced, wordsFromSpaced, wordsOf, wordsPreferring, wordsUnderNotes } from '../line-text';
+import { alignedRows, barColumns, bestFree, changedShare, freeRepair, joinLine, keepsParts, namesNotWords, noteColumns, problemsByPart, sectionBeforeWords, sectionInWords, splitLine, tidyNotes, tidyTitle, withBarLinesInStep, withBarsInStep, withBridgeNotes, withFullEmptyBars, withGapsAsBars, withHalfBarsAsBars, withoutNameColumn, withRestingEdges, withShortBarsJoined, withSpacedBeats, withWords, wordsAsSpaced, wordsFromSpaced, wordsOf, wordsOwner, wordsPreferring, wordsUnderNotes } from '../line-text';
 import { parseSolfa, splitWords } from '@/solfa';
 
 describe('tidyNotes', () => {
@@ -620,5 +620,28 @@ describe('a section’s label read among a picture line’s words', () => {
     for (const words of [[{ after: 0, text: 'Chorus of an-gels sing' }], [{ after: 0, text: 'Lord: have mer-cy' }], [{ after: 0, text: 'Solo' }], [{ after: 3, text: 'CH' }]]) {
       expect(sectionInWords(words)).toEqual({ section: null, words });
     }
+  });
+});
+
+describe('wordsOwner', () => {
+  // A line's rows as shown, lined up: the tune and alto moving, the bass coming in only at the end (Anima Mea's last line).
+  const rows = [
+    { part: 'S', text: ' : s  :m | r :- | d :d  |' },
+    { part: 'A', text: ' : m  :d | t1:- | l1:l1 |' },
+    { part: 'B', text: ' :    :  |   :  |   :s1 |' },
+    { part: null, text: '' },
+  ];
+  it('gives words typed under notes only other parts sing to the first of them, the tune', () => {
+    // "no- mi- nis" typed under the tune's first notes, in a row of words under the bass: one after another, or spaced.
+    expect(wordsOwner('   no- mi- nis', rows, 2)).toBe(0);
+    expect(wordsOwner('   no-  mi- nis', rows, 2)).toBe(0);
+  });
+  it('keeps them with their own part while half of them or more start at its notes', () => {
+    expect(wordsOwner('                     a-', rows, 2)).toBe(2);
+    expect(wordsOwner('   no-               a-', rows, 2)).toBe(2);
+    expect(wordsOwner('', rows, 2)).toBe(2);
+  });
+  it('leaves words typed under no part’s notes where they are', () => {
+    expect(wordsOwner(' x       y', rows, 2)).toBe(2);
   });
 });

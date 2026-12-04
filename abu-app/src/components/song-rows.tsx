@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View, type TextInputInstance, type ViewInstance } from 'react-native';
 
 import type { Selection } from '@/lib/solfa-keys';
-import { barsBefore, musicPiece, musicText, sectionAbove, sectionOf, songPieces, withNewLine, withoutLine, withoutTextLine, withRow, withRowPart, withSectionBefore, withWordsRow, type Piece } from '@/lib/song-pieces';
+import { barsBefore, musicPiece, musicText, sectionAbove, sectionOf, songPieces, withNewLine, withoutLine, withoutRow, withoutTextLine, withRow, withRowMoved, withRowPart, withSectionBefore, withWordsRow, type Piece } from '@/lib/song-pieces';
 import { tidyNotes } from '@/scan/line-text';
 import type { BarSpan } from '@/score/bars';
 import { parseSolfa, partName } from '@/solfa';
@@ -114,6 +114,10 @@ export function SongLine({
   const carriesOn = own || k < 0 ? null : sectionOf(pieces, k);
   // A row whose part is being changed (its colour tapped, or Change part).
   const [partOf, setPartOf] = useState<number | null>(null);
+  // A row of words whose part is being chosen (Words of …), by its place and its words as they were then (the row may
+  // move as it's left, its words going with the part they were typed under); a part's row to remove.
+  const [wordsOf, setWordsOf] = useState<{ row: number; text: string } | null>(null);
+  const [removingRow, setRemovingRow] = useState<number | null>(null);
   // A bar number tapped, to play what's written.
   const [picked, setPicked] = useState<number | null>(null);
   const playable = !!barActions?.canPlay;
@@ -136,6 +140,17 @@ export function SongLine({
   const row = here ? p.rows[here.row] : null;
   const wordsNext = here ? p.rows[here.row + 1] && !p.rows[here.row + 1].part : false;
   const n = line + 1;
+  // The part a row of words is for: the part's row above it.
+  const partAbove = (i: number) => {
+    let j = i - 1;
+    while (j >= 0 && !p.rows[j].part) j--;
+    return j;
+  };
+  const owner = row && !row.part && here ? partAbove(here.row) : -1;
+  const partRows = p.rows.filter((r) => r.part).length;
+  // The row of words being given to a part, where it is now.
+  const wordsAt = wordsOf ? (p.rows[wordsOf.row] && !p.rows[wordsOf.row].part && p.rows[wordsOf.row].text === wordsOf.text ? wordsOf.row : p.rows.findIndex((r) => !r.part && r.text === wordsOf.text)) : -1;
+  const removingPart = removingRow !== null ? p.rows[removingRow]?.part : null;
   return (
     // Zooming in as it opens, to show which line is opened to write in (owner's request, 29 November 2026).
     <ZoomIn>
@@ -176,6 +191,7 @@ export function SongLine({
             }}
             onSelection={onSelection}
             onLeave={(i) => onLeave(line, i)}
+            onWordsFor={(i, saved, under) => onChange(withRowMoved(withRow(text, k, i, saved), k, i, under))}
             onField={(i, f) => {
               fields.current.set(i, f);
               onField(line, i, f);
@@ -199,6 +215,34 @@ export function SongLine({
             <Pressable onPress={() => setPartOf(here!.row)} accessibilityRole="button" style={styles.action}>
               <View style={[styles.dot, { backgroundColor: partColor(row.part) }]} />
               <Text style={styles.actionText}>Change part</Text>
+            </Pressable>
+          ) : null}
+          {/* A row of words: whose words they are, or none (the owner, 4 December 2026: "make all possible edits
+              possible"; a scan's stray rows of words couldn't be taken out but with the whole line). */}
+          {row && !row.part && owner >= 0 ? (
+            <Pressable onPress={() => setWordsOf({ row: here!.row, text: row.text })} accessibilityRole="button" style={styles.action}>
+              <View style={[styles.dot, { backgroundColor: partColor(p.rows[owner].part!) }]} />
+              <Text style={styles.actionText}>Words of {partName(p.rows[owner].part!).toLowerCase()}</Text>
+            </Pressable>
+          ) : null}
+          {row && !row.part ? (
+            <Pressable
+              onPress={() => {
+                const r = here!.row;
+                onActive(null);
+                onChange(withoutRow(text, k, r));
+              }}
+              accessibilityRole="button"
+              style={styles.action}
+            >
+              <CloseIcon color={colors.link} size={12} />
+              <Text style={styles.actionText}>Remove these words</Text>
+            </Pressable>
+          ) : null}
+          {row?.part && partRows > 1 ? (
+            <Pressable onPress={() => setRemovingRow(here!.row)} accessibilityRole="button" style={styles.action}>
+              <CloseIcon color={colors.link} size={12} />
+              <Text style={styles.actionText}>Remove this row</Text>
             </Pressable>
           ) : null}
           <Pressable onPress={() => setSectioning(!sectioning)} accessibilityRole="button" accessibilityState={{ expanded: sectioning }} style={styles.action}>
@@ -229,6 +273,49 @@ export function SongLine({
               setSectioning(false);
             }}
           />
+        ) : null}
+        {wordsOf && wordsAt >= 0 ? (
+          <View style={styles.confirm}>
+            <Text style={styles.confirmText}>Whose words are these? They go under that part’s notes.</Text>
+            <View style={styles.wrap}>
+              {p.rows.map((r, j) =>
+                r.part ? (
+                  <Chip
+                    key={`${j}-${r.part}`}
+                    label={partName(r.part)}
+                    dot={partColor(r.part)}
+                    on={j === partAbove(wordsAt)}
+                    onPress={() => {
+                      onActive(null);
+                      onChange(withRowMoved(text, k, wordsAt, j));
+                      setWordsOf(null);
+                    }}
+                  />
+                ) : null,
+              )}
+              <Button small kind="ghost" label="Cancel" onPress={() => setWordsOf(null)} />
+            </View>
+          </View>
+        ) : null}
+        {removingPart && removingRow !== null ? (
+          <View style={styles.confirm}>
+            <Text style={styles.confirmText}>
+              Remove {partName(removingPart)}’s notes{p.rows[removingRow + 1] && !p.rows[removingRow + 1].part ? ' and words' : ''} from line {n}? {partName(removingPart)} rests through the line.
+            </Text>
+            <View style={styles.wrap}>
+              <Button
+                small
+                kind="danger"
+                label="Remove it"
+                onPress={() => {
+                  onActive(null);
+                  onChange(withoutRow(text, k, removingRow));
+                  setRemovingRow(null);
+                }}
+              />
+              <Button small kind="ghost" label="Keep it" onPress={() => setRemovingRow(null)} />
+            </View>
+          </View>
         ) : null}
         {removing ? (
           <View style={styles.confirm}>

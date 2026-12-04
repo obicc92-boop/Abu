@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { barsBefore, musicAtLine, sectionAbove, sectionOf, songPieces, versesBlock, wholeChecks, withKeyBefore, withSectionBefore, withNewLine, withoutLine, withoutTextLine, withRow, withRowPart, withWordsRow } from '../song-pieces';
+import { barsBefore, musicAtLine, sectionAbove, sectionOf, songPieces, versesBlock, wholeChecks, withKeyBefore, withSectionBefore, withNewLine, withoutLine, withoutRow, withoutTextLine, withRow, withRowMoved, withRowPart, withWordsRow } from '../song-pieces';
 
 const SONG = `title: Morning Song
 [Verse]
@@ -146,5 +146,21 @@ describe('Check the whole sheet', () => {
       { line: 1, text: LINE_1 },
       { line: 2, text: one },
     ]);
+  });
+});
+
+describe('moving and removing a line’s rows', () => {
+  const text = ['tempo: 80', '', 'S  d :r |', 'A  m :f |', 'B  s :l |', 'W  la la', 'W  B', '', 'S  m :- |'].join('\n');
+  it('moves a row of words under the part it’s for', () => {
+    expect(withRowMoved(text, 2, 3, 0).split('\n').slice(2, 7)).toEqual(['S  d :r |', 'W  la la', 'A  m :f |', 'B  s :l |', 'W  B']);
+    expect(withRowMoved(text, 2, 3, 2)).toBe(text); // already under it
+  });
+  it('takes out a row of words, or a part with its words', () => {
+    expect(withoutRow(text, 2, 4).split('\n').slice(2, 6)).toEqual(['S  d :r |', 'A  m :f |', 'B  s :l |', 'W  la la']);
+    expect(withoutRow(text, 2, 2).split('\n').slice(2, 5)).toEqual(['S  d :r |', 'A  m :f |', '']);
+  });
+  it('takes the whole line with its only row of notes', () => {
+    const one = ['S  d :r |', 'W  la la', '', 'S  m :- |'].join('\n');
+    expect(withoutRow(one, 0, 0)).toBe('S  m :- |');
   });
 });
