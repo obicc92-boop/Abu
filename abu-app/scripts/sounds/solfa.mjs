@@ -94,12 +94,16 @@ function vibratoEnd(x, s, e0, midi) {
   return be;
 }
 
-/** Loops in the held vowel: whole periods long, starting and ending where the vibrato and the waveform match best. */
-function loopsIn(x, midi) {
+/**
+ * Loops in the held vowel: whole periods long, starting and ending where the waveform matches best, and for a voice
+ * with vibrato (the sopranos') where the vibrato does too.
+ */
+function loopsIn(x, midi, vibrato) {
   const out = [];
   for (const from of LOOP_FROM) for (const len of LOOP_LEN) {
     const s = Math.round(from * SR), p = periodAt(x, s, midi);
-    const e0 = vibratoEnd(x, s, s + Math.round(Math.round((len * SR) / p) * p), midi);
+    const whole = s + Math.round(Math.round((len * SR) / p) * p);
+    const e0 = vibrato ? vibratoEnd(x, s, whole, midi) : whole;
     let best = Infinity, be = e0;
     for (let e = e0 - Math.round(p / 2); e <= e0 + Math.round(p / 2); e++) {
       let d = 0; for (let k = -96; k < 0; k++) { const v = x[e + k] - x[s + k]; d += v * v; }
@@ -174,7 +178,7 @@ for (const file of renders) {
       for (let k = 0; k < Math.round(0.005 * SR); k++) x[k] *= k / (0.005 * SR);
       const gain = +Math.min(TARGET_RMS / rms(x, Math.round(0.3 * SR), Math.round(0.9 * SR)), CAP / peak).toFixed(2);
       // The first loop that's seamless through the codec on its own (every name has one: the best tried, else).
-      const tries = loopsIn(x, midi);
+      const tries = loopsIn(x, midi, voice === 'soprano');
       let lp = tries[0];
       const one = tmp('m4a');
       for (const cand of tries) {

@@ -36,12 +36,12 @@ Sol-fa names (solfa/)
 ---------------------
 
 Each note sung to its own name (doh, ray, me, fah, soh, lah, te, and the raised
-and lowered names), by a woman's voice and a man's. Sung by SoulX-Singer
-(Apache License 2.0, https://github.com/Soul-AILab/SoulX-Singer), an AI singing
-model, run on SolfaScores' own computer, in the voices of two singers of
-VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0,
+and lowered names), by a soprano's voice, a woman's (for the altos) and a man's.
+Sung by SoulX-Singer (Apache License 2.0, https://github.com/Soul-AILab/SoulX-Singer),
+an AI singing model, run on SolfaScores' own computer, in the voices of three
+singers of VocalSet (Wilkins, Seetharaman, Wahl, Pardo 2018), CC BY 4.0,
 https://doi.org/10.5281/zenodo.1442513: their recordings of "Row, Row, Row Your
-Boat" were the voices the model copied. Each name sung from a score, cut,
+Boat" (the soprano's sung with vibrato) were the voices the model copied. Each name sung from a score, cut,
 tuned, looped and encoded as AAC (.m4a), a voice's names at one note in one file.
 
 

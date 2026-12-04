@@ -827,7 +827,7 @@ function About() {
         https://archive.org/details/SalamanderGrandPianoV3. Trimmed, converted to mono and re-encoded. Choir: VocalSet (J.
         Wilkins, P. Seetharaman, A. Wahl, B. Pardo), via epic-choir by thepok, CC BY 4.0
         (https://creativecommons.org/licenses/by/4.0/), https://doi.org/10.5281/zenodo.1442513. Trimmed, looped, converted
-        to mono and re-encoded. Sol-fa names: sung by an open AI singing model in the voices of two VocalSet singers (the
+        to mono and re-encoded. Sol-fa names: sung by an open AI singing model in the voices of three VocalSet singers (the
         same credit, CC BY 4.0), cut, tuned, looped and re-encoded. Choir 2: Fluid (R3) SoundFont, Copyright (c) 2000-2002,
         2008 Frank Wen, MIT licence.
         Strings, trumpet and timpani: public domain recordings. The licences in full: solfascores.com/sounds/LICENSES.txt

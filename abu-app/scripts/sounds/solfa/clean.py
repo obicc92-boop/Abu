@@ -85,8 +85,9 @@ LIFT_S, LIFT_DB, LIFT_MAX = 0.15, -8.0, 18.0
 # the voice, slow only from FIX_S + BLEND_S; slow drift is the pitch averaged over SLOW_S (a vibrato's cycle or so).
 FIX_S, BLEND_S, SLOW_S = 0.08, 0.1, 0.24
 # How much of the vibrato is kept: the soprano's voice swings about 80 cents either way, an opera singer's; a choir's
-# soprano sings narrower, so a little over half (about 45).
-VIBRATO_KEEP = 0.55
+# soprano sings narrower. A little over half (about 45) was still "a little bit too much" (the owner, 4 December 2026,
+# hearing it: "this sounds more natural… the vibrato is a little bit too much… tune it down"), so about 30.
+VIBRATO_KEEP = 0.35
 
 
 def db(v):

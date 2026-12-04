@@ -32,7 +32,7 @@ export const MANIFEST_VERSION = 9;
 /** The size of public/sounds/manifest.json, which every recorded instrument downloads. */
 export const MANIFEST_BYTES = 13_598;
 /** The sol-fa voice's recordings and their decoder check (scripts/sounds/solfa.mjs). */
-export const SOLFA_BYTES = 2_339_239 + 8_474;
+export const SOLFA_BYTES = 2_347_216 + 8_474;
 
 export interface InstrumentInfo {
   name: Instrument;
