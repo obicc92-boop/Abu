@@ -88,6 +88,16 @@ FIX_S, BLEND_S, SLOW_S = 0.08, 0.1, 0.24
 # soprano sings narrower. A little over half (about 45) was still "a little bit too much" (the owner, 4 December 2026,
 # hearing it: "this sounds more natural… the vibrato is a little bit too much… tune it down"), so about 30.
 VIBRATO_KEEP = 0.35
+# The sopranos' vibrato made steady, in cents either way (the owner, 4 December 2026: "reduce the vibrato to 20…
+# when the soprano has to stretch the voice… the vibrato is really kind of unsteady"): the model's own swung 35 to 43
+# cents peak to trough, its depth changing 7 to 14 cents from one cycle to the next (most at F5) and its speed 0.5 to
+# 0.8 Hz, and a long note repeats a half second of it. Now each note's voice is put on the note and given an even
+# vibrato of this depth at the speed it sang (`vibrato_rate`), growing in from VIB_FROM over VIB_GROW s, as a
+# singer's does: a long note's loop is then whole cycles of it, at full depth (solfa.mjs, from vibrato.json, which
+# says each name's speed). Other voices as VIBRATO_KEEP says.
+STEADY_VIBRATO = {'soprano': 20.0}
+VIB_FROM, VIB_GROW = 0.2, 0.3
+VIB_RATES = (5.2, 6.5)
 
 
 def db(v):
@@ -187,7 +197,19 @@ def on_the_note(v, cents):
     return resample_at(v, pos)
 
 
-def clean_name(x, name, midi):
+def vibrato_rate(c):
+    """The speed (Hz) of the vibrato in a held pitch line `c` (cents, a reading every HOP), within VIB_RATES."""
+    w = int(SLOW_S / FRAME)
+    if len(c) < 3 * w:
+        return 5.8
+    d = c - np.convolve(np.pad(c, (w, w), mode='edge'), np.ones(w) / w, mode='same')[w:-w]
+    spec = np.abs(np.fft.rfft(d * np.hanning(len(d)), n=8192))
+    fr = np.fft.rfftfreq(8192, FRAME)
+    band = (fr >= 4.0) & (fr <= 8.0)
+    return float(np.clip(fr[band][np.argmax(spec[band])], *VIB_RATES))
+
+
+def clean_name(x, name, midi, who=''):
     """One name's stretch (BEFORE s before its note to AFTER s after it): its consonant and its voice, the voice on the
     note. Returns (consonant, voice, report)."""
     hz = librosa.midi_to_hz(midi)
@@ -228,8 +250,16 @@ def clean_name(x, name, midi):
     w = int(SLOW_S / FRAME)
     slow = np.convolve(np.pad(c, (w, w), mode='edge'), np.ones(w) / w, mode='same')[w:-w]
     t = np.arange(len(c)) * FRAME
-    full = np.clip(1 - (t - FIX_S) / BLEND_S, 0, 1)
-    c = full * c + (1 - full) * (slow + (1 - VIBRATO_KEEP) * (c - slow))
+    rate = None
+    if who in STEADY_VIBRATO:
+        # On the note throughout, with an even vibrato at the speed it sang: what it sang at c sounds at `steady`.
+        rate = vibrato_rate(c[int(0.25 / FRAME): last - start + 1])
+        depth = STEADY_VIBRATO[who] * np.clip((t - VIB_FROM) / VIB_GROW, 0, 1)
+        steady = depth * np.sin(2 * np.pi * rate * np.maximum(t - VIB_FROM, 0))
+        c = c - steady
+    else:
+        full = np.clip(1 - (t - FIX_S) / BLEND_S, 0, 1)
+        c = full * c + (1 - full) * (slow + (1 - VIBRATO_KEEP) * (c - slow))
     voice = lifted(on_the_note(x[von:], c))
     # The consonant: running back from the voice while louder than CONSONANT_DB under the vowel (gaps of 10 ms allowed).
     vowel = x[von + int(0.1 * SR): von + int(0.5 * SR)]
@@ -262,6 +292,8 @@ def clean_name(x, name, midi):
     held = cents[start + int(0.25 / FRAME): start + int(0.75 / FRAME)][ok[start + int(0.25 / FRAME): start + int(0.75 / FRAME)]]
     report = dict(start_off=round(float(np.median(off)) if len(off) else 0), held_off=round(float(np.median(held)) if len(held) else 0),
                   wander=round(float(np.std(held)) if len(held) else 0), consonant_was=round(was, 3), consonant_now=round(len(cons) / SR, 3))
+    if rate:
+        report['vibrato_hz'] = round(rate, 4)
     return cons.astype(np.float32), voice, report
 
 
@@ -291,7 +323,7 @@ def main():
                     continue
                 a = int(round((begin - BEFORE) * SR))
                 x = y[a: int(round((begin + d + AFTER) * SR))]
-                cons, voice, report = clean_name(x, name, midi)
+                cons, voice, report = clean_name(x, name, midi, voice_name)
                 if cons is None:
                     # Not sung near its note (at the women's G5 the model sang several names an octave low): left out,
                     # so the player sings that name with its nearest other recording.
@@ -309,6 +341,13 @@ def main():
         sf.write(os.path.join(out, f), clean[: len(y)], SR, subtype='FLOAT')
         print(f'{f}: done')
     json.dump(reports, open(os.path.join(out, 'clean-report.json'), 'w'), indent=0)
+    # Each steady vibrato's speed, for solfa.mjs to loop whole cycles of it: {"soprano-72": {"d": 6.21, …}}.
+    speeds = {}
+    for r in reports:
+        if r.get('vibrato_hz'):
+            speeds.setdefault(f"{r['voice']}-{r['midi']}", {})[r['name']] = r['vibrato_hz']
+    if speeds:
+        json.dump(speeds, open(os.path.join(out, 'vibrato.json'), 'w'), indent=1)
     by = {}
     for r in reports:
         if 'left_out' in r:

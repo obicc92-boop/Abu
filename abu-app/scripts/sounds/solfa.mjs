@@ -68,42 +68,20 @@ function periodAt(x, at, midi) {
   return bl + (y0 - y2) / (2 * (y0 - 2 * best + y2));
 }
 
-/** The period near `at` over a short window (25 ms), quick enough to follow a vibrato, in samples. */
-function periodNear(x, at, midi) {
-  const guess = SR / (440 * 2 ** ((midi - 69) / 12)), len = Math.max(Math.round(0.025 * SR), Math.round(2.2 * guess));
-  const nac = (lag) => { let s = 0, a = 0, b = 0; for (let i = at; i < at + len; i++) { s += x[i] * x[i + lag]; a += x[i] * x[i]; b += x[i + lag] * x[i + lag]; } return s / Math.sqrt(a * b || 1); };
-  let best = -2, bl = 0; for (let lag = Math.floor(guess * 0.92); lag <= Math.ceil(guess * 1.08); lag++) { const v = nac(lag); if (v > best) { best = v; bl = lag; } }
-  return bl;
-}
-
 /**
- * Where the loop ends near `e0`, for one starting at `s`: within a vibrato's half cycle (0.1 s) either way, where the
- * pitch is the same and moving the same way as at `s`, so a vibrato carries on through the join with no hiccup (the
- * vibrato is kept since 4 December 2026: clean.py).
- */
-function vibratoEnd(x, s, e0, midi) {
-  const d = Math.round(0.01 * SR), at = (a) => [periodNear(x, a, midi), periodNear(x, a + d, midi) - periodNear(x, a - d, midi)];
-  const [p0, v0] = at(s);
-  let best = Infinity, be = e0;
-  for (let e = e0 - Math.round(0.1 * SR); e <= e0 + Math.round(0.1 * SR); e += Math.round(0.005 * SR)) {
-    if (e - d < s || e + 2 * d + Math.round(0.03 * SR) >= x.length) continue;
-    const [p, v] = at(e);
-    const cost = Math.abs(p - p0) + 0.5 * Math.abs(v - v0) + Math.abs(e - e0) / SR;
-    if (cost < best) { best = cost; be = e; }
-  }
-  return be;
-}
-
-/**
- * Loops in the held vowel: whole periods long, starting and ending where the waveform matches best, and for a voice
- * with vibrato (the sopranos') where the vibrato does too.
+ * Loops in the held vowel: whole periods long, starting and ending where the waveform matches best. With a steady
+ * vibrato (`vibrato`: its speed, and where the voice starts, from clean.py's vibrato.json: the sopranos'), from once
+ * it's at its full depth and two or three whole cycles of it long, so a long note's vibrato carries on evenly through
+ * the loop (the owner, 4 December 2026: on long notes the soprano's vibrato was "really kind of unsteady": her loops
+ * repeated a stretch where it grew or changed).
  */
 function loopsIn(x, midi, vibrato) {
   const out = [];
-  for (const from of LOOP_FROM) for (const len of LOOP_LEN) {
+  const froms = vibrato ? [0.55, 0.62, 0.7, 0.5].map((t) => vibrato.from + t) : LOOP_FROM;
+  const lens = vibrato ? [2, 3].map((k) => k / vibrato.hz) : LOOP_LEN;
+  for (const from of froms) for (const len of lens) {
     const s = Math.round(from * SR), p = periodAt(x, s, midi);
-    const whole = s + Math.round(Math.round((len * SR) / p) * p);
-    const e0 = vibrato ? vibratoEnd(x, s, whole, midi) : whole;
+    const e0 = s + Math.round(vibrato ? len * SR : Math.round((len * SR) / p) * p);
     let best = Infinity, be = e0;
     for (let e = e0 - Math.round(p / 2); e <= e0 + Math.round(p / 2); e++) {
       let d = 0; for (let k = -96; k < 0; k++) { const v = x[e + k] - x[s + k]; d += v * v; }
@@ -142,6 +120,9 @@ const names = { notes: [] };
 manifest.solfa = { sampleRate: SR, kbps: KBPS, click: CLICK, names: 'solfa/names.json', notes: [] };
 let total = 0;
 
+// Each steady vibrato's speed (clean.py): the sopranos'.
+const speedsFile = path.join(rendersDir, 'vibrato.json');
+const speeds = fs.existsSync(speedsFile) ? JSON.parse(fs.readFileSync(speedsFile, 'utf8')) : {};
 const renders = fs.readdirSync(rendersDir).filter((f) => /^(soprano|women|men)-\d+\.wav$/.test(f)).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 // The silence between names in a file, so one name's loop and fade never reach the next.
 const GAP = 0.08;
@@ -178,7 +159,9 @@ for (const file of renders) {
       for (let k = 0; k < Math.round(0.005 * SR); k++) x[k] *= k / (0.005 * SR);
       const gain = +Math.min(TARGET_RMS / rms(x, Math.round(0.3 * SR), Math.round(0.9 * SR)), CAP / peak).toFixed(2);
       // The first loop that's seamless through the codec on its own (every name has one: the best tried, else).
-      const tries = loopsIn(x, midi, voice === 'soprano');
+      const hz = speeds[`${voice}-${midi}`]?.[name];
+      let tries = hz ? loopsIn(x, midi, { hz, from: vowel }) : [];
+      if (!tries.length) tries = loopsIn(x, midi, null);
       let lp = tries[0];
       const one = tmp('m4a');
       for (const cand of tries) {
