@@ -280,13 +280,26 @@ const VIBRATO: Record<string, { rate: number; cents: number }> = {
   S: { rate: 5.4, cents: 20 }, A: { rate: 5.0, cents: 18 }, T: { rate: 5.3, cents: 16 }, B: { rate: 4.9, cents: 14 },
 };
 
-/** Who sings a part: the women's voice for sopranos and altos (and their solos), the men's for tenors and basses; else by its pitch. */
-function voiceOf(part: string, events: NoteEvent[]): 'women' | 'men' {
-  if (/^(Solo)?[SA]/.test(part)) return 'women';
-  if (/^(Solo)?[TB]/.test(part)) return 'men';
+/**
+ * Who sings a part: each part its own voice, as with the sol-fa names (`nameVoice` in src/audio/sung-names.ts; the
+ * owner, 5 December 2026, of the words: "move them to the new part voices"): S, S1, SoloS the sopranos'; A the altos';
+ * T the tenors'; B the basses'. A part of no fixed voice (a plain Solo) by its middle note: a woman's at G3 and above,
+ * then whichever of the two voices' names lie nearer it. (Before, the women's voice sang sopranos and altos and the
+ * men's tenors and basses, and a plain Solo, a SoloT and a SoloB were all sung by the women's.)
+ */
+type PartVoice = 'soprano' | 'alto' | 'tenor' | 'bass';
+const OWN: Record<string, PartVoice> = { s: 'soprano', a: 'alto', t: 'tenor', b: 'bass' };
+/** The middle of each voice's names in the app (public/sounds/solfa): sopranos C4 to G5, altos G3 to D♭5, tenors C3 to A4, basses E2 to D♭4. */
+const MIDDLE: Record<PartVoice, number> = { soprano: 69.5, alto: 64, tenor: 58.5, bass: 50.5 };
+function voiceOf(part: string, events: NoteEvent[]): PartVoice {
+  const p = part.match(/^solo\s*([satb])$/i)?.[1] ?? part;
+  const letter = /^([satb])\d*$/i.exec(p)?.[1].toLowerCase();
+  if (letter) return OWN[letter];
   const timeline = dohTimeline(song, Number(dohArg) || 0, part);
   const pitches = events.map((e) => noteMidi(part, e, dohAt(timeline, e.start))).sort((a, b) => a - b);
-  return (pitches[Math.floor(pitches.length / 2)] ?? 60) >= 57 ? 'women' : 'men';
+  const middle = pitches[Math.floor(pitches.length / 2)] ?? 60;
+  const [one, two]: PartVoice[] = middle >= 57 ? ['alto', 'soprano'] : ['tenor', 'bass'];
+  return Math.abs(MIDDLE[two] - middle) < Math.abs(MIDDLE[one] - middle) ? two : one;
 }
 const cantSing = (error: string) => {
   process.stderr.write(JSON.stringify({ error }) + '\n');
@@ -301,7 +314,7 @@ const worded = syllablesOf(song.events[wordedPart!]);
 if (wordCount && unknown.size / wordCount > 0.15) {
   cantSing(`Its words aren’t all English (${[...unknown].slice(0, 4).join(', ')}…): the singing model would say them wrong.`);
 }
-const meta = { tempo, lead_in: LEAD_IN, words: wordCount, unknown: [...unknown], parts: [] as { part: string; voice: 'women' | 'men'; file: string }[] };
+const meta = { tempo, lead_in: LEAD_IN, words: wordCount, unknown: [...unknown], parts: [] as { part: string; voice: PartVoice; file: string }[] };
 for (const part of sung) {
   const items = partItems(part, worded);
   const rnd = random(part);
