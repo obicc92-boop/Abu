@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { OLD100 } from '@/data/demo-songs';
 
 import { chordNames, chordOf, makeAccompaniment, parseSolfa, songChords, suggestedStyle } from '..';
+import { chordName, noteName } from '../made-accompaniment';
 
 describe('chords', () => {
   it('are named by their root, with the bass after a slash when it isn’t the root', () => {
@@ -16,6 +17,15 @@ describe('chords', () => {
     const song = parseSolfa(OLD100, { time: '4/4', key: 7 });
     // Old Hundredth in G: "All" is G (doh me soh), "peo-" G too.
     expect(chordNames(songChords(song), 7)[0]).toEqual({ beat: 0, name: 'G' });
+  });
+
+  it('are spelled in the key’s own letters, the other notes as sol-fa names them (de, fe, se raised; ma, ta lowered)', () => {
+    // Worthy Is the Lamb, in D: its leading note's chord over me, as the screen showed it "D♭dim/E".
+    expect(chordName(11, 'dim', 2, 2)).toBe('C♯dim/E');
+    expect(Array.from({ length: 12 }, (_, i) => noteName(i, 2)).join(' ')).toBe('D D♯ E F F♯ G G♯ A A♯ B C C♯');
+    expect(Array.from({ length: 12 }, (_, i) => noteName(i, 3)).join(' ')).toBe('E♭ E F G♭ G A♭ A B♭ B C D♭ D');
+    expect(noteName(6, 0)).toBe('F♯');
+    expect(noteName(10, 0)).toBe('B♭');
   });
 
   it('of a tune on its own are chosen for its notes, ending home', () => {

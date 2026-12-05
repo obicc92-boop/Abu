@@ -80,9 +80,25 @@ export function chordOf(pcs: number[], bass: number): { root: number; shape: str
   return null;
 }
 
+/**
+ * Each note from doh as a letter of the key's own scale and its sign: the scale's seven from its letters (in D, the
+ * leading note is C♯, not D♭: the owner's Worthy Is the Lamb, 5 December 2026, showed "D♭dim/E"), and the others on
+ * the letter sol-fa names them by, de, fe and se raised (doh's, fah's and soh's letter), ma and ta lowered (me's and
+ * te's): which of the scale's letters each of the twelve takes.
+ */
+const LETTER_OF = [0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6];
+const LETTERS = 'CDEFGAB';
+const NATURAL = [0, 2, 4, 5, 7, 9, 11];
+export function noteName(fromDoh: number, keySemitone: number): string {
+  const letter = (LETTERS.indexOf(KEY_NAMES[mod(keySemitone)][0]) + LETTER_OF[mod(fromDoh)]) % 7;
+  let sign = mod(keySemitone + fromDoh - NATURAL[letter]);
+  if (sign > 6) sign -= 12;
+  return LETTERS[letter] + (sign > 0 ? '♯'.repeat(sign) : '♭'.repeat(-sign));
+}
+
 /** A chord's name in the key (`keySemitone`: doh above C, as played): "G", "Em", "D7/F♯". */
 export function chordName(root: number, shape: string, bass: number, keySemitone: number): string {
-  const name = (p: number) => KEY_NAMES[mod(p + keySemitone)].replace('b', '♭').replace('#', '♯');
+  const name = (p: number) => noteName(p, keySemitone);
   const b = mod(bass);
   return `${name(root)}${shape}${b !== mod(root) ? `/${name(b)}` : ''}`;
 }

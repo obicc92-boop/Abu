@@ -35,6 +35,8 @@ export interface AccState {
   layers?: { label: string; on: boolean }[];
   /** The bars of the introduction written in its score, when it opens with one (none is added before it); else 0. */
   ownIntroBars?: number;
+  /** Written in the score: it plays as written, beginning as the score does, so no introduction is added. */
+  asWritten?: boolean;
 }
 
 /** "Strings, trumpets and timpani": the accompaniment and the layers turned on. */
@@ -206,6 +208,11 @@ export function AccompanimentSheet(props: {
               {`This song has its own introduction, ${acc.ownIntroBars === 1 ? 'a bar' : `${acc.ownIntroBars} bars`} written in the score, so it plays that one.`}
             </Text>
           </View>
+        ) : acc.asWritten ? (
+          <View style={{ gap: 8 }}>
+            <Text style={styles.kicker}>INTRODUCTION</Text>
+            <Text style={styles.small}>This song's accompaniment is written in its score, so it plays as written: it begins as the score does, with nothing added before it.</Text>
+          </View>
         ) : (
           choices(
             'INTRODUCTION',
@@ -218,7 +225,7 @@ export function AccompanimentSheet(props: {
             (intro) => onOptions({ intro }),
           )
         )}
-        {acc.intro !== 'none' && !acc.ownIntroBars
+        {acc.intro !== 'none' && !acc.ownIntroBars && !acc.asWritten
           ? choices(
               '',
               [2, 4, 8].map((n) => ({ value: n, label: `${n} bars` })),

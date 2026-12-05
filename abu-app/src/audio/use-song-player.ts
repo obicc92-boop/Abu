@@ -11,6 +11,7 @@ import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type Mix
 import { sounds } from './instruments';
 import { loadSungWords, useWordsWanted, wantWords } from './sung-words';
 import { useChosenSound } from './sound-setting';
+import { wholePlay } from './whole-play';
 
 const TEMPO_STEP = 4;
 
@@ -204,19 +205,12 @@ export function useSongPlayer(
     if (!song?.total || !acc || accPlayed !== acc) return null;
     return ownIntroduction(song, acc, (acc.layers ?? []).filter((l) => !layersOff.includes(l.label)));
   }, [song, acc, accPlayed, layersOff]);
-  // A play of the whole song: its introduction (its last or first bars, the accompaniment alone, unless it has its
-  // own), and every verse, with an interlude (its last bars) between, as the options say.
-  const performance = useMemo((): Performance => {
-    if (!song?.total || plain) return { intro: null, interlude: null, verses: 1 };
-    const bars = songBars(song);
-    const last = (n: number) => (bars.length > n ? { from: bars[bars.length - n].from, to: bars[bars.length - 1].to } : { from: 0, to: song.total });
-    const first = (n: number) => ({ from: 0, to: bars[Math.min(n, bars.length) - 1]?.to ?? song.total });
-    return {
-      intro: ownIntro ? null : accPrefs.intro === 'last' ? last(accPrefs.introBars) : accPrefs.intro === 'first' ? first(accPrefs.introBars) : null,
-      interlude: accPrefs.interlude > 0 ? last(accPrefs.interlude) : null,
-      verses: accPrefs.allVerses ? 1 + song.extraVerses.length : 1,
-    };
-  }, [song, plain, ownIntro, accPrefs.intro, accPrefs.introBars, accPrefs.interlude, accPrefs.allVerses]);
+  // A play of the whole song: its introduction, verses and interludes (src/audio/whole-play.ts); none added before a
+  // song with its own introduction, or one whose accompaniment is written in its score (it plays as written).
+  const performance = useMemo(
+    (): Performance => (!song?.total || plain ? { intro: null, interlude: null, verses: 1 } : wholePlay(song, accPrefs, !!ownIntro || onlyWritten)),
+    [song, plain, ownIntro, onlyWritten, accPrefs],
+  );
   useEffect(() => player.setPerformance(performance), [player, performance]);
 
   /**
@@ -299,6 +293,8 @@ export function useSongPlayer(
           verses: 1 + (song?.extraVerses.length ?? 0),
           /** The bars of the introduction written in the score, when the song opens with one (none is added); else 0. */
           ownIntroBars: ownIntro && song ? songBars(song).filter((b) => b.to <= ownIntro.to + 1e-6).length : 0,
+          /** Written in the score: played as written, with no introduction added before it. */
+          asWritten: onlyWritten && accPlayed === acc,
           /** Its layers, each on or off. */
           layers: (accPlayed.layers ?? []).map((l) => ({ label: l.label, on: !layersOff.includes(l.label) })),
         }
