@@ -631,14 +631,16 @@
  },
  {
   "id": "jesu-joy",
-  "re": "^jesu,? joy of man",
+  "re": "jesu,? joy of man|jesu[s]? bleibet",
   "composer": "bach",
   "title": "Jesu, Joy of Man's Desiring",
   "by": "J. S. Bach",
   "tags": [
    "Classical",
    "English"
-  ]
+  ],
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "sicut-cervus",
@@ -1242,7 +1244,9 @@
    "Latin",
    "Communion"
   ],
-  "join": true
+  "join": true,
+  "composer": "bruckner",
+  "batch": 3
  },
  {
   "id": "pange-lingua",
@@ -1393,7 +1397,7 @@
  },
  {
   "id": "worthy-is-the-lamb",
-  "re": "^worthy is the lamb",
+  "re": "worthy is the lamb",
   "title": "Worthy Is the Lamb",
   "by": "G. F. Handel, Messiah",
   "tags": [
@@ -1401,11 +1405,46 @@
    "English",
    "Easter"
   ],
-  "composer": "handel|h\u00e4ndel"
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true,
+  "fixes": [
+   [
+    "un-to-Him,",
+    "un-to Him,"
+   ],
+   [
+    "e-ver-and",
+    "e-ver and"
+   ],
+   [
+    "ho-our,",
+    "ho-nour,"
+   ],
+   [
+    "un-on",
+    "up-on"
+   ]
+  ],
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/fixed/worthy-is-the-lamb.mxl",
+   "parts": "violin|viola|violoncell|double bass",
+   "label": "Strings",
+   "layers": [
+    {
+     "parts": "trumpet",
+     "label": "Trumpets"
+    },
+    {
+     "parts": "timpani",
+     "label": "Timpani"
+    }
+   ]
+  }
  },
  {
   "id": "for-unto-us",
-  "re": "^for unto us",
+  "re": "unto us a child is born",
   "title": "For unto Us a Child Is Born",
   "by": "G. F. Handel, Messiah",
   "tags": [
@@ -1413,7 +1452,14 @@
    "English",
    "Christmas"
   ],
-  "composer": "handel|h\u00e4ndel"
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true,
+  "accompaniment": {
+   "mxl": "./mxl/9/16/QmRDF12N9nsamidXXf3xTcxdMtLiVUatxyipZhx2mDmLXQ.mxl",
+   "parts": "violin|violoncell",
+   "label": "Strings"
+  }
  },
  {
   "id": "ezekiel",
@@ -2808,14 +2854,15 @@
  },
  {
   "id": "lacrimosa",
-  "re": "^lacrimosa|^lacrymosa",
+  "re": "lacr[iy]mosa",
   "title": "Lacrimosa (Requiem)",
   "by": "W. A. Mozart",
   "tags": [
    "Classical",
    "Latin"
   ],
-  "composer": "mozart"
+  "composer": "mozart",
+  "batch": 3
  },
  {
   "id": "dona-nobis",
@@ -2919,17 +2966,20 @@
  },
  {
   "id": "zadok",
-  "re": "^zadok the priest",
+  "re": "zadok the priest",
   "title": "Zadok the Priest",
   "by": "G. F. Handel",
   "tags": [
    "Classical",
    "English"
-  ]
+  ],
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "lift-up-your-heads",
-  "re": "^lift up your heads",
+  "re": "lift up your heads",
   "title": "Lift Up Your Heads, O Ye Gates",
   "by": "G. F. Handel (Messiah)",
   "tags": [
@@ -2937,7 +2987,9 @@
    "English",
    "Easter"
   ],
-  "composer": "handel|h\u00e4ndel"
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "glory-to-god-handel",
@@ -2949,7 +3001,9 @@
    "English",
    "Christmas"
   ],
-  "composer": "handel|h\u00e4ndel"
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "his-yoke",
@@ -2997,24 +3051,30 @@
  },
  {
   "id": "and-he-shall-purify",
-  "re": "^and he shall purify",
+  "re": "he shall purify",
   "title": "And He Shall Purify",
   "by": "G. F. Handel (Messiah)",
   "tags": [
    "Classical",
    "English"
-  ]
+  ],
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "o-thou-that-tellest",
-  "re": "^o thou that tellest",
+  "re": "thou that tellest",
   "title": "O Thou That Tellest Good Tidings to Zion",
   "by": "G. F. Handel (Messiah)",
   "tags": [
    "Classical",
    "English",
    "Christmas"
-  ]
+  ],
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "all-we-like-sheep",
@@ -3048,17 +3108,22 @@
    "English",
    "Easter"
   ],
-  "composer": "beethoven"
+  "composer": "beethoven",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "he-watching",
-  "re": "^he,? watching over israel",
+  "re": "watching over israel",
   "title": "He, Watching over Israel",
   "by": "Felix Mendelssohn (Elijah)",
   "tags": [
    "Classical",
    "English"
-  ]
+  ],
+  "composer": "mendelssohn",
+  "batch": 3,
+  "rejoin": true
  },
  {
   "id": "lift-thine-eyes",
@@ -3137,7 +3202,7 @@
  },
  {
   "id": "god-so-loved",
-  "re": "^god so loved the world",
+  "re": "god so loved the world",
   "title": "God So Loved the World",
   "by": "John Stainer (The Crucifixion)",
   "tags": [
@@ -3145,7 +3210,10 @@
    "English",
    "Lent"
   ],
-  "composer": "stainer"
+  "composer": "stainer",
+  "batch": 3,
+  "rejoin": true,
+  "alone_checked": "Its 15 beats of 162 that make no plain chord were looked at (5 December 2026): suspensions over the bass, ninths and a dominant over a tonic pedal at the close, each coming back the same where the music repeats (bars 2 and 39, 8 and 45, 15 and 52, 19 and 56): Stainer's harmony, not slips."
  },
  {
   "id": "lord-bless-you",
@@ -3207,5 +3275,541 @@
    "English"
   ],
   "composer": "davies"
+ },
+ {
+  "id": "canticorum-jubilo",
+  "re": "canticorum jubilo",
+  "title": "Canticorum Jubilo",
+  "by": "G. F. Handel (Judas Maccabaeus: See, the Conqu'ring Hero Comes)",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Easter"
+  ],
+  "composer": "h(a|\u00e4|ae)ndel",
+  "batch": 3
+ },
+ {
+  "id": "requiem-aeternam",
+  "re": "introitus|requiem aeternam",
+  "title": "Requiem Aeternam (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "kyrie-requiem",
+  "re": "requiem.{0,12}kyrie",
+  "title": "Kyrie (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3,
+  "accompaniment": {
+   "mxl": "./mxl/12/32/QmUMBmodYhdsV7kUhWgdXXZhqj7FWaZLtEYPFo24t1GuSF.mxl",
+   "parts": "violin|viola|violoncell",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "dies-irae",
+  "re": "dies irae",
+  "title": "Dies Irae (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "rex-tremendae",
+  "re": "rex tremendae",
+  "title": "Rex Tremendae (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "confutatis",
+  "re": "confutatis",
+  "title": "Confutatis (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "domine-jesu",
+  "re": "domine jesu",
+  "title": "Domine Jesu (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "hostias",
+  "re": "hostias",
+  "title": "Hostias (Requiem)",
+  "by": "W. A. Mozart (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "sanctus-requiem",
+  "re": "k\\.? ?626.{0,12}sanctus",
+  "title": "Sanctus (Requiem)",
+  "by": "W. A. Mozart, completed by F. X. S\u00fcssmayr (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "benedictus-requiem",
+  "re": "k\\.? ?626.{0,12}benedictus",
+  "title": "Benedictus (Requiem)",
+  "by": "W. A. Mozart, completed by F. X. S\u00fcssmayr (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "agnus-dei-requiem",
+  "re": "k\\.? ?626.{0,12}agnus dei",
+  "title": "Agnus Dei (Requiem)",
+  "by": "W. A. Mozart, completed by F. X. S\u00fcssmayr (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "lux-aeterna",
+  "re": "lux aeterna",
+  "title": "Lux Aeterna (Requiem)",
+  "by": "W. A. Mozart, completed by F. X. S\u00fcssmayr (Requiem, K. 626)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "gloria-c-minor",
+  "re": "gloria from mass in c minor|mass in c minor.{0,20}gloria",
+  "title": "Gloria (Great Mass in C Minor)",
+  "by": "W. A. Mozart (K. 427)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "mozart",
+  "batch": 3
+ },
+ {
+  "id": "god-is-our-refuge",
+  "re": "god is our refuge",
+  "title": "God Is Our Refuge",
+  "by": "W. A. Mozart (K. 20)",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "mozart",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "in-the-beginning",
+  "re": "die sch.pfung|the creation",
+  "title": "In the Beginning (The Creation)",
+  "by": "Joseph Haydn (The Creation)",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "haydn",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "kyrie-organ-mass",
+  "re": "kyrie.{0,12}missa brevis|missa brevis.{0,20}kyrie",
+  "title": "Kyrie (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3
+ },
+ {
+  "id": "gloria-organ-mass",
+  "re": "missa brevis.{0,20}gloria",
+  "title": "Gloria (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3,
+  "accompaniment": {
+   "mxl": "./mxl/7/5/QmP6RsmDJ1X2QBceE43K81D3WU2pD1A1g1n3E41QqU7SvT.mxl",
+   "parts": "organ",
+   "label": "Organ",
+   "layers": [
+    {
+     "parts": "violin",
+     "label": "Strings"
+    }
+   ]
+  }
+ },
+ {
+  "id": "credo-organ-mass",
+  "re": "missa brevis.{0,30}credo",
+  "title": "Credo (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3
+ },
+ {
+  "id": "sanctus-organ-mass",
+  "re": "sanctus.{0,12}missa brevis|missa brevis.{0,20}sanctus",
+  "title": "Sanctus (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3
+ },
+ {
+  "id": "benedictus-organ-mass",
+  "re": "benedictus.{0,12}missa brevis|missa brevis.{0,20}benedictus",
+  "title": "Benedictus (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3
+ },
+ {
+  "id": "agnus-organ-mass",
+  "re": "agnus dei.{0,12}missa brevis|missa brevis.{0,20}agnus dei",
+  "title": "Agnus Dei (Little Organ Mass)",
+  "by": "Joseph Haydn (Little Organ Mass, Missa brevis Sancti Joannis de Deo)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "haydn",
+  "batch": 3,
+  "accompaniment": {
+   "mxl": "./mxl/13/44/QmVt28c4v8NUTmjavCeWUA1E87MBvQMADrVngPWBbBPf64.mxl",
+   "parts": "organ",
+   "label": "Organ",
+   "layers": [
+    {
+     "parts": "violin",
+     "label": "Strings"
+    }
+   ]
+  }
+ },
+ {
+  "id": "cast-thy-burden",
+  "re": "cast thy burden upon|wirf dein anliegen",
+  "title": "Cast Thy Burden upon the Lord",
+  "by": "Felix Mendelssohn (Elijah)",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "mendelssohn",
+  "batch": 3,
+  "rejoin": true,
+  "accompaniment": {
+   "mxl": "./mxl/6/37/QmNPFQkbqMRF6f8XRTASNFJD4XvtXZXJq8xf4o4W3xenC7.mxl",
+   "label": "Piano"
+  }
+ },
+ {
+  "id": "i-waited",
+  "re": "i waited for the lord",
+  "title": "I Waited for the Lord",
+  "by": "Felix Mendelssohn (Hymn of Praise)",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "mendelssohn",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "let-all-men-praise",
+  "re": "let all men praise the lord",
+  "title": "Let All Men Praise the Lord",
+  "by": "Felix Mendelssohn (Hymn of Praise)",
+  "tags": [
+   "Classical",
+   "English",
+   "Thanksgiving"
+  ],
+  "composer": "mendelssohn",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "sevenfold-amen",
+  "re": "sevenfold amen",
+  "title": "Sevenfold Amen",
+  "by": "John Stainer",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "stainer",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "how-beautiful-stainer",
+  "re": "how beautiful upon the mountains",
+  "title": "How Beautiful upon the Mountains",
+  "by": "John Stainer",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "stainer",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "what-are-these",
+  "re": "what are these arrayed",
+  "title": "What Are These Arrayed in White Robes?",
+  "by": "John Stainer",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "stainer",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "o-saviour-goss",
+  "re": "o saviour of the world",
+  "title": "O Saviour of the World",
+  "by": "John Goss",
+  "tags": [
+   "Classical",
+   "English",
+   "Lent"
+  ],
+  "composer": "goss",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "o-taste-goss",
+  "re": "o taste and see",
+  "title": "O Taste and See",
+  "by": "John Goss",
+  "tags": [
+   "Classical",
+   "English",
+   "Communion"
+  ],
+  "composer": "goss",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "lead-me-lord",
+  "re": "lead me,? lord",
+  "title": "Lead Me, Lord",
+  "by": "Samuel Sebastian Wesley",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "wesley",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "thou-wilt-keep",
+  "re": "thou wilt keep him",
+  "title": "Thou Wilt Keep Him in Perfect Peace",
+  "by": "Samuel Sebastian Wesley",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "composer": "wesley",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "blessed-be-the-god",
+  "re": "blessed be the god and father",
+  "title": "Blessed Be the God and Father",
+  "by": "Samuel Sebastian Wesley",
+  "tags": [
+   "Classical",
+   "English",
+   "Easter"
+  ],
+  "composer": "wesley",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "o-divine-redeemer",
+  "re": "o divine redeemer",
+  "title": "O Divine Redeemer",
+  "by": "Charles Gounod",
+  "tags": [
+   "Classical",
+   "English",
+   "Lent"
+  ],
+  "composer": "gounod",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "to-thee-o-lord",
+  "re": "to thee,? o lord,? our hearts",
+  "title": "To Thee, O Lord, Our Hearts We Raise",
+  "by": "Arthur S. Sullivan",
+  "tags": [
+   "Classical",
+   "English",
+   "Thanksgiving"
+  ],
+  "composer": "sullivan",
+  "batch": 3,
+  "rejoin": true
+ },
+ {
+  "id": "jesu-dulcis-victoria",
+  "re": "jesu dulcis memoria",
+  "title": "Jesu Dulcis Memoria (Victoria)",
+  "by": "attr. Tom\u00e1s Luis de Victoria",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "victoria",
+  "batch": 3
+ },
+ {
+  "id": "o-vos-omnes",
+  "re": "o vos omnes",
+  "title": "O Vos Omnes",
+  "by": "Tom\u00e1s Luis de Victoria",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Lent"
+  ],
+  "composer": "victoria",
+  "batch": 3
+ },
+ {
+  "id": "christus-factus-est",
+  "re": "christus factus est",
+  "title": "Christus Factus Est",
+  "by": "Anton Bruckner (WAB 11)",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Lent"
+  ],
+  "composer": "bruckner",
+  "batch": 3
+ },
+ {
+  "id": "introit-faure",
+  "re": "intro[i\u00ef]t et kyrie|requiem in d minor op\\.? ?48",
+  "title": "Introit and Kyrie (Requiem)",
+  "by": "Gabriel Faur\u00e9 (Requiem)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "faur",
+  "batch": 3
+ },
+ {
+  "id": "libera-me-faure",
+  "re": "libera me",
+  "title": "Libera Me (Requiem)",
+  "by": "Gabriel Faur\u00e9 (Requiem)",
+  "tags": [
+   "Classical",
+   "Latin"
+  ],
+  "composer": "faur",
+  "batch": 3
+ },
+ {
+  "id": "tantum-ergo-faure",
+  "re": "tantum ergo",
+  "title": "Tantum Ergo (Faur\u00e9)",
+  "by": "Thomas Aquinas \u00b7 Gabriel Faur\u00e9 (Op. 65 No. 2)",
+  "tags": [
+   "Classical",
+   "Latin",
+   "Communion"
+  ],
+  "composer": "faur",
+  "batch": 3
  }
 ]

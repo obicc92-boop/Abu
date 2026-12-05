@@ -16,15 +16,9 @@ works = {w['id']: w for w in json.load(open(os.path.join(d, 'candidates.json')))
 LISTED = {w['id']: w for w in json.load(open(os.path.join(here, 'library-works.json')))}
 TYPOS = {k: w.get('typos', {}) for k, w in LISTED.items()}
 
-DICT = {w.strip().lower() for w in open('/usr/share/dict/words')}
-# Old and church words the dictionary lacks, and hymnals' contractions.
-DICT |= set("""thee thou thy thine ye hath doth art wilt shalt canst dost didst hast o'er e'er ne'er 'tis 'twas ev'ry heav'n heav'nly
-pow'r flow'r wond'rous ev'n giv'n th' o amen alleluia hallelujah hosanna emmanuel immanuel israel bethlehem jesus christ
-christ's god's lord's israel's jordan zion judah david's david noel nowell gloria excelsis deo emmanuel's saviour savior
-behold redeemer's thro' thro thru o'ershadow wenceslas stephen moses pharaoh egypt oh hallowed prophesy prophesied
-cherubim seraphim ere yonder newborn virgin virgin's mary's 'mid amid lo e'en whate'er where'er whene'er
-i'm i'll we'll you'll they'll he'll she'll it's there's that's what's let's don't won't can't isn't ain't i've we've
-you've i'd we'd you'd he's she's who's where's here's thou'rt e'er o'erwhelm""".split())
+import sys
+sys.path.insert(0, here)
+from library_words import DICT, known, rejoin_rows  # noqa: E402
 
 # A song's language, from its tags (only English words are looked up in the dictionary).
 LANGS = {'English', 'Latin', 'French', 'German', 'Xhosa', 'Zulu', 'Slavonic', 'Igbo', 'Yoruba'}
@@ -37,23 +31,6 @@ def sanitize(text):
             line = 'W ' + ' '.join(re.sub(r"^\d+\.?(?=[A-Za-z’'])", '', t) for t in line[2:].split(' '))
         out.append(line)
     return '\n'.join(out)
-SUFFIXES = ["'s", "s'", "s", "es", "ed", "d", "ing", "ly", "est", "eth", "er", "st", "'st", "'d", "n", "en"]
-
-def known(w):
-    w = w.lower().replace('’', "'").replace('ë', 'e').replace('ï', 'i').strip("'")
-    if not w or w in DICT:
-        return True
-    # Hymnals' contractions: ev'ry, wand'ring, pow'r, heav'n, ris'n.
-    if "'" in w and (w.replace("'", 'e') in DICT or w.replace("'", '') in DICT or known(w.replace("'", 'e')) if w.replace("'", 'e') != w else False):
-        return True
-    for suf in SUFFIXES:
-        if w.endswith(suf) and len(w) > len(suf) + 1:
-            stem = w[: -len(suf)]
-            for cand in (stem, stem + 'e', stem[:-1] if len(stem) > 2 and stem[-1] == stem[-2] else None, stem[:-1] + 'y' if stem.endswith('i') else None):
-                if cand and cand in DICT:
-                    return True
-    return False
-
 def rows_words(text):
     """Each part's sung words (its W rows' syllables joined into words), by part."""
     out, part = {}, None
@@ -102,6 +79,21 @@ def words_qa(u, lang, typos=None):
     same = len(full) <= 1
     return sorted(set(bad)), same
 
+def rejoined(text):
+    """The W rows with each part's split words joined again (library_words.rejoin_rows), as library-finish.py does."""
+    lines = text.split('\n')
+    idx, part = {}, None
+    for i, line in enumerate(lines):
+        m = re.match(r"^([SATB]\d*)\s", line)
+        if m:
+            part = m.group(1)
+        elif line.startswith('W ') and part:
+            idx.setdefault(part, []).append(i)
+    for p, ii in idx.items():
+        for i, row in zip(ii, rejoin_rows([lines[i][2:] for i in ii], [])):
+            lines[i] = 'W  ' + row
+    return '\n'.join(lines)
+
 def words_of(u):
     return re.findall(r"[a-z]+", (u.get('words') or '').lower().replace('-', ''))
 
@@ -115,6 +107,9 @@ def agree(a, b, n=40):
 
 # An arrangement for instruments isn't a choir's, whatever its lines look like ("Joy to the World (Piano solo)").
 INSTRUMENTAL = re.compile(r"piano solo|for piano|instrumental|guitar|violin|flute|clarinet|trumpet|organ solo|harp|ukulele|handbell|brass", re.I)
+
+# A part named for a voice ("Soprano", "Alto.", "Tenore 1", "Basso", "Bajo", "Sopraan", "Canto", "S", "T."…).
+VOICE = re.compile(r"^(sopr|alt|ten|bass|bajo|bas\b|canto|chor|choir|voice|[satb]\.?\d?$|[satb]\d)", re.I)
 
 BAND = re.compile(r"trumpet|cornet|horn|trombone|tuba|euphonium|flute|piccolo|oboe|bassoon|clarinet|sax|recorder|violin|viola|cello|contrabass|double bass|guitar|ukulele|banjo|mandolin|harp|bells?\b|xylophone|marimba|vibraphone|timpani|drum|strings|quartet|ensemble", re.I)
 
@@ -201,7 +196,9 @@ for wid, ups in conv.items():
         if not u['exact'] or u['errors'] or len(words_of(u)) < 6:
             continue
         others = [v for v in ok if v is not u and v['mxl'] != u['mxl']]
-        mel = [agree(u['melody'], v['melody']) for v in others]
+        # A copy of the same file (the same notes and words, another title) agrees with anything: only other
+        # uploads count (Stainer's God So Loved the World, uploaded twice; 5 December 2026), else it stands alone.
+        mel = [agree(u['melody'], v['melody']) for v in others if music_of(v) != music_of(u)]
         u['agree'] = sum(1 for m in mel if m >= 0.9)
         wa = words_of(u)[:10]
         u['words_agree'] = sum(1 for v in others if words_of(v)[:10] == wa)
@@ -218,12 +215,23 @@ for wid, ups in conv.items():
         # A work whose words are given (library-works.json "words"), or are to be learnt from all its uploads ("join"),
         # has its syllables joined into those words and its misspellings put right by scripts/library-finish.py,
         # which reports any it can't place: checked there.
-        if not (LISTED[wid].get('words') or LISTED[wid].get('join')) and (u['bad'] or (homophonic and not u['same'])):
+        if LISTED[wid].get('rejoin'):
+            u['bad'], u['same'] = words_qa({'text': rejoined(u['text'])}, lang, TYPOS.get(wid))
+            # Its words as the score gives them, rejoined: an upload in another language (Elijah's German) isn't it.
+            if len(u['bad']) > max(3, 0.1 * len(words_of(u))):
+                u['why_out'] = f"words: {len(u['bad'])} not English after rejoining: {', '.join(u['bad'][:6])}"
+                continue
+        elif not (LISTED[wid].get('words') or LISTED[wid].get('join')) and (u['bad'] or (homophonic and not u['same'])):
             u['why_out'] = f"words: {', '.join(u['bad'][:6])}{'' if u['same'] or not homophonic else ' (parts differ)'}"
             continue
         # Brass, strings, woodwind, guitar: an arrangement for them, not a choir's (a hymn written for piano or
-        # organ is the choir's four parts).
-        if INSTRUMENTAL.search(u['upload']) or any(BAND.search(n) for n in u.get('partNames', [])):
+        # organ is the choir's four parts). A full score keeps its choir, though: voices named as voices, at least
+        # one for each part taken, beside the orchestra (Handel's Worthy Is the Lamb, Mozart's Requiem; 5 December
+        # 2026), the orchestra being the accompaniment (scripts/library-accompaniment.ts).
+        names = u.get('partNames', [])
+        voices = [n for n in names if VOICE.search(n.strip()) and not BAND.search(n)]
+        full_score = len(voices) >= len(re.findall(r'[SATB]\d*', u['parts']))
+        if INSTRUMENTAL.search(u['upload']) or (any(BAND.search(n) for n in names) and not full_score):
             u['why_out'] = f"for instruments: {u['upload'][:40]} {u.get('partNames', [])[:3]}"
             continue
         faults = sound_faults(u, homophonic)
@@ -235,7 +243,9 @@ for wid, ups in conv.items():
         if u['alone']:
             beats = sorted({round(st) for evs in u['events'].values() for st, du, v in evs if abs(st - round(st)) < 1e-6})
             off = [t for t in beats if len(sounding_at(u, t)) >= 3 and not chordal(sounding_at(u, t))]
-            if len(off) > 0.04 * len(beats):
+            # A work whose off-chord beats were looked at one by one and found to be its composer's harmony
+            # ("alone_checked" in library-works.json, saying what they are) is allowed up to a tenth of its beats.
+            if len(off) > (0.1 if LISTED[wid].get('alone_checked') else 0.04) * len(beats):
                 u['why_out'] = f"alone: {len(off)} of {len(beats)} beats make no chord"
                 continue
             u['part_agree'] = {p: None for p in u['voices']}

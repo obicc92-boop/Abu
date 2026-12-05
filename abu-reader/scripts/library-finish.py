@@ -6,6 +6,9 @@ data/library/final.json.
 """
 import json, os, re, sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from library_words import rejoin_rows  # noqa: E402
+
 here = os.path.dirname(__file__)
 d = os.path.join(here, '..', 'data', 'library')
 # --review: the songs for an admin to check line by line (scripts/library-review.ts: review.json, a line of sol-fa
@@ -192,6 +195,20 @@ for wid, (title, by, tags, verse, typos) in todo.items():
             m = re.match(r"^(.*?)([.,;:!?]*-?)$", t)
             return typos.get(m.group(1), m.group(1)) + m.group(2)
         lines = ['W ' + ' '.join(one(t) for t in l[2:].split(' ')) if l.startswith('W ') else l for l in lines]
+    # A work marked "rejoin" (the third batch, 5 December 2026): words its upload split without a hyphen ("glo ry,")
+    # joined again by the dictionary (library_words.rejoin_rows), each part's rows on their own; words still not
+    # words are reported.
+    if WORKS.get(wid, {}).get('rejoin'):
+        rows, part = {}, None
+        for i, line in enumerate(lines):
+            m = re.match(r'^([SATB]\d*)\s', line)
+            if m:
+                part = m.group(1)
+            elif line.startswith('W ') and part:
+                rows.setdefault(part, []).append(i)
+        for ii in rows.values():
+            for i, row in zip(ii, rejoin_rows([lines[i][2:] for i in ii], report)):
+                lines[i] = 'W  ' + row
     # Each part's W rows (a W row belongs to the part row above it), joined across the lines.
     by_part, part = {}, None
     for i, line in enumerate(lines):
