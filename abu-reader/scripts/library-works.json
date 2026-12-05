@@ -622,12 +622,22 @@
   "re": "^and the glory of the lord",
   "composer": "handel|h\u00e4ndel",
   "title": "And the Glory of the Lord",
-  "by": "G. F. Handel, Messiah",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
-   "Christmas"
-  ]
+   "Advent"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "ADchorus",
+   "mxl": "mutopia/ADchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/ADchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "jesu-joy",
@@ -2981,50 +2991,82 @@
   "id": "lift-up-your-heads",
   "re": "lift up your heads",
   "title": "Lift Up Your Heads, O Ye Gates",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Easter"
   ],
   "composer": "h(a|\u00e4|ae)ndel",
-  "batch": 3,
-  "rejoin": true
+  "batch": 4,
+  "rejoin": true,
+  "mutopia": {
+   "folder": "BLchorus",
+   "mxl": "mutopia/BLchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BLchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "glory-to-god-handel",
   "re": "^glory to god",
   "title": "Glory to God",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Christmas"
   ],
   "composer": "h(a|\u00e4|ae)ndel",
-  "batch": 3,
-  "rejoin": true
+  "batch": 4,
+  "rejoin": true,
+  "mutopia": {
+   "folder": "ASchorus",
+   "mxl": "mutopia/ASchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/ASchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "his-yoke",
   "re": "^his yoke is easy",
   "title": "His Yoke Is Easy",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "AWchorus",
+   "mxl": "mutopia/AWchorus.mxl"
+  }
  },
  {
   "id": "since-by-man",
   "re": "^since by man came death",
   "title": "Since by Man Came Death",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Easter"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "CBchorus",
+   "mxl": "mutopia/CBchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/CBchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "surely-he-hath",
@@ -3041,51 +3083,88 @@
   "id": "behold-the-lamb",
   "re": "^behold the lamb of god",
   "title": "Behold the Lamb of God",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Lent"
   ],
-  "composer": "handel|h\u00e4ndel"
+  "composer": "handel|h\u00e4ndel",
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BAchorus",
+   "mxl": "mutopia/BAchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BAchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "and-he-shall-purify",
   "re": "he shall purify",
   "title": "And He Shall Purify",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
-   "English"
+   "English",
+   "Advent"
   ],
   "composer": "h(a|\u00e4|ae)ndel",
-  "batch": 3,
-  "rejoin": true
+  "batch": 4,
+  "rejoin": true,
+  "mutopia": {
+   "folder": "AGchorus",
+   "mxl": "mutopia/AGchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/AGchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "o-thou-that-tellest",
   "re": "thou that tellest",
   "title": "O Thou That Tellest Good Tidings to Zion",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Christmas"
   ],
   "composer": "h(a|\u00e4|ae)ndel",
-  "batch": 3,
-  "rejoin": true
+  "batch": 4,
+  "rejoin": true,
+  "mutopia": {
+   "folder": "AJchorus",
+   "mxl": "mutopia/AJchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/AJchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "all-we-like-sheep",
   "re": "^all we like sheep",
   "title": "All We Like Sheep",
-  "by": "G. F. Handel (Messiah)",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
   "tags": [
    "Classical",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BEchorus",
+   "mxl": "mutopia/BEchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BEchorus.mxl",
+   "label": "Strings"
+  }
  },
  {
   "id": "see-the-conquering",
@@ -3811,5 +3890,128 @@
   ],
   "composer": "faur",
   "batch": 3
+ },
+ {
+  "id": "he-trusted",
+  "re": "^$",
+  "title": "He Trusted in God",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English",
+   "Lent"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BGchorus",
+   "mxl": "mutopia/BGchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BGchorus.mxl",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "let-all-the-angels",
+  "re": "^$",
+  "title": "Let All the Angels of God Worship Him",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English",
+   "Christmas"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BNchorus",
+   "mxl": "mutopia/BNchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BNchorus.mxl",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "the-lord-gave",
+  "re": "^$",
+  "title": "The Lord Gave the Word",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BPchorus",
+   "mxl": "mutopia/BPchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BPchorus.mxl",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "their-sound",
+  "re": "^$",
+  "title": "Their Sound Is Gone Out",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BRchorus",
+   "mxl": "mutopia/BRchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BRchorus.mxl",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "let-us-break",
+  "re": "^$",
+  "title": "Let Us Break Their Bonds Asunder",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "BTchorus",
+   "mxl": "mutopia/BTchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/BTchorus.mxl",
+   "label": "Strings"
+  }
+ },
+ {
+  "id": "but-thanks",
+  "re": "^$",
+  "title": "But Thanks Be to God",
+  "by": "G. F. Handel (Messiah) \u00b7 Mutopia edition by Nicolas Sceaux, CC BY 3.0",
+  "tags": [
+   "Classical",
+   "English",
+   "Easter"
+  ],
+  "rejoin": true,
+  "batch": 4,
+  "mutopia": {
+   "folder": "CGchorus",
+   "mxl": "mutopia/CGchorus.mxl"
+  },
+  "accompaniment": {
+   "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/CGchorus.mxl",
+   "label": "Strings"
+  }
  }
 ]

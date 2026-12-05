@@ -64,6 +64,8 @@ for (const [work, uploads] of Object.entries(found)) {
         upload: u.title,
         composer: c.composer || u.composer_name,
         license: u.license,
+        // Proven note for note against its edition's own MIDI (scripts/mutopia-messiah.py): the chooser trusts it.
+        verified: u.verified,
         views: Number(u.n_views),
         rating: Number(u.rating),
         parts: c.parts.join(''),

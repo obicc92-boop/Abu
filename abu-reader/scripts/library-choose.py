@@ -234,6 +234,16 @@ for wid, ups in conv.items():
         if INSTRUMENTAL.search(u['upload']) or (any(BAND.search(n) for n in names) and not full_score):
             u['why_out'] = f"for instruments: {u['upload'][:40]} {u.get('partNames', [])[:3]}"
             continue
+        # An edition converted from its typesetting source and proven note for note against the MIDI that source made
+        # (the Mutopia Project's Messiah, scripts/mutopia-messiah.py; 5 December 2026): its notes are the edition's, so
+        # the checks for an upload's wrong notes (leaps, ranges, chords, other uploads) don't apply.
+        if u.get('verified'):
+            u['part_agree'] = {p: None for p in u['voices']}
+            u['alone'] = False
+            score = (True, u['parts'] == 'SATB', len(u['parts']), 10 ** 6, u['rating'] * 1000 + u['views'])
+            if not best or score > best[0]:
+                best = (score, u)
+            continue
         faults = sound_faults(u, homophonic)
         if faults:
             u['why_out'] = f"parts: {faults}"
@@ -266,8 +276,8 @@ for wid, ups in conv.items():
             best = (score, u)
     if best:
         u = best[1]
-        chosen.append({'work': wid, **{k: u[k] for k in ('mxl', 'upload', 'composer', 'parts', 'bars', 'key', 'time', 'tempo', 'agree', 'words_agree', 'part_agree', 'views', 'rating', 'license', 'text')}, 'alone': u['alone']})
-        parts_ok = f"ALONE, off the chord on {u['off_beats']} beats" if u['alone'] else 'parts ' + ' '.join(f"{p}{n}" for p, n in u['part_agree'].items())
+        chosen.append({'work': wid, **{k: u[k] for k in ('mxl', 'upload', 'composer', 'parts', 'bars', 'key', 'time', 'tempo', 'agree', 'words_agree', 'part_agree', 'views', 'rating', 'license', 'text')}, 'alone': u['alone'], 'verified': u.get('verified')})
+        parts_ok = f"VERIFIED: {u['verified']}" if u.get('verified') else f"ALONE, off the chord on {u['off_beats']} beats" if u['alone'] else 'parts ' + ' '.join(f"{p}{n}" for p, n in u['part_agree'].items())
         report.append(f"KEEP {works[wid]['title'][:38]:38s} {u['parts']:5s} {u['bars']:3d} bars  key {u['key']:3s} {u['time']:4s} tune agrees with {u['agree']}, {parts_ok}  [{u['upload'][:40]}]")
     else:
         why = f"{len(ok)} uploads, {sum(1 for u in ok if u['exact'])} exact, {sum(1 for u in ok if u['exact'] and len(words_of(u)) >= 6)} with words"
