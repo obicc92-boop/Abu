@@ -12,7 +12,8 @@ import { basename, extname, join } from 'node:path';
 
 import { APP, READER } from './lib';
 
-const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+// The Chrome to run (CHROME=…): on the owner's Mac the one in ~/Applications, as the one in /Applications is broken.
+const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.onnx': 'application/octet-stream', '.png': 'image/png' };
 
 async function main() {

@@ -17,7 +17,7 @@ Web only for now (`read.web.ts`); `read.ts` is the phones' stub, which says so.
 
 The code and the model are ported from the owner's other app, **SonkoMusic** (`apps/mobile/src/features/pieces/` and `leadSheets/` there), whose piano reader reads one staff at a time:
 
-- **The model** (`public/reader/staff.onnx`, about 10 MB, and `staff.json`) is SonkoMusic's `public/reader/piano.onnx` and `piano.json` unchanged: its piano reader at round eight, step 14,000, trained in SonkoMusic's `apps/reader` (see its README) on made-up piano pages engraved by Verovio and on real piano scores from **PDMX**. A small CNN with CTC: a staff's window, seven staff spaces above and below it, in; tokens out: staff positions with lengths (`n4@3`), `/2` for a second voice, `+@` for another head of a chord, clefs (treble and bass only), keys, metres, bar lines, rests, ties, dots, tuplets, accidentals, repeats, endings, segno, coda, D.S. and D.C. It runs on the app's own ONNX Runtime Web 1.30 (`public/ort`), as the sol-fa row reader does.
+- **The model** (`public/reader/staff.onnx`, about 10 MB, and `staff.json`) is SonkoMusic's `public/reader/piano.onnx` and `piano.json` unchanged: its piano reader at round nine, as SonkoMusic shipped it on 26 November 2026 (round eight's step 14,000 averaged with round nine's end, round nine counted twice; round eight here until 5 December 2026, see "A later model" below), trained in SonkoMusic's `apps/reader` (see its README) on made-up piano pages engraved by Verovio and on real piano scores from **PDMX**. A small CNN with CTC: a staff's window, seven staff spaces above and below it, in; tokens out: staff positions with lengths (`n4@3`), `/2` for a second voice, `+@` for another head of a chord, clefs (treble and bass only), keys, metres, bar lines, rests, ties, dots, tuplets, accidentals, repeats, endings, segno, coda, D.S. and D.C. It runs on the app's own ONNX Runtime Web 1.30 (`public/ort`), as the sol-fa row reader does.
 - **The staff finder** (`staves.ts`) is SonkoMusic's `pianoStaves.ts`; **decoding** (`decode.ts`) its `pianoDecode.ts`; **bars and timing** (`timing.ts`) its `pianoPage.ts`, made to take any number of staves (a piano's two there; here a melody, a hymn's two, an SATB score's four, the voices over a piano's two).
 - New here: grouping staves into systems for choir layouts and naming the parts (`systems.ts`), cutting the windows from grey pixels with no canvas (`window.ts`, so Node and jest cut them as the browser does), whitening a PDF's own text before reading (`window.ts`), the words under each staff and the staves' labels from a PDF's text (`words.ts`), and the score the converter takes (`score.ts`).
 
@@ -33,6 +33,21 @@ The code and the model are ported from the owner's other app, **SonkoMusic** (`a
 6. **Parts** (`score.ts`): one part per voice, one note at a time, named Soprano, Alto, Tenor and Bass, so `findVoices` trusts the names; a hymn's shared staff is split, the upper voice (or a chord's top note) to the soprano and the lower (or the bottom note, or the same note where both sing it) to the alto. The piano is a part named Piano, left out of the sol-fa. Ties are joined.
 7. **Words** (`words.ts`, PDF pages only): the row of words nearest under each voice's staff (verse 1), cut into syllables (hyphens join them, an underscore line holds one), each given to the note it's printed under. Where the words are known, a note with no syllable of its own at the same pitch as the note before it is held on: a tie the reader missed (no one slurs a note to itself).
 8. **Marks**: repeats, endings, segno, coda and the jumps the reader knows, kept only where they're read over the system's top staff or by two staves (one staff alone reading one lower down is its words misread).
+
+## A later model (5 December 2026)
+
+The owner, 5 December 2026: "I already have a trained converter… it really converts very well", then "Yes" to putting it in. SonkoMusic's reader had moved on two rounds since round eight was ported: its own app shipped round nine on 26 November (the model above), and round ten (28 November) was trained but not shipped. Each measured as below, with `STAFF_MODEL=<model.onnx>` (`abu-reader/scripts/staff/lib.ts`):
+
+| On the 40 key sheets | Round eight (before) | Round nine, 26 November (now) | Round ten |
+|---|---|---|---|
+| Bars where every voice adds up | 1,965 of 2,300 (85.4%) | 2,087 of 2,308 (90.4%) | 2,020 of 2,296 (88.0%) |
+| Soprano bars as printed | 69.0% | 72.6% | 72.1% |
+| Alto | 68.3% | 70.7% | 70.6% |
+| Tenor | 63.6% | 62.7% | 63.4% |
+| Bass | 61.0% | 65.1% | 65.4% |
+| Sheets whose doh agrees | 33 | 32 | 33 |
+
+And on a hard scan, G. Schirmer's 1912 Messiah vocal score (archive.org), For unto Us (11 pages, its voices' staves dropping out where the piano plays alone), against the Mutopia edition's notes (proven against its MIDI): each voice's notes with the right pitch, 36% (round eight), 52% (round nine), 54% (round ten); Audiveris 11%. Round nine went in: the most bars adding up, as good on the parts, and already reading in SonkoMusic's own app. Its speed is round eight's (both 24 s for the three pages below, measured side by side while the Mac was busy). The figures below are round eight's.
 
 ## Measured
 
