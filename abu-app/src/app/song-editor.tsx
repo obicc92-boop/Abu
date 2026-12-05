@@ -49,6 +49,7 @@ import { clearNewSong, hasMusic, isFirstPageOpen, NEW_SONG_PARTS, newSong, setNe
 import { musicAtLine, musicPiece, sectionAbove, sectionOf, songPieces, versesBlock, wholeChecks, withKeyBefore, withNewLine, withRow, withSectionBefore } from '@/lib/song-pieces';
 import { barAt, lineBeats, lineOfBar, musicLines, rangeLabel, songBars } from '@/score/bars';
 import { TAG_GROUPS } from '@/lib/tags';
+import { clip, clipName, clipped, copyBars, cutBars, pasteBars } from '@/lib/bar-clipboard';
 import { useUndo } from '@/lib/undo';
 import { takePastedDraft } from '@/lib/paste-draft';
 import { askToCheckAgain, clearScanDraft, scanDraft, type ScanDraft } from '@/scan/draft';
@@ -421,6 +422,9 @@ function Editor({
     const at = lineOfBar(songPieces(solfa), n);
     setOpenLine(at >= 0 ? at : null);
   };
+  // Bars copied or cut, to paste elsewhere (src/lib/bar-clipboard.ts): what the clipboard holds, and a note on it.
+  const [clipNow, setClipNow] = useState(() => clipped());
+  const [barNote, setBarNote] = useState<string | null>(null);
   const barActions: BarActions = {
     canPlay,
     playFrom: (beat) => {
@@ -429,6 +433,36 @@ function Editor({
     },
     playBar: (from, to, loop) => player.playRange(from, to, { loop }),
     edit: (bar) => (scanned ? checkAgain(bar) : openBar(bar)),
+    // A scanned song is changed beside its sheet (Check the reading), so bars are moved there, not here.
+    ...(draft?.scanId && !pasted
+      ? {}
+      : {
+          copy: (from: number, to: number) => {
+            const got = copyBars(solfa, time, from, to);
+            if ('error' in got) return setBarNote(got.error);
+            clip(got.clip!);
+            setClipNow(got.clip!);
+            setBarNote(`${clipName(got.clip!)} copied, every part with its words. Tap a bar and paste before or after it.`);
+          },
+          cut: (from: number, to: number) => {
+            const got = cutBars(solfa, time, from, to);
+            if ('error' in got) return setBarNote(got.error);
+            clip(got.clip!);
+            setClipNow(got.clip!);
+            player.stop();
+            setSolfa(got.text);
+            setBarNote(`${clipName(got.clip!)} cut. Tap a bar and paste before or after it (Undo puts them back).`);
+          },
+          paste: (bar: number, where: 'before' | 'after') => {
+            if (!clipNow) return;
+            const got = pasteBars(solfa, time, bar, where, clipNow);
+            if ('error' in got) return setBarNote(got.error);
+            player.stop();
+            setSolfa(got.text);
+            setBarNote(`${clipName(clipNow)} pasted ${where} bar ${bar}.`);
+          },
+          clip: clipNow ? clipName(clipNow) : null,
+        }),
   };
   /**
    * A scanned song is changed on Check the reading, beside the sheet's picture (owner's request, 21 November 2026:
@@ -847,6 +881,7 @@ function Editor({
           </Text>
         ) : null}
         {player.message ? <Body muted>{player.message}</Body> : null}
+        {barNote ? <Text style={styles.playNote}>{barNote}</Text> : null}
         {/* The song's score, edited in place: a bar's Edit opens its line of music where it is. */}
         {!empty || openLine !== null ? (
           <Score

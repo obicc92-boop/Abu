@@ -79,6 +79,15 @@ export interface BarActions {
   playBar(from: number, to: number, loop: boolean): void;
   /** Where the song can be edited: open the line of music holding the bar. */
   edit?(bar: number): void;
+  /**
+   * In the song editor: copy or cut bars `from` to `to` (as numbered), every part's notes with their words, and paste
+   * what's copied before or after a bar (src/lib/bar-clipboard.ts; the owner, 5 December 2026: "copy a part of a song
+   * from where it is wrongly placed and paste it where I want it to be"). `clip`: what's copied ("2 bars"), or null.
+   */
+  copy?(from: number, to: number): void;
+  cut?(from: number, to: number): void;
+  paste?(bar: number, where: 'before' | 'after'): void;
+  clip?: string | null;
 }
 
 interface ScoreProps {
@@ -190,6 +199,15 @@ export function Score({
     [tappable, systems, bars],
   );
   const [picked, setPicked] = useState<number | null>(null);
+  // A run of bars picked to copy or cut: the bar at its other end, and whether the next tap sets it.
+  const [through, setThrough] = useState<number | null>(null);
+  const [extending, setExtending] = useState(false);
+  const range = picked !== null ? { from: Math.min(picked, through ?? picked), to: Math.max(picked, through ?? picked) } : null;
+  const letGo = () => {
+    setPicked(null);
+    setThrough(null);
+    setExtending(false);
+  };
   // The bars that don't add up, each line's rows marked where they are (by the bar's place among the line's bars).
   const flagsOf = useMemo(() => {
     const bad = new Set(song.errors.flatMap((e) => (e.part && e.bar ? [`${normalizePart(e.part)} ${e.bar}`] : [])));
@@ -214,12 +232,24 @@ export function Score({
   useEffect(() => {
     actions.current = barActions;
   });
+  const extendingRef = useRef(false);
+  useEffect(() => {
+    extendingRef.current = extending;
+  }, [extending]);
   // A bar tapped twice quickly opens it to edit, where the song can be edited (owner's request, 29 November 2026).
   const lastTap = useRef<{ bar: number; at: number } | null>(null);
   const onBar = useCallback((bar: number, action?: string) => {
     const span = bars.find((b) => b.bar === bar);
     const act = actions.current;
     if (!action || action === 'activate') {
+      // Picking a run of bars: this tap is its last bar.
+      if (extendingRef.current) {
+        extendingRef.current = false;
+        setExtending(false);
+        setThrough(bar);
+        return;
+      }
+      setThrough(null);
       const now = Date.now();
       const twice = !action && lastTap.current?.bar === bar && now - lastTap.current.at < DOUBLE_TAP;
       lastTap.current = twice ? null : { bar, at: now };
@@ -332,6 +362,7 @@ export function Score({
                 charWidth={charWidth}
                 bars={tappable ? barsOf[s.id] : undefined}
                 picked={here?.bar ?? null}
+                pickedRange={range}
                 canEdit={!!barActions?.edit}
                 onBar={onBar}
                 flags={flagsOf?.[s.id]}
@@ -349,7 +380,17 @@ export function Score({
                   small: true,
                 }}
               />
-              {here && barActions ? <BarToolbar bar={here} actions={barActions} onClose={() => setPicked(null)} marks={barMarkings(song, here.from, here.to)} /> : null}
+              {here && barActions ? (
+                <BarToolbar
+                  bar={here}
+                  actions={barActions}
+                  onClose={letGo}
+                  marks={barMarkings(song, here.from, here.to)}
+                  range={range}
+                  extending={extending}
+                  onExtend={() => setExtending(true)}
+                />
+              ) : null}
             </View>
           );
         }),
@@ -375,14 +416,35 @@ function withOpen(lines: ReactNode[], put: { at: number; node: ReactNode } | nul
  * What can be done from a tapped bar, under its line: play from it, play it, loop it, and (where the song can be
  * edited) open its line of music to change it. Also under a line's rows (LineRows), for its tapped bar number.
  */
-export function BarToolbar({ bar, actions, onClose, marks = [] }: { bar: BarSpan; actions: BarActions; onClose(): void; marks?: BarMarking[] }) {
+export function BarToolbar({
+  bar,
+  actions,
+  onClose,
+  marks = [],
+  range = null,
+  extending = false,
+  onExtend,
+}: {
+  bar: BarSpan;
+  actions: BarActions;
+  onClose(): void;
+  marks?: BarMarking[];
+  /** The run of bars picked (one bar, or several to copy or cut). */
+  range?: { from: number; to: number } | null;
+  /** The next bar tapped ends the run. */
+  extending?: boolean;
+  onExtend?(): void;
+}) {
   const styles = useToolStyles();
   const colors = useColors();
   const off = !actions.canPlay;
+  const run = range && range.to > range.from ? range : null;
+  const from = run?.from ?? bar.bar;
+  const to = run?.to ?? bar.bar;
   return (
     <View>
-    <View style={styles.toolbar} accessibilityRole="toolbar" accessibilityLabel={`Bar ${bar.bar}`}>
-      <Text style={styles.barName}>Bar {bar.bar}</Text>
+    <View style={styles.toolbar} accessibilityRole="toolbar" accessibilityLabel={run ? `Bars ${from} to ${to}` : `Bar ${bar.bar}`}>
+      <Text style={styles.barName}>{run ? `Bars ${from}–${to}` : `Bar ${bar.bar}`}</Text>
       <Tool label="Play from here" off={off} onPress={() => actions.playFrom(bar.from)}>
         <Svg width={11} height={11} viewBox="0 0 12 12">
           <Path d="M3 1.5v9l7.5-4.5z" fill={colors.ink} />
@@ -407,6 +469,48 @@ export function BarToolbar({ bar, actions, onClose, marks = [] }: { bar: BarSpan
         <CloseIcon size={13} color={colors.muted} />
       </Pressable>
     </View>
+    {actions.copy ? (
+      // Moving music put in the wrong place: copy or cut the bars (every part, with their words), paste them elsewhere.
+      <View style={styles.toolbar} accessibilityRole="toolbar" accessibilityLabel="Copy, cut and paste">
+        {extending ? (
+          <Text style={styles.hint}>Now tap the last bar</Text>
+        ) : (
+          <Tool label={run ? 'Change the bars' : 'Select more bars'} onPress={() => onExtend?.()} />
+        )}
+        <Tool
+          label="Copy"
+          onPress={() => {
+            actions.copy?.(from, to);
+            onClose();
+          }}
+        />
+        <Tool
+          label="Cut"
+          onPress={() => {
+            actions.cut?.(from, to);
+            onClose();
+          }}
+        />
+        {actions.clip ? (
+          <>
+            <Tool
+              label={`Paste ${actions.clip} before`}
+              onPress={() => {
+                actions.paste?.(from, 'before');
+                onClose();
+              }}
+            />
+            <Tool
+              label="after"
+              onPress={() => {
+                actions.paste?.(to, 'after');
+                onClose();
+              }}
+            />
+          </>
+        ) : null}
+      </View>
+    ) : null}
     {marks.length ? (
       // What the bar's markings mean, in plain words, for singers who don't know them yet.
       <View style={styles.meanings} accessibilityLabel={`In bar ${bar.bar}: ${marks.map((m) => `${m.label}, ${m.meaning}`).join('; ')}`}>
@@ -469,6 +573,7 @@ function Tool({ label, off, onPress, children }: { label: string; off?: boolean;
 const useToolStyles = makeStyles((colors) => ({
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, paddingTop: 6, paddingHorizontal: 2 },
   barName: { fontFamily: fonts.heavy, fontSize: 12, letterSpacing: 0.4, color: colors.accent, marginRight: 2 },
+  hint: { fontFamily: fonts.bold, fontSize: 13, color: colors.accent, paddingHorizontal: 4 },
   tool: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -675,6 +780,8 @@ interface SystemProps {
   /** The line's bars, when they can be tapped; the one tapped; whether bars can be edited; and what a tap does. */
   bars?: BarSpan[];
   picked: number | null;
+  /** The run of bars picked (to copy or cut), lit up wherever it is. */
+  pickedRange?: { from: number; to: number } | null;
   canEdit: boolean;
   onBar(bar: number, action?: string): void;
   /**
@@ -715,7 +822,7 @@ const BAR_ACTIONS = [
 
 /** One line of the score. Memoised: only the line being played re-renders each beat. */
 const System = memo(function System(props: SystemProps) {
-  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone, chords, lyricsFaint, verse = 1 } = props;
+  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, pickedRange, canEdit, onBar, alone, chords, lyricsFaint, verse = 1 } = props;
   const { beatSeconds = 0.7, beatsPerBar = 4, playedTo } = props;
   // Where each part's row and its notes sit, for the lines drawn on them where only the accompaniment plays.
   const rowTop = useRef<Record<number, { y: number; h: number }>>({});
@@ -1065,10 +1172,13 @@ const System = memo(function System(props: SystemProps) {
   const body = bars?.length ? (
     <View style={[styles.lines, big && styles.linesBig]}>
       {/* Behind the notes: the bar tapped, lit across the line. */}
-      {picked !== null ? (
+      {picked !== null || pickedRange ? (
         <View style={[StyleSheet.absoluteFill, styles.line]} aria-hidden importantForAccessibility="no-hide-descendants">
           {overBars((b, flex) => (
-            <View key={b.bar} style={[{ flex, minWidth: 0 }, b.bar === picked && [styles.pickedBar, { backgroundColor: palette.picked }]]} />
+            <View
+              key={b.bar}
+              style={[{ flex, minWidth: 0 }, (pickedRange ? b.bar >= pickedRange.from && b.bar <= pickedRange.to : b.bar === picked) && [styles.pickedBar, { backgroundColor: palette.picked }]]}
+            />
           ))}
         </View>
       ) : null}
