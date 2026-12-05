@@ -443,7 +443,10 @@ export function LineRows(props: LineRowsProps) {
                       style={[styles.edge, { backgroundColor: edgeColour(r.part) }]}
                     />
                   ) : (
-                    <View style={[styles.edge, r.part ? { backgroundColor: edgeColour(r.part) } : null]} />
+                    <View style={[styles.edge, r.part ? { backgroundColor: edgeColour(r.part) } : null]}>
+                      {/* A verse's row of words, numbered as the sheet numbers it. */}
+                      {!r.part && r.verse ? <Text style={[styles.verseNo, { color: look.lyric }]}>{r.verse}</Text> : null}
+                    </View>
                   )}
                   <Row
                     {...handlers}
@@ -575,6 +578,7 @@ const useStyles = makeStyles((colors) => ({
   away: { position: 'absolute', top: 0, left: 0, width: 1, height: 1, overflow: 'hidden', opacity: 0, pointerEvents: 'none' },
   gridRow: { flexDirection: 'row', alignItems: 'stretch' },
   edge: { width: EDGE.width, marginRight: EDGE.gap, marginVertical: 2, borderRadius: 2 },
+  verseNo: { position: 'absolute', left: -4, top: 2, fontSize: 9, fontFamily: fonts.body, fontWeight: '700' },
   numbers: { position: 'relative' },
   numberTap: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center', alignItems: 'flex-start' },
   numberPill: {

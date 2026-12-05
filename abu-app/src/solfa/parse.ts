@@ -65,6 +65,8 @@ interface RawPartRow {
   /** The W lines under it, one after another; `line` is the first's. */
   words: string[];
   line: number;
+  /** Its later verses' words, by verse: W lines numbered "2)", "3)" under the same notes. */
+  verses?: Record<number, string[]>;
 }
 
 /** A line of music as written: its part lines up to a blank line, and how many bars each part had in it. */
@@ -87,6 +89,8 @@ interface RawSection {
   partRows: RawPartRow[];
   /** Words from a W line with no part above it in the section: used by every part without its own. */
   sharedWords: string[] | null;
+  /** Later verses' words with no part above them, by verse. */
+  sharedVerses?: Record<number, string[]>;
   marks: RawMark[];
   expressions: RawExpression[];
   blocks: RawBlock[];
@@ -130,6 +134,7 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
     marks: [],
     expressions: [],
     extraVerses: [],
+    verseCount: 1,
     total: 0,
     bars: 0,
     errors,
@@ -348,7 +353,23 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
       const body = m[2];
 
       if (/^(w|words)$/i.test(rawLabel)) {
-        const words = splitWords(body);
+        // A verse's number at its start ("2) tres me-os", as sheets print a psalm's verses under the same notes):
+        // verse 2 on, the words of that verse for the notes above, not more words after the first's.
+        const { verse, rest } = verseMark(body);
+        const words = splitWords(rest);
+        if (verse && verse > 1) {
+          result.verseCount = Math.max(result.verseCount, verse);
+          if (lastPart && lastRow) {
+            const vs = (lastRow.verses ??= {});
+            vs[verse] = (vs[verse] ?? []).concat(words);
+          } else if (lastPart) {
+            if (words.length) warnings.push({ message: `Line ${ln}: these words have no notes above them, so they won’t show.`, line: ln });
+          } else {
+            const vs = (s.sharedVerses ??= {});
+            vs[verse] = (vs[verse] ?? []).concat(words);
+          }
+          return;
+        }
         if (lastPart) {
           s.words[lastPart] = (s.words[lastPart] ?? []).concat(words);
           // With the notes it's under (a second W line under the same notes goes on from the first).
@@ -554,23 +575,50 @@ export function parseSolfa(text: string, options: ParseOptions = {}): ParsedSong
 
       const own = rs.words[p];
       const words = own ?? rs.sharedWords;
+      // A note under a slur shares the syllable before it.
+      const sung = onsets.filter((o) => !o.slurred);
+      // Syllables to notes in turn; "-" or "_" passes a note over. Verse 1's go on the notes' `lyric` and in `ly`;
+      // a later verse's (`verse`), on their `verses` and in that verse's own.
+      const giveTo = (ly: Record<number, string>, verse: number) => (notes: NoteEvent[], given: string[]) => {
+        let wi = 0;
+        for (const o of notes) {
+          if (wi >= given.length) break;
+          const w = given[wi++];
+          if (w === '-' || w === '_') continue;
+          if (verse > 1) (o.verses ??= {})[verse] = w;
+          else o.lyric = w;
+          const b = Math.floor(o.start + EPS);
+          ly[b] = ly[b] ? `${ly[b]} ${w}` : w;
+        }
+      };
+      // Later verses printed under the notes (words rows numbered "2)", "3)"): each to the same notes as the first's,
+      // line by line; a part with none of its own takes those under no part, as it does the first verse's.
+      const ownVerses = rs.partRows.some((r) => r.part === p && r.verses);
+      const versesOf = new Set<number>();
+      if (ownVerses) for (const r of rs.partRows) if (r.part === p) for (const v of Object.keys(r.verses ?? {})) versesOf.add(Number(v));
+      for (const v of versesOf) {
+        const vly: Record<number, string> = (((sec.verseLyrics ??= {})[p] ??= {})[v] = {});
+        const giveV = giveTo(vly, v);
+        let carry: string[] = [];
+        for (const row of rs.partRows) {
+          if (row.part !== p) continue;
+          const from = row.first ? bars.indexOf(row.first) : -1;
+          const notes = from < 0 ? [] : sung.filter((o) => o.bar - barNo - 1 >= from && o.bar - barNo - 1 < from + row.count);
+          const given = carry.concat(row.verses?.[v] ?? []);
+          giveV(notes, given);
+          carry = given.slice(notes.length);
+        }
+      }
+      if (!ownVerses && !own && rs.sharedVerses) {
+        for (const [v, given] of Object.entries(rs.sharedVerses)) {
+          const vly: Record<number, string> = (((sec.verseLyrics ??= {})[p] ??= {})[Number(v)] = {});
+          giveTo(vly, Number(v))(sung, given);
+        }
+      }
       if (words) {
         const ly: Record<number, string> = (sec.lyrics[p] = {});
         sec.words[p] = words;
-        // A note under a slur shares the syllable before it.
-        const sung = onsets.filter((o) => !o.slurred);
-        // Syllables to notes in turn; "-" or "_" passes a note over.
-        const give = (notes: NoteEvent[], given: string[]) => {
-          let wi = 0;
-          for (const o of notes) {
-            if (wi >= given.length) break;
-            const w = given[wi++];
-            if (w === '-' || w === '_') continue;
-            o.lyric = w;
-            const b = Math.floor(o.start + EPS);
-            ly[b] = ly[b] ? `${ly[b]} ${w}` : w;
-          }
-        };
+        const give = giveTo(ly, 1);
         const where = rs.name ? ` in ${rs.name}` : '';
         if (own) {
           // Line by line: a line's W lines go with its notes, and words left over carry on to the part's next line,
@@ -791,6 +839,17 @@ function barOfBeat(sections: Section[], beat: number): number | null {
     }
   }
   return null;
+}
+
+/**
+ * A row of words' verse number, as sheets print it at the start ("1) quae", "2. tres", "(3) mum"), and the words after
+ * it; no number, null. Verse 2 on are that verse's words for the notes above (src/solfa/README.md).
+ */
+const VERSE_MARK = /^\(?([1-9]\d?)[.)]\)?\s*(?=\S|$)/;
+export function verseMark(body: string): { verse: number | null; rest: string } {
+  const t = body.trim();
+  const m = t.match(VERSE_MARK);
+  return m ? { verse: Number(m[1]), rest: t.slice(m[0].length) } : { verse: null, rest: t };
 }
 
 /** Splits a W line into syllables: "peo-ple" → "peo-", "ple". A lone "-" or "_" carries the last syllable over one more note. */

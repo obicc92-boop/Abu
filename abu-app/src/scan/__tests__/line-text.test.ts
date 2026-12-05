@@ -645,3 +645,24 @@ describe('wordsOwner', () => {
     expect(wordsOwner(' x       y', rows, 2)).toBe(2);
   });
 });
+
+describe('verses printed under the same notes', () => {
+  it('keep their number apart from their words, and back in front when joined', () => {
+    const rows = splitLine('S  d :r | m :- |\nW  1) one two three\nW  2) a- b c');
+    expect(rows).toEqual([
+      { part: 'S', text: 'd :r | m :- |' },
+      { part: null, text: 'one two three', verse: 1 },
+      { part: null, text: 'a- b c', verse: 2 },
+    ]);
+    expect(joinLine(rows)).toBe('S  d :r | m :- |\nW  1) one two three\nW  2) a- b c');
+  });
+
+  it('are numbered when read as rows of words under one part, each about a syllable a note (Laetatus Sum)', () => {
+    const line = 'S  d :r | m :- |';
+    expect(withWords(line, [{ after: 0, text: 'one two three' }, { after: 0, text: 'a b c' }, { after: 0, text: 'x y z' }])).toBe(
+      'S  d :r | m :- |\nW  1) one two three\nW  2) a b c\nW  3) x y z',
+    );
+    // One verse's words over two rows: the second carries on.
+    expect(withWords(line, [{ after: 0, text: 'one' }, { after: 0, text: 'two three' }])).toBe('S  d :r | m :- |\nW  one\nW  two three');
+  });
+});

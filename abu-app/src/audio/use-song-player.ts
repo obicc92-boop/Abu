@@ -11,7 +11,7 @@ import { defaultTempo, MAX_TEMPO, MAX_TRANSPOSE, MIN_TEMPO, SongPlayer, type Mix
 import { sounds } from './instruments';
 import { loadSungWords, useWordsWanted, wantWords } from './sung-words';
 import { useChosenSound } from './sound-setting';
-import { wholePlay } from './whole-play';
+import { songVerses, wholePlay } from './whole-play';
 
 const TEMPO_STEP = 4;
 
@@ -290,7 +290,7 @@ export function useSongPlayer(
           own: acc && !plain && !onlyWritten ? { label: acc.label, instrument: acc.instrument } : null,
           on: accOn,
           instrument: accInstrument,
-          verses: 1 + (song?.extraVerses.length ?? 0),
+          verses: song ? songVerses(song) : 1,
           /** The bars of the introduction written in the score, when the song opens with one (none is added); else 0. */
           ownIntroBars: ownIntro && song ? songBars(song).filter((b) => b.to <= ownIntro.to + 1e-6).length : 0,
           /** Written in the score: played as written, with no introduction added before it. */

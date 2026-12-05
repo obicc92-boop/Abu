@@ -2,12 +2,18 @@
  * A scanned line's text as rows to edit one by one: each part's row of notes
  * and the rows of words, in order, and back to text.
  */
-import { parseNote, partName, sectionName, splitWords, SYLLABLE_PATTERN, SYLLABLE_SEMITONES } from '@/solfa';
+import { parseNote, partName, sectionName, splitWords, SYLLABLE_PATTERN, SYLLABLE_SEMITONES, verseMark } from '@/solfa';
 
 export interface LineRow {
   /** S, A, T, B, Solo... or null for a row of words. */
   part: string | null;
+  /** Its text; for a row of words, without its verse's number. */
   text: string;
+  /**
+   * A row of words' verse, as numbered at its start ("2) tres me-os": src/solfa/parse.ts `verseMark`): kept apart, so
+   * its words line up under the notes, and written back in front of them.
+   */
+  verse?: number;
 }
 
 const PART_ROW = /^(Solo[SATB]?|S|A|T|B|P\d+)\s+(.*)$/;
@@ -22,12 +28,16 @@ export function splitLine(text: string): LineRow[] {
       const p = l.match(PART_ROW);
       if (p) return { part: p[1], text: p[2] };
       const w = l.match(WORDS_ROW);
-      return { part: null, text: w ? w[1] : l };
+      const { verse, rest } = verseMark(w ? w[1] : l);
+      return { part: null, text: rest, ...(verse ? { verse } : {}) };
     });
 }
 
+/** A row of words' text with its verse's number back in front ("2) tres me-os"). */
+export const versed = (r: Pick<LineRow, 'text' | 'verse'>): string => (r.verse ? `${r.verse}) ${r.text.trim()}`.trim() : r.text.trim());
+
 export function joinLine(rows: LineRow[]): string {
-  return rows.map((r) => (r.part ? `${r.part.padEnd(2)} ${r.text.trim()}` : `W  ${r.text.trim()}`)).join('\n');
+  return rows.map((r) => (r.part ? `${r.part.padEnd(2)} ${r.text.trim()}` : `W  ${versed(r)}`)).join('\n');
 }
 
 /**
@@ -376,7 +386,20 @@ export function withWords(text: string, words: LineWords[]): string {
   parts.forEach((r, i) => {
     rows.push(r);
     const last = i === parts.length - 1;
-    for (const w of kept) if (w.after === i || (last && w.after > i)) rows.push({ part: null, text: w.text });
+    const mine = kept.filter((w) => w.after === i || (last && w.after > i)).map((w) => splitLine(`W  ${w.text}`)[0]);
+    // Several rows of words under one part's notes, none numbered, each about as many syllables as the part has notes:
+    // a psalm's or hymn's verses printed under the same notes (the owner's Laetatus Sum, 5 December 2026, whose
+    // verses 2 and 3 were lost), numbered 1), 2), 3) so each is its own verse; else they're one verse's words, in turn.
+    const notes = noteColumns(r.text).length;
+    const verses =
+      mine.length >= 2 &&
+      notes > 0 &&
+      mine.every((w) => !w.verse) &&
+      mine.every((w) => {
+        const n = splitWords(w.text).length;
+        return n >= 0.6 * notes && n <= 1.3 * notes;
+      });
+    mine.forEach((w, k) => rows.push(verses ? { ...w, verse: k + 1 } : w));
   });
   return joinLine(rows);
 }

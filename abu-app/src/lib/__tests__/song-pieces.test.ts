@@ -164,3 +164,12 @@ describe('moving and removing a line’s rows', () => {
     expect(withoutRow(one, 0, 0)).toBe('S  m :- |');
   });
 });
+
+describe('a verse’s row of words', () => {
+  it('keeps its number when its words are changed', () => {
+    const text = 'S  d :r | m :- |\nW  1) one two three\nW  2) a b c';
+    const p = songPieces(text);
+    expect(p[0].kind === 'music' && p[0].rows[2]).toEqual({ part: null, text: 'a b c', verse: 2 });
+    expect(withRow(text, 0, 2, 'x  y z')).toBe('S  d :r | m :- |\nW  1) one two three\nW  2) x  y z');
+  });
+});

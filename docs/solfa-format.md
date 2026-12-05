@@ -43,6 +43,7 @@ document.
 | Breath, caesura | `’` or `✓` over the music; `//` | `{breath}` before the note after the breath (the note before ends early); `{caesura}` before the note after a short silence for everyone |
 | Staccato, accent, tenuto, marcato | `•`, `>`, `–`, `^` over a note | `{stacc}`, `{accent}`, `{ten}`, `{marc}` just before the note (and `{staccatissimo}`). Drawn over it as printed; played short, stressed, full length, strongly stressed |
 | Extra verses | Printed as text at the bottom | `[Verses]` block, shown under the score |
+| Verses under the same notes | Rows of words numbered `1)`, `2)`, `3)` under one row of notes (a psalm's or hymn's verses) | Rows of words numbered the same way under the part's row: `W  1) quae ad pa-cem`, `W  2) tres me-os`. Verse 2 on are that verse's words for the notes above (a row of words with no number after another carries on the same verse's words). Shown stacked under the notes, numbered; Sing all verses sings each in turn |
 
 ## Example
 

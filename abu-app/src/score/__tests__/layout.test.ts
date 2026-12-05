@@ -463,3 +463,15 @@ describe('repeats and jumps on the score', () => {
     ]);
   });
 });
+
+describe('verses printed under the same notes', () => {
+  it('are laid out under the first verse’s words, each numbered on its first syllable', () => {
+    const song = parseSolfa('S  d :r | m :- |\nW  1) one two three\nW  2) a b c\nW  3) x y z', { time: '2/4' });
+    const row = layoutScore(song)[0].rows[0];
+    expect(row.lyrics?.filter((s) => s.text).map((s) => s.text)).toEqual(['1. one', 'two', 'three']);
+    expect(row.verses?.map((v) => [v.verse, v.lyrics.filter((s) => s.text).map((s) => s.text)])).toEqual([
+      [2, ['2. a', 'b', 'c']],
+      [3, ['3. x', 'y', 'z']],
+    ]);
+  });
+});

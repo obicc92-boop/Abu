@@ -4,8 +4,8 @@
  * them (a section's name, a key change, the heading) as what they are. The text stays the song: every change
  * here is to its lines, and lines not changed are kept exactly as they were.
  */
-import type { LineRow } from '@/scan/line-text';
-import { normalizePart, parseKey } from '@/solfa';
+import { versed, type LineRow } from '@/scan/line-text';
+import { normalizePart, parseKey, verseMark } from '@/solfa';
 
 export type Piece =
   /** A line of music: its rows, from line `from` up to (not including) line `to` of the text. */
@@ -39,7 +39,11 @@ function lineKind(line: string): { row: LineRow & { label: string } } | Exclude<
   }
   if (HEADING.test(t) || t.startsWith('{')) return { kind: 'other', line: 0, text: t };
   const words = t.match(WORDS);
-  if (words) return { row: { part: null, text: words[1].trim(), label: 'W' } };
+  if (words) {
+    // A verse's number at its start ("2) tres me-os") kept apart, so the words line up under the notes.
+    const { verse, rest } = verseMark(words[1]);
+    return { row: { part: null, text: rest, label: 'W', ...(verse ? { verse } : {}) } };
+  }
   const m = t.match(LABELLED);
   if (m) {
     const body = (m[2] ?? '').trim();
@@ -86,7 +90,9 @@ export function withRow(text: string, piece: number, row: number, body: string):
   const p = songPieces(text)[piece];
   if (p?.kind !== 'music' || row >= p.rows.length) return text;
   const lines = text.split('\n');
-  lines[p.from + row] = rowLine(p.labels[row], body.trim() ? body.replace(/\s+$/, '') : '');
+  const kept = body.trim() ? body.replace(/\s+$/, '') : '';
+  // A row of words keeps its verse's number in front.
+  lines[p.from + row] = rowLine(p.labels[row], p.rows[row].verse ? versed({ text: kept, verse: p.rows[row].verse }) : kept);
   return lines.join('\n');
 }
 

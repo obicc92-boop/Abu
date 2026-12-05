@@ -305,7 +305,7 @@ describe('reading with Claude', () => {
     });
     // Asked for each part's words.
     const request = JSON.parse(String(fetch.mock.calls[0][1]?.body));
-    expect(request.output_config.format.schema.properties.rows.items.required).toEqual(['part', 'notes', 'words']);
+    expect(request.output_config.format.schema.properties.rows.items.required).toEqual(['part', 'notes', 'words', 'verses']);
   });
 
   it('reads a line from scratch with the strong reader', async () => {
@@ -453,11 +453,11 @@ describe('reading the marks of a line that reads right already', () => {
     expect(request.model).toBe('claude-opus-5-5');
     expect(request.system[0].text).toBe(WORDS_MARKS_SYSTEM);
     expect(WORDS_MARKS_SYSTEM).toContain(MARK_RULES);
-    expect(request.output_config.format.schema.properties.rows.items.required).toEqual(['part', 'words', 'notes']);
+    expect(request.output_config.format.schema.properties.rows.items.required).toEqual(['part', 'words', 'verses', 'notes']);
     // Not asked: the words only, as before.
     const plain = claudeReplies({ rows: [{ part: 'S', words: 'Glo-ry' }], key: '' });
     expect(await readLineWords(withKey, JPEG.buffer, 'image/jpeg', { parts: ['S'], notes: 'S  d :- |' })).toEqual({ words: [{ after: 0, text: 'Glo-ry' }] });
-    expect(JSON.parse(String(plain.mock.calls.at(-1)?.[1]?.body)).output_config.format.schema.properties.rows.items.required).toEqual(['part', 'words']);
+    expect(JSON.parse(String(plain.mock.calls.at(-1)?.[1]?.body)).output_config.format.schema.properties.rows.items.required).toEqual(['part', 'words', 'verses']);
   });
 
   it('asks Cloudflare’s reader for the rows marked, tightly, and shapes its answer', async () => {
@@ -563,5 +563,14 @@ describe('a section printed with a line', () => {
     expect(sectionAnswer('[Solo]\nS  d :r |')).toBeUndefined();
     expect(sectionAnswer('S  d :r |')).toBeUndefined();
     expect(['Verse 2', 'VERSE TWO', 'Coda', 'D.S.', 'x'].map(sectionOf)).toEqual(['Verse 2', 'Verse 2', 'Coda', undefined, undefined]);
+  });
+});
+
+describe('verses printed under the same notes', () => {
+  it('come back as numbered rows of words under the part, the first numbered too', () => {
+    expect(lineText({ rows: [{ part: 'S', notes: 'd :r | m :- |', words: 'one two three', verses: ['a b c', 'x y z'] }] }, ['S'])).toBe(
+      'S  d :r | m :- |\nW  1) one two three\nW  2) a b c\nW  3) x y z',
+    );
+    expect(lineText({ rows: [{ part: 'S', notes: 'd :r |', words: 'one two', verses: [] }] }, ['S'])).toBe('S  d :r |\nW  one two');
   });
 });

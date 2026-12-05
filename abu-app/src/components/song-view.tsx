@@ -201,7 +201,10 @@ function Player({ song, apiSong, banner }: { song: DemoSong; apiSong?: Song; ban
           accompaniment={p.accompaniment?.on && p.accompaniment.source === 'score' && accData ? { label: accName(accData, layersOn), only: accOnly } : null}
           tempo={p.tempo}
           chords={chords}
-          lyricsFaint={!!section && section.verse > 1}
+          // A later verse from the [Verses] block is shown apart (the first verse's words faint); one printed under the
+          // notes is sung from its own row there (the rows without it, a refrain's, in ink as they are).
+          lyricsFaint={!!stanza}
+          verse={section?.verse ?? 1}
         />
         <Verses verses={parsed.extraVerses} ink={colors.ink} muted={colors.muted} />
 

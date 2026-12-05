@@ -226,7 +226,7 @@ A  s1 | d :t1 /d :d | d :d /t1 :- |
 T  m | m :s /s :m | l :s /s :- |
 B  d | l1 :s1 /d :l1 | f1 :s1 /s1 :- |
 
-With each row of notes, give the words printed under it, before the next part's row of notes; an empty string if there are none (on many sheets only the top part has words). On a sheet set in a table, a part's words are under its notes in every box: give them in order along the line. Give the words a syllable to each note they're sung on, in order, as they're printed under the notes (a note held on, \`:-\`, is still one note): split a word into its syllables where they fall under different notes, with a hyphen after a syllable that runs on into the next (\`Chi-ne-ke\`, \`peo-ple\`), and where one syllable is sung over several notes that aren't slurred, write \`-\` for each note after its first. Copy the words as written, in whatever language; the names of the notes (doh, re, mi) are never words. And list any bars you couldn't read with confidence (part and bar number, counting this line's bars from 1, the upbeat column included).`;
+With each row of notes, give the words printed under it, before the next part's row of notes; an empty string if there are none (on many sheets only the top part has words). On a sheet set in a table, a part's words are under its notes in every box: give them in order along the line. Give the words a syllable to each note they're sung on, in order, as they're printed under the notes (a note held on, \`:-\`, is still one note): split a word into its syllables where they fall under different notes, with a hyphen after a syllable that runs on into the next (\`Chi-ne-ke\`, \`peo-ple\`), and where one syllable is sung over several notes that aren't slurred, write \`-\` for each note after its first. Copy the words as written, in whatever language; the names of the notes (doh, re, mi) are never words. Where several verses are printed under the same notes, as rows of words numbered 1), 2), 3) (a psalm's or a hymn's verses, a cantor's or the choir's), give the first verse's words as \`words\` and each later verse's, in order, in \`verses\`, each without its number and set to the notes as the first is; an empty list where there's one row of words. And list any bars you couldn't read with confidence (part and bar number, counting this line's bars from 1, the upbeat column included).`;
 
 export const LINE_SCHEMA = {
   type: 'object',
@@ -239,8 +239,9 @@ export const LINE_SCHEMA = {
           part: { type: 'string' },
           notes: { type: 'string', description: "The row in SolfaScores sol-fa, with printed markings in braces before their notes ({p}, {<}, {Andante M. 70}) and slurs in round brackets ((m'.d'))" },
           words: { type: 'string' },
+          verses: { type: 'array', items: { type: 'string' }, description: 'Later verses printed under the same notes (rows of words numbered 2), 3)…), in order, without their numbers' },
         },
-        required: ['part', 'notes', 'words'],
+        required: ['part', 'notes', 'words', 'verses'],
         additionalProperties: false,
       },
     },
@@ -266,7 +267,7 @@ A small model has already read this line; its reading comes with the picture. It
 
 export const WORDS_LINE_SYSTEM = `You copy the words (lyrics) of one line of music from a picture of a tonic sol-fa choir sheet (typed or handwritten). The line's notes have been read already and come with the picture, one row per part, top to bottom; the words are printed under the parts' rows of notes.
 
-For each part, in the order given, give the words printed under its row of notes, before the next part's row of notes; an empty string if there are none (on many sheets only the top part has words). On a sheet set in a table, a part's words are under its notes in every box: give them in order along the line. Give the words a syllable to each note they're sung on, in order, as they're printed under the notes (a note held on, \`:-\`, is still one note): split a word into its syllables where they fall under different notes, with a hyphen after a syllable that runs on into the next (\`Chi-ne-ke\`, \`peo-ple\`), and where one syllable is sung over several notes that aren't slurred, write \`-\` for each note after its first. Copy the words exactly as written, in whatever language, with their punctuation; never translate or correct them. The names of the notes (doh, re, mi) and the sol-fa itself are never words.
+For each part, in the order given, give the words printed under its row of notes, before the next part's row of notes; an empty string if there are none (on many sheets only the top part has words). On a sheet set in a table, a part's words are under its notes in every box: give them in order along the line. Give the words a syllable to each note they're sung on, in order, as they're printed under the notes (a note held on, \`:-\`, is still one note): split a word into its syllables where they fall under different notes, with a hyphen after a syllable that runs on into the next (\`Chi-ne-ke\`, \`peo-ple\`), and where one syllable is sung over several notes that aren't slurred, write \`-\` for each note after its first. Copy the words exactly as written, in whatever language, with their punctuation; never translate or correct them. The names of the notes (doh, re, mi) and the sol-fa itself are never words. Where several verses are printed under the same notes, as rows of words numbered 1), 2), 3) (a psalm's or a hymn's verses, a cantor's or the choir's), give the first verse's words as \`words\` and each later verse's, in order, in \`verses\`, each without its number and set to the notes as the first is; an empty list where there's one row of words.
 
 Also give as \`key\` a new key written with this line, above it or at its start (\`Key F\`, \`Doh is F\`, \`(F)\`, a key in a box): the note's letter with any sharp or flat (\`F\`, \`B♭\`, \`F♯\`). An empty string if none is written there (the key in the sheet's heading isn't one), and never a key written in the words.
 
@@ -279,8 +280,8 @@ export const WORDS_LINE_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { part: { type: 'string' }, words: { type: 'string' } },
-        required: ['part', 'words'],
+        properties: { part: { type: 'string' }, words: { type: 'string' }, verses: { type: 'array', items: { type: 'string' } } },
+        required: ['part', 'words', 'verses'],
         additionalProperties: false,
       },
     },
@@ -309,8 +310,8 @@ export const WORDS_MARKS_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { part: { type: 'string' }, words: { type: 'string' }, notes: { type: 'string' } },
-        required: ['part', 'words', 'notes'],
+        properties: { part: { type: 'string' }, words: { type: 'string' }, verses: { type: 'array', items: { type: 'string' } }, notes: { type: 'string' } },
+        required: ['part', 'words', 'verses', 'notes'],
         additionalProperties: false,
       },
     },
@@ -448,7 +449,7 @@ export function tidySlurs(notes: string): string {
 }
 
 /** The reading as SolfaScores text: "S  d :r |", with the words under the first row. */
-export function lineText(raw: { rows?: { part?: string; notes?: string; words?: string }[]; words?: string }, parts: string[]): string {
+export function lineText(raw: { rows?: { part?: string; notes?: string; words?: string; verses?: string[] }[]; words?: string }, parts: string[]): string {
   const out: string[] = [];
   (raw.rows ?? []).forEach((row, i) => {
     const part = partOf(row.part ?? '') ?? parts[i] ?? `P${i + 1}`;
@@ -457,8 +458,13 @@ export function lineText(raw: { rows?: { part?: string; notes?: string; words?: 
     out.push(`${part.padEnd(2)} ${notes}`);
     // Each part's own words (Claude), or one row of words for the line under the first part (Cloudflare's reader).
     // (A marking or a slur's bracket copied into the words belongs with the notes, not sung: it goes.)
-    const words = (row.words ?? (i === 0 ? raw.words : '') ?? '').replace(/\{[^{}]*\}/g, ' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
-    if (words) out.push(`W  ${words}`);
+    const tidy = (w: string) => w.replace(/\{[^{}]*\}/g, ' ').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim();
+    const words = tidy(row.words ?? (i === 0 ? raw.words : '') ?? '');
+    // Later verses printed under the same notes: each a row of words numbered as the sheet numbers it, the first's
+    // too (src/solfa/parse.ts reads "2) …" as verse 2's words for the notes above).
+    const verses = (row.verses ?? []).map(tidy).filter(Boolean);
+    if (words) out.push(`W  ${verses.length ? '1) ' : ''}${words}`);
+    verses.forEach((v, k) => out.push(`W  ${k + 2}) ${v}`));
   });
   return out.join('\n');
 }
@@ -475,7 +481,7 @@ export function lineText(raw: { rows?: { part?: string; notes?: string; words?: 
 const CLOUDFLARE = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 
 const FIX_ANSWER = `Answer with only the corrected line: one row per part, in order, each as the part name, two spaces and the notes with their markings and slurs (for example \`S  s1 | d :-.r /m :d |\`), then a row \`W  \` and the words. A section, if the line has one, goes first on a row of its own in square brackets: \`[Chorus]\`. No other text.`;
-const WORDS_PROMPT = `This picture is one row of words (the lyrics) from a tonic sol-fa choir sheet. Copy the words exactly as printed, left to right, keeping hyphens between syllables. Leave out a part's name printed at the left edge (S, A, T, B, Soprano...) and bar numbers. Answer with only those words, nothing else. If there are no words, answer with nothing.`;
+const WORDS_PROMPT = `This picture is one row of words (the lyrics) from a tonic sol-fa choir sheet. Copy the words exactly as printed, left to right, keeping hyphens between syllables. Leave out a part's name printed at the left edge (S, A, T, B, Soprano...) and bar numbers, but keep a verse's number printed at the row's start (1), 2), 3)). Answer with only those words, nothing else. If there are no words, answer with nothing.`;
 
 /** Whether each reader can be used: the app tries them in this order. */
 export function scanReaders(env: Env): { cloudflare: boolean; anthropic: boolean } {
@@ -778,12 +784,16 @@ export async function readLineWords(
 ): Promise<{ words: { after: number; text: string }[]; key?: string; section?: string; notes?: string }> {
   const prompt = `Parts, top to bottom: ${opts.parts.join(', ')}. The line's notes as read:\n${opts.notes}`;
   const [system, schema] = opts.marks ? [WORDS_MARKS_SYSTEM, WORDS_MARKS_SCHEMA] : [WORDS_LINE_SYSTEM, WORDS_LINE_SCHEMA];
-  const raw = (await ask(env, STRONG, system, schema, image, type, prompt, 'low')) as { rows?: { part?: string; words?: string; notes?: string }[]; key?: string; section?: string };
+  const raw = (await ask(env, STRONG, system, schema, image, type, prompt, 'low')) as { rows?: { part?: string; words?: string; verses?: string[]; notes?: string }[]; key?: string; section?: string };
   const words: { after: number; text: string }[] = [];
   (raw.rows ?? []).forEach((row, i) => {
     const at = opts.parts.indexOf(partOf(row.part ?? '') ?? '');
+    const after = at >= 0 ? at : Math.min(i, opts.parts.length - 1);
     const text = (row.words ?? '').replace(/\s+/g, ' ').trim();
-    if (text) words.push({ after: at >= 0 ? at : Math.min(i, opts.parts.length - 1), text });
+    // Later verses under the same notes: numbered rows of words, the first's numbered too.
+    const verses = (row.verses ?? []).map((v) => v.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (text) words.push({ after, text: verses.length ? `1) ${text}` : text });
+    verses.forEach((v, k) => words.push({ after, text: `${k + 2}) ${v}` }));
   });
   const key = keyName(raw.key);
   const section = sectionOf(raw.section);

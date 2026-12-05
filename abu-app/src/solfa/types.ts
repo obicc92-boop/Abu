@@ -25,6 +25,8 @@ export interface NoteEvent {
   bar: number;
   /** Lyric syllable sung on this note, if any. */
   lyric?: string;
+  /** The later verses' syllables on this note, by verse (2, 3…), where words rows numbered "2)", "3)" give them. */
+  verses?: Record<number, string>;
   /**
    * Under a slur from the note before (written in brackets: `(m'.d')`, as sheets underline them): sung to the
    * same syllable, so it takes none of its own.
@@ -49,6 +51,11 @@ export interface Section {
   words: Record<string, string[]>;
   /** For each part: lyric text keyed by the absolute beat it starts on. */
   lyrics: Record<string, Record<number, string>>;
+  /**
+   * For each part, its later verses printed under its notes (words rows numbered "2)", "3)"): by verse, the text keyed
+   * by the beat it starts on, as `lyrics`.
+   */
+  verseLyrics?: Record<string, Record<number, Record<number, string>>>;
 }
 
 /**
@@ -179,6 +186,11 @@ export interface ParsedSong {
   expressions: Expression[];
   /** Paragraphs from a [Verses] block, shown under the score. */
   extraVerses: string[];
+  /**
+   * The most verses printed under the notes anywhere (words rows numbered "1)", "2)", "3)" under the same notes, as
+   * sheets print a hymn's or a psalm's verses): 1 when there are none.
+   */
+  verseCount: number;
   /** Song length in beats. */
   total: number;
   /** Number of bars. */

@@ -103,6 +103,12 @@ export interface ScoreRow {
   cells: ScoreCell[];
   /** Words under this row, or null when the part has none. */
   lyrics: LyricSegment[] | null;
+  /**
+   * Its later verses' words under its notes on this line (words rows numbered "2)", "3)": src/solfa/parse.ts), each
+   * set as `lyrics` is, in order below it; the first syllable of each, and of the first verse's on such a line,
+   * numbered ("1. quae", "2. tres") as sheets print them.
+   */
+  verses?: { verse: number; lyrics: LyricSegment[] }[];
   /** This part's own markings starting on this line (dynamics, accents, cresc., dim., directions), drawn just above its notes. */
   marks: ScoreMark[];
   /** This part's hairpins on this line, drawn as wedges with its markings. */
@@ -202,7 +208,10 @@ export function layoutScore(song: ParsedSong, opts: LayoutOptions = {}): ScoreSy
         }
         signsOn(song, p, cells);
         const lp = lyricsFrom(p);
-        return { part: p, cells, lyrics: lp ? lyricSegments(sec.lyrics[lp], start, n) : null, marks: marksOn(song, p, start, n), hairpins: [], slurs: [] };
+        const lyrics = lp ? lyricSegments(sec.lyrics[lp], start, n) : null;
+        const verses = lp ? versesOn(sec.verseLyrics?.[lp], start, n) : [];
+        if (verses.length && lyrics) numbered(lyrics, 1);
+        return { part: p, cells, lyrics, ...(verses.length ? { verses } : {}), marks: marksOn(song, p, start, n), hairpins: [], slurs: [] };
       });
       const marks = marksOn(song, null, start, n);
       const widths = columnWidths(lineRows, start, n, marks, keys, gutter);
@@ -577,7 +586,7 @@ function columnWidths(rows: ScoreRow[], start: number, n: number, marks: ScoreMa
   // A syllable is centred under its note, as the notes are centred in their columns (owner, 30 November 2026: words
   // must line up under the sol-fa), so its note's column takes its whole width, not the held beats after it.
   for (const row of rows) {
-    for (const seg of row.lyrics ?? []) {
+    for (const seg of [...(row.lyrics ?? []), ...(row.verses ?? []).flatMap((v) => v.lyrics)]) {
       const from = seg.beat - start;
       const need = Math.ceil(seg.text.length * LYRIC_CHAR + 0.5);
       if (from >= 0 && from < n && need > widths[from]) widths[from] = need;
@@ -613,6 +622,24 @@ function roomForMarks(widths: number[], start: number, marks: ScoreMark[], keys:
     const need = Math.ceil(chars * MARK_CHAR + 0.5);
     if (need > have) widths[col] += need - have;
   });
+}
+
+/** A part's later verses with words on a line, each set as its first verse's words are and numbered. */
+function versesOn(verses: Record<number, Record<number, string>> | undefined, from: number, count: number): { verse: number; lyrics: LyricSegment[] }[] {
+  if (!verses) return [];
+  return Object.keys(verses)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((verse) => ({ verse, lyrics: lyricSegments(verses[verse], from, count) }))
+    .filter((v) => v.lyrics.some((seg) => seg.text))
+    .map((v) => ({ ...v, lyrics: numbered(v.lyrics, v.verse) }));
+}
+
+/** The first syllable of a row of words numbered with its verse, as sheets print a verse's first ("2. tres"). */
+function numbered(segs: LyricSegment[], verse: number): LyricSegment[] {
+  const first = segs.find((seg) => seg.text);
+  if (first) first.text = `${verse}. ${first.text}`;
+  return segs;
 }
 
 /** Groups a line's words so each syllable spans the beats until the next one. */

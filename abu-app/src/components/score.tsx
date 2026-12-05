@@ -128,6 +128,8 @@ interface ScoreProps {
   chords?: { beat: number; name: string }[] | null;
   /** The words under the notes drawn faint: a later verse is being sung (its words are shown apart). */
   lyricsFaint?: boolean;
+  /** The verse being sung (a play of every verse): where its words are printed under the notes, they're in ink. */
+  verse?: number;
   /**
    * The number of the first bar here, where the score is part of a song (a line checked on its own): its bars are
    * numbered on from it, as the song numbers them.
@@ -158,6 +160,7 @@ export function Score({
   accompaniment = null,
   chords = null,
   lyricsFaint = false,
+  verse = 1,
   tempo = 84,
   firstBar = 1,
 }: ScoreProps) {
@@ -338,6 +341,7 @@ export function Score({
                 beatsPerBar={bpb}
                 chords={chordsOf(s)}
                 lyricsFaint={lyricsFaint}
+                verse={verse}
                 numbers={{
                   first: firstOf(s),
                   picked: here ? here.bar + firstBar - 1 : null,
@@ -656,6 +660,8 @@ interface SystemProps {
   chords?: { beat: number; name: string }[];
   /** Its words drawn faint (a later verse is being sung). */
   lyricsFaint?: boolean;
+  /** The verse being sung: its row of words under the notes in ink, the others faint. */
+  verse?: number;
   system: ScoreSystem;
   activeBeat: number;
   silent?: Readonly<Record<string, boolean>>;
@@ -709,7 +715,7 @@ const BAR_ACTIONS = [
 
 /** One line of the score. Memoised: only the line being played re-renders each beat. */
 const System = memo(function System(props: SystemProps) {
-  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone, chords, lyricsFaint } = props;
+  const { system, activeBeat, silent, palette, size, big, transpose, maxChars, charWidth, bars, picked, canEdit, onBar, alone, chords, lyricsFaint, verse = 1 } = props;
   const { beatSeconds = 0.7, beatsPerBar = 4, playedTo } = props;
   // Where each part's row and its notes sit, for the lines drawn on them where only the accompaniment plays.
   const rowTop = useRef<Record<number, { y: number; h: number }>>({});
@@ -918,7 +924,9 @@ const System = memo(function System(props: SystemProps) {
                     const from = seg.beat - start;
                     const flex = widths.slice(from, from + seg.span).reduce((a, b) => a + b, 0);
                     const own = widths[from] ?? flex;
-                    const now = !!seg.text && activeBeat >= seg.beat && activeBeat < seg.beat + seg.span;
+                    // A later verse sung from its own row below: these, the first verse's, faint.
+                    const aside = verse > 1 && (row.verses ?? []).some((x) => x.verse === verse);
+                    const now = !aside && !!seg.text && activeBeat >= seg.beat && activeBeat < seg.beat + seg.span;
                     // Centred under its note, in the note's own column (as wide as the syllable: layout.ts), as the
                     // notes are centred in theirs; the beats it's held over after it left clear.
                     const text = (
@@ -930,7 +938,7 @@ const System = memo(function System(props: SystemProps) {
                               styles.lyric,
                               { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 },
                               now && [styles.lyricNow, { color: ink }],
-                              lyricsFaint && styles.lyricFaint,
+                              (lyricsFaint || aside) && styles.lyricFaint,
                             ]}
                           >
                             {seg.text}
@@ -964,6 +972,44 @@ const System = memo(function System(props: SystemProps) {
                   ) : null}
                 </View>
               ) : null}
+              {/* Its later verses under the same notes, each its own row, set as the first verse's words are; the
+                  verse being sung (a play of every verse) in full ink, the others faint. */}
+              {(row.verses ?? []).map(({ verse: v, lyrics }) => (
+                <View key={`verse-${v}`} style={styles.line}>
+                  {twin ? (
+                    <Text aria-hidden style={[styles.twin, styles.unseen, { fontSize: big ? 11 : 9 }]}>
+                      {partLetter(row.part)}
+                    </Text>
+                  ) : null}
+                  {lyrics.map((seg) => {
+                    const from = seg.beat - start;
+                    const flex = widths.slice(from, from + seg.span).reduce((a, b) => a + b, 0);
+                    const own = widths[from] ?? flex;
+                    const singing = verse === v;
+                    const now = singing && !!seg.text && activeBeat >= seg.beat && activeBeat < seg.beat + seg.span;
+                    return (
+                      <View key={seg.beat} style={[styles.lyricBox, { flex }, big && { paddingBottom: 6 }]}>
+                        <View style={styles.lyricUnder}>
+                          <View style={[styles.lyricNote, { flex: own }]}>
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.lyric,
+                                { color: palette.lyric, fontSize: lyricSize, lineHeight: lyricSize * 1.35 },
+                                now && [styles.lyricNow, { color: ink }],
+                                verse > 1 && !singing && styles.lyricFaint,
+                              ]}
+                            >
+                              {seg.text}
+                            </Text>
+                          </View>
+                          {flex > own ? <View style={{ flex: flex - own }} /> : null}
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           </View>
         );

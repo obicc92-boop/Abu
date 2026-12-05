@@ -737,3 +737,32 @@ describe('hairpins, accel. and directions', () => {
     ]);
   });
 });
+
+describe('verses printed under the same notes', () => {
+  // As a psalm's verses are printed for a cantor (the owner's Laetatus Sum, 5 December 2026): rows of words numbered
+  // 1), 2), 3) under one row of notes.
+  const song = parse(['S  d :r | m :- | f :m.r | d :- |', 'W  1) one two three four five six', 'W  2) a- b c d e f', 'W  3) x y z'], { time: '2/4' });
+
+  it('give each verse its own syllable on each note', () => {
+    expect(song.errors).toEqual([]);
+    expect(song.verseCount).toBe(3);
+    expect(song.events.S.map((e) => [e.lyric, e.verses?.[2], e.verses?.[3]])).toEqual([
+      ['one', 'a-', 'x'],
+      ['two', 'b', 'y'],
+      ['three', 'c', 'z'],
+      ['four', 'd', undefined],
+      ['five', 'e', undefined],
+      ['six', 'f', undefined],
+      [undefined, undefined, undefined],
+    ]);
+    expect(song.sections[0].verseLyrics?.S[2][0]).toBe('a-');
+  });
+
+  it('read a verse’s number however it’s printed, and words after a number-less row as before (more of the same verse)', () => {
+    const marks = parse(['S  d :r | m :- |', 'W  (1) one two three', 'W  2. a b c'], { time: '2/4' });
+    expect(marks.events.S.map((e) => [e.lyric, e.verses?.[2]])).toEqual([['one', 'a'], ['two', 'b'], ['three', 'c']]);
+    const runOn = parse(['S  d :r | m :- |', 'W  one', 'W  two three'], { time: '2/4' });
+    expect(runOn.verseCount).toBe(1);
+    expect(runOn.events.S.map((e) => e.lyric)).toEqual(['one', 'two', 'three']);
+  });
+});

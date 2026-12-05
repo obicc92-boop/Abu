@@ -15,6 +15,14 @@ import type { ParsedSong } from '@/solfa';
 import type { AccPrefs } from './acc-setting';
 import type { Performance } from './engine';
 
+/**
+ * How many verses the song has: the first and those in its [Verses] block, or as many as are printed under its notes
+ * (words rows numbered "1)", "2)", "3)"), whichever is more.
+ */
+export function songVerses(song: Pick<ParsedSong, 'extraVerses' | 'verseCount'>): number {
+  return Math.max(1 + song.extraVerses.length, song.verseCount ?? 1);
+}
+
 export function wholePlay(
   song: ParsedSong,
   prefs: Pick<AccPrefs, 'intro' | 'introBars' | 'interlude' | 'allVerses'>,
@@ -27,6 +35,6 @@ export function wholePlay(
   return {
     intro: playsAsWritten ? null : prefs.intro === 'last' ? last(prefs.introBars) : prefs.intro === 'first' ? first(prefs.introBars) : null,
     interlude: prefs.interlude > 0 ? last(prefs.interlude) : null,
-    verses: prefs.allVerses ? 1 + song.extraVerses.length : 1,
+    verses: prefs.allVerses ? songVerses(song) : 1,
   };
 }

@@ -1,7 +1,7 @@
 export * from './types';
 export { KEY_NAMES, mod12, keyFromSemitone, parseKey, parseKeyLine, keyAfterPivot, type KeyInfo, type Pivot } from './keys';
 export { SYLLABLE_SEMITONES, SYLLABLE_PATTERN, parseNote, octaveOf, normalizePart, partName, partPlural, isLowPart } from './syllables';
-export { parseSolfa, splitWords, parseTime, parseTempo } from './parse';
+export { parseSolfa, splitWords, verseMark, parseTime, parseTempo } from './parse';
 export { dohMidi, dohForPitch, tunePart, tuneHeight, partDohMidi, noteMidi, midiToHz, dohTimeline, dohAt, type DohPoint } from './pitch';
 export { DEFAULT_LEVEL, DYNAMICS, isTempo, meaningOf, readExpression, readExpressions, SIGN_LOOKS, TEMPO_WORDS, tempoOf, type ReadMark } from './expressions';
 export { SECTION_CHOICES, sectionLine, sectionName, takeSection } from './sections';
