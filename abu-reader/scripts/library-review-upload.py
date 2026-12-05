@@ -24,6 +24,11 @@ if '--only' in sys.argv:
 # --new: a later batch, only added, never changing a song already there; a title the site has already (its titles in
 # data/library/site-titles.json, read from the database just before) stops it.
 NEW = '--new' in sys.argv
+# A work an admin took off the site (library-works.json `"removed"`) is never put back.
+works = {w['id']: w for w in json.load(open(os.path.join(here, 'library-works.json')))}
+gone = [s['title'] for s in songs if works.get(s['work'], {}).get('removed')]
+if gone:
+    sys.exit(f"An admin took these off the site: {', '.join(gone)}")
 if NEW:
     there = {t.lower() for t in json.load(open(os.path.join(d, 'site-titles.json')))}
     clash = [s['title'] for s in songs if s['title'].lower() in there]

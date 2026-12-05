@@ -18,7 +18,10 @@
    "Hymn",
    "English",
    "Entrance"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "148.Holy_Holy_Holy-Nicaea"
  },
  {
   "id": "abide-with-me",
@@ -48,7 +51,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "it-is-well",
@@ -58,7 +62,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "blessed-assurance",
@@ -68,7 +73,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "222.Blessed_Assurance-Blessed_Assurance-Assurance"
  },
  {
   "id": "what-a-friend",
@@ -110,7 +118,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "189.Crown_Him_With_Many_Crowns-Diademata"
  },
  {
   "id": "joyful-joyful",
@@ -134,7 +145,8 @@
   "join": true,
   "typos": {
    "Priase": "Praise"
-  }
+  },
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "jesus-loves-me",
@@ -154,7 +166,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "now-thank-we",
@@ -175,7 +188,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "186.All_Hail_The_Power_Of_Jesus_Name-Coronation"
  },
  {
   "id": "be-thou-my-vision",
@@ -195,7 +211,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "onward-christian",
@@ -205,7 +222,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "leaning",
@@ -215,7 +233,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "to-god-be-the-glory",
@@ -225,7 +244,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "307.To_God_Be_the_Glory-To_God_Be_the_Glory"
  },
  {
   "id": "when-i-survey",
@@ -251,7 +273,8 @@
    "Hymn",
    "English",
    "Entrance"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "church-one-foundation",
@@ -272,7 +295,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "i-need-thee",
@@ -292,7 +316,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "266.Pass_Me_Not_O_Gentle_Savior-Pass_Me_Not_O_Gentle_Savior"
  },
  {
   "id": "softly-tenderly",
@@ -302,7 +329,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "just-as-i-am",
@@ -323,7 +351,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "lead-kindly-light",
@@ -333,7 +362,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "eternal-father",
@@ -353,7 +383,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "247.Faith_Of_Our_Fathers-St_Catherine"
  },
  {
   "id": "holy-god",
@@ -364,7 +397,8 @@
    "Hymn",
    "English",
    "Entrance"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "tallis-canon",
@@ -374,7 +408,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "366.All_Praise_To_Thee_My_God_This_Night-Tallis_Canon"
  },
  {
   "id": "o-sacred-head",
@@ -385,7 +422,10 @@
    "Hymn",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "119.O_Sacred_Head_Now_Wounded-Passion_Chorale-Herzlich_Tut_Mich_Verlangen"
  },
  {
   "id": "silent-night",
@@ -417,7 +457,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "hark-the-herald",
@@ -427,7 +468,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "o-little-town",
@@ -457,7 +499,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "god-rest-ye",
@@ -481,7 +524,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "what-child",
@@ -522,7 +566,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "midnight-clear",
@@ -549,11 +594,14 @@
   "id": "christ-the-lord-risen",
   "re": "^christ the lord is risen today",
   "title": "Christ the Lord Is Risen Today",
-  "by": "Charles Wesley \u00b7 Lyra Davidica",
+  "by": "Charles Wesley \u00b7 Robert Williams (Llanfair), set by John Roberts",
   "tags": [
    "Easter",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "127.Christ_The_Lord_Is_Risen_Today-Llanfair"
  },
  {
   "id": "jesus-christ-risen",
@@ -563,7 +611,8 @@
   "tags": [
    "Easter",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "ave-verum",
@@ -661,7 +710,8 @@
   "tags": [
    "Classical",
    "Latin"
-  ]
+  ],
+  "batch": 5
  },
  {
   "id": "ave-maria-arcadelt",
@@ -706,7 +756,8 @@
    "Spiritual",
    "English"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "steal-away",
@@ -716,7 +767,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "go-down-moses",
@@ -726,7 +778,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "deep-river",
@@ -736,7 +789,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "were-you-there",
@@ -747,7 +801,8 @@
    "Spiritual",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "go-tell-it",
@@ -758,7 +813,8 @@
    "Spiritual",
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "danny-boy",
@@ -768,7 +824,8 @@
   "tags": [
    "Traditional",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "auld-lang-syne",
@@ -790,7 +847,8 @@
    "Traditional",
    "English"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "immaculate-mary",
@@ -822,7 +880,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "200.O_For_A_Thousand_Tongues-Azmon"
  },
  {
   "id": "o-worship-the-king",
@@ -834,7 +895,8 @@
    "English",
    "Entrance"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "fairest-lord-jesus",
@@ -844,7 +906,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "for-the-beauty",
@@ -855,7 +918,10 @@
    "Hymn",
    "English",
    "Thanksgiving"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "309.For_The_Beauty_Of_The_Earth-Dix"
  },
  {
   "id": "all-things-bright",
@@ -865,7 +931,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "come-thou-almighty",
@@ -887,7 +954,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "194.Jesus_Shall_Reign-Duke_Street"
  },
  {
   "id": "stand-up",
@@ -897,17 +967,21 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "take-my-life",
   "re": "^take my life,? and let it be",
   "title": "Take My Life and Let It Be",
-  "by": "Frances R. Havergal",
+  "by": "Frances R. Havergal \u00b7 tune from Mozart",
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "268.Take_My_Life_And_Let_It_Be-Mozart"
  },
  {
   "id": "king-of-love",
@@ -929,27 +1003,34 @@
    "Hymn",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "how-firm",
   "re": "^how firm a foundation",
   "title": "How Firm a Foundation",
-  "by": "'K' in Rippon's Selection \u00b7 American tune (Foundation)",
+  "by": "'K' in Rippon's Selection \u00b7 Joseph Funk (Foundation)",
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "321.How_Firm_A_Foundation-Foundation-Protection"
  },
  {
   "id": "blest-be-the-tie",
   "re": "^blest be the tie",
   "title": "Blest Be the Tie That Binds",
-  "by": "John Fawcett \u00b7 Hans G. N\u00e4geli",
+  "by": "John Fawcett \u00b7 Lowell Mason (Boylston)",
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "243.Blest_Be_The_Tie_That_Binds-Boylston"
  },
  {
   "id": "i-surrender-all",
@@ -959,7 +1040,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "shall-we-gather",
@@ -969,7 +1051,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "when-the-roll",
@@ -979,7 +1062,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "254.When_the_Roll_is_Called_Up_Yonder-When_the_Roll_is_Called_Up_Yonder"
  },
  {
   "id": "there-is-power",
@@ -989,7 +1075,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "trust-and-obey",
@@ -999,7 +1086,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "count-your-blessings",
@@ -1009,7 +1097,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "i-love-to-tell",
@@ -1019,7 +1108,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "my-faith-looks-up",
@@ -1062,7 +1152,8 @@
    "Hymn",
    "English",
    "Easter"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "the-day-of-resurrection",
@@ -1085,7 +1176,8 @@
    "Hymn",
    "English",
    "Thanksgiving"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "we-plough",
@@ -1096,7 +1188,8 @@
    "Hymn",
    "English",
    "Thanksgiving"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "christ-is-made",
@@ -1117,7 +1210,10 @@
    "Hymn",
    "English",
    "Communion"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "174.Let_All_Mortal_Flesh_Keep_Silence-Picardy"
  },
  {
   "id": "i-heard-the-voice",
@@ -1127,7 +1223,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "brightest-and-best",
@@ -1138,7 +1235,8 @@
    "Hymn",
    "English",
    "Christmas"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "angels-from-the-realms",
@@ -1148,7 +1246,10 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "056.Angels_From_The_Realms_Of_Glory-Regent_Square"
  },
  {
   "id": "in-the-bleak",
@@ -1164,12 +1265,14 @@
  {
   "id": "ding-dong",
   "re": "^ding,? dong,? merrily",
-  "title": "Ding Dong Merrily on High",
-  "by": "George R. Woodward \u00b7 French tune",
+  "title": "Ding Dong! Merrily on High",
+  "by": "George R. Woodward \u00b7 16th-century French tune, harmonised by Charles Wood",
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 5
  },
  {
   "id": "lo-how-a-rose",
@@ -1191,7 +1294,8 @@
    "Christmas",
    "English"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "coventry",
@@ -1201,7 +1305,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "infant-holy",
@@ -1211,7 +1316,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "see-amid",
@@ -1221,7 +1327,10 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "077.See_Amid_The_Winters_Snow-Humility"
  },
  {
   "id": "o-holy-night",
@@ -1305,14 +1414,15 @@
  {
   "id": "regina-caeli",
   "re": "^regina c(a|o)?eli",
-  "title": "Regina Caeli",
-  "by": "Latin antiphon",
+  "title": "Regina Coeli Jubila (Praetorius)",
+  "by": "Michael Praetorius",
   "tags": [
-   "Hymn",
+   "Classical",
    "Latin",
-   "Marian",
-   "Easter"
-  ]
+   "Easter",
+   "Marian"
+  ],
+  "batch": 5
  },
  {
   "id": "veni-creator",
@@ -1328,13 +1438,14 @@
  {
   "id": "ave-maris-stella",
   "re": "^ave maris stella",
-  "title": "Ave Maris Stella",
-  "by": "Latin hymn",
+  "title": "Ave Maris Stella (Sweelinck)",
+  "by": "Jan Pieterszoon Sweelinck",
   "tags": [
-   "Hymn",
+   "Classical",
    "Latin",
    "Marian"
-  ]
+  ],
+  "batch": 5
  },
  {
   "id": "if-ye-love-me",
@@ -1392,7 +1503,8 @@
    "Classical",
    "English"
   ],
-  "composer": "haydn"
+  "composer": "haydn",
+  "rejoin": true
  },
  {
   "id": "hallelujah-amen",
@@ -1489,7 +1601,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "wade-in-the-water",
@@ -1499,7 +1612,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "nobody-knows",
@@ -1510,7 +1624,8 @@
    "Spiritual",
    "English"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "whole-world",
@@ -1520,7 +1635,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "down-by-the-riverside",
@@ -1530,6 +1646,14 @@
   "tags": [
    "Spiritual",
    "English"
+  ],
+  "rejoin": true,
+  "batch": 5,
+  "fixes": [
+   [
+    "stu-dy-war",
+    "stu-dy war"
+   ]
   ]
  },
  {
@@ -1560,7 +1684,8 @@
   "tags": [
    "Traditional",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "ash-grove",
@@ -1581,7 +1706,8 @@
    "Traditional",
    "English"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "praise-my-soul",
@@ -1592,7 +1718,10 @@
    "Hymn",
    "English",
    "Entrance"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "203.Praise_My_Soul_The_King_Of_Heaven-Praise_My_Soul-Lauda_Anima"
  },
  {
   "id": "lead-us-heavenly",
@@ -1602,7 +1731,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "rejoice-the-lord",
@@ -1613,7 +1743,8 @@
    "Hymn",
    "English",
    "Entrance"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "and-can-it-be",
@@ -1638,7 +1769,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "near-the-cross",
@@ -1697,7 +1829,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "saviour-like-a-shepherd",
@@ -1707,7 +1840,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "lords-my-shepherd",
@@ -1717,7 +1851,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "breathe-on-me",
@@ -1727,7 +1862,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "strife-is-oer",
@@ -1749,7 +1885,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "god-be-with-you",
@@ -1769,7 +1906,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "now-the-day-is-over",
@@ -1779,7 +1917,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "sweet-by-and-by",
@@ -1789,7 +1928,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "when-we-all",
@@ -1809,7 +1949,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "showers-of-blessing",
@@ -1819,7 +1960,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "rescue-the-perishing",
@@ -1829,7 +1971,10 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "346.Rescue_the_Perishing-Rescue_the_Perishing"
  },
  {
   "id": "we-have-an-anchor",
@@ -1839,7 +1984,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "yield-not",
@@ -1859,7 +2005,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "i-am-thine",
@@ -1869,7 +2016,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "jesus-saviour-pilot",
@@ -1879,7 +2027,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "he-leadeth-me",
@@ -1889,7 +2038,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "all-the-way",
@@ -1939,7 +2089,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "jesus-the-very-thought",
@@ -1961,7 +2112,8 @@
    "Hymn",
    "English",
    "Wedding"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "lead-on-o-king",
@@ -2002,7 +2154,10 @@
    "Hymn",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "110.All_Glory_Laud_And_Honor-Valet_Will_Ich_Dir_Geben-St_Theodulph"
  },
  {
   "id": "beneath-the-cross",
@@ -2013,7 +2168,10 @@
    "Hymn",
    "English",
    "Lent"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "221.Beneath_The_Cross_Of_Jesus-St_Christopher"
  },
  {
   "id": "at-the-cross",
@@ -2025,7 +2183,8 @@
    "English",
    "Lent"
   ],
-  "composer": "hudson|watts"
+  "composer": "hudson|watts",
+  "rejoin": true
  },
  {
   "id": "christ-arose",
@@ -2036,7 +2195,8 @@
    "Hymn",
    "English",
    "Easter"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "jesus-saves",
@@ -2046,7 +2206,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "love-lifted-me",
@@ -2067,7 +2228,8 @@
    "Hymn",
    "English"
   ],
-  "composer": "miles"
+  "composer": "miles",
+  "rejoin": true
  },
  {
   "id": "since-jesus-came",
@@ -2077,7 +2239,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "higher-ground",
@@ -2119,7 +2282,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "man-of-sorrows",
@@ -2158,7 +2322,10 @@
    "Hymn",
    "English",
    "Thanksgiving"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "031.We_Gather_Together-Kremser"
  },
  {
   "id": "marching-to-zion",
@@ -2168,7 +2335,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "o-happy-day",
@@ -2189,7 +2357,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "are-you-washed",
@@ -2220,7 +2389,8 @@
    "Hymn",
    "English"
   ],
-  "composer": "parry"
+  "composer": "parry",
+  "rejoin": true
  },
  {
   "id": "i-vow-to-thee",
@@ -2251,7 +2421,8 @@
   "tags": [
    "Hymn",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "holy-city",
@@ -2262,7 +2433,8 @@
    "Hymn",
    "English"
   ],
-  "composer": "adams|maybrick"
+  "composer": "adams|maybrick",
+  "rejoin": true
  },
  {
   "id": "simple-gifts",
@@ -2276,7 +2448,8 @@
   "typos": {
    "\"Tis": "'Tis",
    "Tis": "'Tis"
-  }
+  },
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "water-is-wide",
@@ -2286,7 +2459,8 @@
   "tags": [
    "Traditional",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "deck-the-hall",
@@ -2306,7 +2480,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "we-wish-you",
@@ -2316,7 +2491,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "twelve-days",
@@ -2326,7 +2502,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "o-christmas-tree",
@@ -2336,7 +2513,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "il-est-ne",
@@ -2386,7 +2564,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "while-shepherds",
@@ -2406,7 +2585,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "here-we-come",
@@ -2416,7 +2596,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "bring-a-torch",
@@ -2426,7 +2607,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "rise-up-shepherd",
@@ -2437,7 +2619,8 @@
    "Spiritual",
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "mary-had-a-baby",
@@ -2448,7 +2631,8 @@
    "Spiritual",
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "unto-us-a-son",
@@ -2458,7 +2642,8 @@
   "tags": [
    "Christmas",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "personent-hodie",
@@ -2500,7 +2685,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "my-lord-what-a-morning",
@@ -2520,7 +2706,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "lord-i-want",
@@ -2571,7 +2758,8 @@
    "Spiritual",
    "English",
    "Communion"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "motherless-child",
@@ -2581,7 +2769,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "elijah-rock",
@@ -2601,7 +2790,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "old-time-religion",
@@ -2611,7 +2801,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "didnt-my-lord",
@@ -2621,7 +2812,8 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "i-want-jesus",
@@ -2641,7 +2833,9 @@
   "tags": [
    "Spiritual",
    "English"
-  ]
+  ],
+  "rejoin": true,
+  "batch": 5
  },
  {
   "id": "nkosi-sikelel",
@@ -2709,7 +2903,8 @@
    "Latin",
    "Marian"
   ],
-  "composer": "gounod"
+  "composer": "gounod",
+  "batch": 5
  },
  {
   "id": "gloria-vivaldi",
@@ -2747,12 +2942,13 @@
  {
   "id": "cantate-domino",
   "re": "^cantate domino",
-  "title": "Cantate Domino",
-  "by": "",
+  "title": "Cantate Domino (Lalande)",
+  "by": "Michel-Richard de Lalande",
   "tags": [
    "Classical",
    "Latin"
-  ]
+  ],
+  "batch": 5
  },
  {
   "id": "jubilate-deo",
@@ -2866,13 +3062,13 @@
   "id": "lacrimosa",
   "re": "lacr[iy]mosa",
   "title": "Lacrimosa (Requiem)",
-  "by": "W. A. Mozart",
+  "by": "W. A. Mozart, completed by F. X. S\u00fcssmayr (Requiem, K. 626)",
   "tags": [
    "Classical",
    "Latin"
   ],
   "composer": "mozart",
-  "batch": 3
+  "batch": 5
  },
  {
   "id": "dona-nobis",
@@ -2883,7 +3079,8 @@
    "Classical",
    "Latin"
   ],
-  "join": true
+  "join": true,
+  "removed": "An admin took it off the site (by 5-12-2026): not to be added again."
  },
  {
   "id": "agnus-dei",
@@ -2909,13 +3106,13 @@
  {
   "id": "sanctus",
   "re": "^sanctus",
-  "title": "Sanctus",
-  "by": "",
+  "title": "Sanctus (Rheinberger)",
+  "by": "Josef Rheinberger (JWV 156)",
   "tags": [
    "Classical",
-   "Latin",
-   "Communion"
-  ]
+   "Latin"
+  ],
+  "batch": 5
  },
  {
   "id": "in-paradisum",
@@ -3175,7 +3372,8 @@
    "Classical",
    "English",
    "Easter"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "hallelujah-beethoven",
@@ -3234,7 +3432,8 @@
    "Classical",
    "English"
   ],
-  "composer": "brahms"
+  "composer": "brahms",
+  "rejoin": true
  },
  {
   "id": "achieved",
@@ -3266,7 +3465,8 @@
    "Classical",
    "English",
    "Christmas"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "sleepers-wake",
@@ -3277,7 +3477,8 @@
    "Classical",
    "English",
    "Advent"
-  ]
+  ],
+  "rejoin": true
  },
  {
   "id": "god-so-loved",
@@ -3319,7 +3520,8 @@
    "English",
    "Lent"
   ],
-  "composer": "goss"
+  "composer": "goss",
+  "rejoin": true
  },
  {
   "id": "thou-knowest-lord",
@@ -3330,7 +3532,8 @@
    "Classical",
    "English"
   ],
-  "composer": "purcell"
+  "composer": "purcell",
+  "rejoin": true
  },
  {
   "id": "i-was-glad",
@@ -3342,7 +3545,8 @@
    "English",
    "Entrance"
   ],
-  "composer": "parry"
+  "composer": "parry",
+  "rejoin": true
  },
  {
   "id": "god-be-in-my-head",
@@ -4013,5 +4217,482 @@
    "mxl": "../../../../../Music app/Abu/abu-reader/data/library/mutopia/CGchorus.mxl",
    "label": "Strings"
   }
+ },
+ {
+  "id": "oh-lord-dismiss-us-with-thy-blessing",
+  "re": "^$",
+  "title": "Lord, Dismiss Us with Thy Blessing",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "John Fawcett \u00b7 Henry Thomas Smart",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "034.Lord_Dismiss_Us_With_Thy_Blessing-Regent_Square"
+ },
+ {
+  "id": "oh-lo-he-comes-with-clouds-descending",
+  "re": "^$",
+  "title": "Lo! He Comes with Clouds Descending",
+  "tags": [
+   "Hymn",
+   "English",
+   "Advent"
+  ],
+  "by": "John Cennick \u00b7 Thomas Olivers",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "044.Lo_He_Comes_On_Clouds_Descending-Helmsley"
+ },
+ {
+  "id": "oh-on-jordan-s-bank-the-baptist-s-cry",
+  "re": "^$",
+  "title": "On Jordan's Bank the Baptist's Cry",
+  "tags": [
+   "Hymn",
+   "English",
+   "Advent"
+  ],
+  "by": "Charles Coffin, tr. John Chandler \u00b7 Michael Praetorius",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "048.On_Jordans_Bank_The_Baptists_Cry-Puer_Nobis_Nascitur"
+ },
+ {
+  "id": "oh-i-heard-the-bells-on-christmas-day",
+  "re": "^$",
+  "title": "I Heard the Bells on Christmas Day",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ],
+  "by": "Henry Wadsworth Longfellow \u00b7 John Baptiste Calkin",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "065.I_Heard_The_Bells_On_Christmas_Day-Waltham_Calkin"
+ },
+ {
+  "id": "oh-of-the-father-s-love-begotten",
+  "re": "^$",
+  "title": "Of the Father's Love Begotten",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ],
+  "by": "Aurelius Clemens Prudentius, tr. John Mason Neale and Henry W. Baker \u00b7 Plainsong (Divinum Mysterium)",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "075.Of_The_Fathers_Love_Begotten-Divinum_Mysterium_Isorhythmic-Corde_Natus_Isorhythmic-Corde_Natus_No._2"
+ },
+ {
+  "id": "oh-the-first-noel",
+  "re": "^$",
+  "title": "The First Noel",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ],
+  "by": "Traditional English carol",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "080.The_First_Noel-The_First_Noel"
+ },
+ {
+  "id": "oh-as-with-gladness-men-of-old",
+  "re": "^$",
+  "title": "As with Gladness Men of Old",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ],
+  "by": "William Chatterton Dix \u00b7 Conrad Kocher",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "085.As_With_Gladness_Men_Of_Old-Dix"
+ },
+ {
+  "id": "oh-songs-of-thankfulness-and-praise",
+  "re": "^$",
+  "title": "Songs of Thankfulness and Praise",
+  "tags": [
+   "Hymn",
+   "English",
+   "Christmas"
+  ],
+  "by": "Christopher Wordsworth \u00b7 George Job Elvey",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "088.Songs_Of_Thankfulness_And_Praise-St_Georges_Windsor"
+ },
+ {
+  "id": "oh-go-to-dark-gethsemane",
+  "re": "^$",
+  "title": "Go to Dark Gethsemane",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "James Montgomery \u00b7 Richard Redhead",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "117.Go_to_Dark_Gethsemane-Gethsemane-Petra"
+ },
+ {
+  "id": "oh-what-wondrous-love-is-this",
+  "re": "^$",
+  "title": "What Wondrous Love Is This?",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Anonymous \u00b7 American folk tune (Wondrous Love)",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "123.What_Wondrous_Love_Is_This-Wondrous_Love_Southern_Harmony"
+ },
+ {
+  "id": "oh-christ-arose",
+  "re": "^$",
+  "title": "Christ Arose",
+  "tags": [
+   "Hymn",
+   "English",
+   "Easter"
+  ],
+  "by": "Robert Lowry",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "125.Christ_Arose-Christ_Arose"
+ },
+ {
+  "id": "oh-look-ye-saints-the-sight-is-glorious",
+  "re": "^$",
+  "title": "Look, Ye Saints, the Sight Is Glorious",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Thomas Kelly \u00b7 William Owen",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "136.Look_Ye_Saints_the_Sight_Is_Glorious-Bryn_Calfaria"
+ },
+ {
+  "id": "oh-holy-ghost-with-light-divine",
+  "re": "^$",
+  "title": "Holy Ghost, with Light Divine",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Andrew Reed \u00b7 Orlando Gibbons",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "143.Holy_Ghost_With_Light_Divine-Canterbury-Song_13"
+ },
+ {
+  "id": "oh-the-comforter-has-come",
+  "re": "^$",
+  "title": "The Comforter Has Come",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Frank Bottome \u00b7 William James Kirkpatrick",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "145.The_Comforter_Has_Come-The_Comforter_Has_Come"
+ },
+ {
+  "id": "oh-beautiful-savior",
+  "re": "^$",
+  "title": "Beautiful Saviour (Fairest Lord Jesus)",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "German Jesuits, tr. Joseph August Seiss \u00b7 Silesian folk tune",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "188.Beautiful_Savior-Crusaders_Hymn"
+ },
+ {
+  "id": "oh-lord-enthroned-in-heavenly-splendor",
+  "re": "^$",
+  "title": "Lord, Enthroned in Heavenly Splendor",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "George Hugh Bourne \u00b7 William Owen",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "196.Lord_Enthroned_In_Heavenly_Splendor-Bryn_Calfaria"
+ },
+ {
+  "id": "oh-no-not-one",
+  "re": "^$",
+  "title": "No, Not One!",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Johnson Oatman Jr. \u00b7 George Crawford Hugg",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "197.No_Not_One-No_Not_One"
+ },
+ {
+  "id": "oh-the-lily-of-the-valley",
+  "re": "^$",
+  "title": "The Lily of the Valley",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Charles William Fry \u00b7 William Shakespeare Hays",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "206.The_Lily_of_the_Valley-Salvation-The_Lily_of_the_Valley"
+ },
+ {
+  "id": "oh-o-love-how-deep-how-broad-how-high",
+  "re": "^$",
+  "title": "O Love, How Deep, How Broad, How High",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Latin, tr. Benjamin Webb \u00b7 English tune (Agincourt)",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "214.O_Love_How_Deep-Deo_Gracias-Agincourt"
+ },
+ {
+  "id": "oh-come-ye-disconsolate",
+  "re": "^$",
+  "title": "Come, Ye Disconsolate",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Thomas Moore \u00b7 Samuel Webbe",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "224.Come_Ye_Disconsolate-Consolator_Webbe"
+ },
+ {
+  "id": "oh-there-s-a-great-day-coming",
+  "re": "^$",
+  "title": "There's a Great Day Coming",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Will Lamartine Thompson",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "237.Theres_A_Great_Day_Coming-Theres_A_Great_Day_Coming"
+ },
+ {
+  "id": "oh-glorious-things-of-thee-are-spoken",
+  "re": "^$",
+  "title": "Glorious Things of Thee Are Spoken",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "John Newton \u00b7 Franz Joseph Haydn",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "239.Glorious_Things_of_Thee_Are_Spoken-Austria_Haydn-Austrian_Hymn"
+ },
+ {
+  "id": "oh-jerusalem-the-golden",
+  "re": "^$",
+  "title": "Jerusalem the Golden",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Bernard of Cluny, tr. John Mason Neale \u00b7 Alexander C. Ewing",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "240.Jerusalem_the_Golden-Ewing"
+ },
+ {
+  "id": "oh-i-m-but-a-stranger-here",
+  "re": "^$",
+  "title": "I'm But a Stranger Here",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Thomas Rawson Taylor \u00b7 Arthur Seymour Sullivan",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "242.Im_But_A_Stranger_Here-St_Edmund_Sullivan"
+ },
+ {
+  "id": "oh-through-the-night-of-doubt-and-sorrow",
+  "re": "^$",
+  "title": "Through the Night of Doubt and Sorrow",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Bernhardt Severin Ingemann, tr. Sabine Baring-Gould \u00b7 Henry Thomas Smart",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "253.Through_The_Night_of_Doubt_and_Sorrow-Rex_Gloriae"
+ },
+ {
+  "id": "oh-more-love-to-thee",
+  "re": "^$",
+  "title": "More Love to Thee",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Elizabeth Payson Prentis \u00b7 William Howard Doane",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "261.More_Love_To_Thee-More_Love_To_Thee"
+ },
+ {
+  "id": "oh-whiter-than-snow",
+  "re": "^$",
+  "title": "Whiter Than Snow",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "James L. Nicholson \u00b7 William Gustavus Fischer",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "270.Whiter_Than_Snow-Whiter_Than_Snow"
+ },
+ {
+  "id": "oh-angel-voices-ever-singing",
+  "re": "^$",
+  "title": "Angel Voices, Ever Singing",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Francis Pott \u00b7 Edwin George Monk",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "289.Angel_Voices_Ever_Singing-Angel_Voices_Monk"
+ },
+ {
+  "id": "oh-he-keeps-me-singing",
+  "re": "^$",
+  "title": "He Keeps Me Singing",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Luther Burgess Bridgers \u00b7 Hans Engelmann",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "292.He_Keeps_Me_Singing-He_Keeps_Me_Singing-Melody_of_Love"
+ },
+ {
+  "id": "oh-praise-the-lord-ye-heavens-adore-him",
+  "re": "^$",
+  "title": "Praise the Lord, Ye Heavens, Adore Him",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Edward Osler \u00b7 Franz Joseph Haydn",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "301.Praise_The_Lord_Ye_Heavens_Adore_Him-Austria_Haydn-Austrian_Hymn"
+ },
+ {
+  "id": "oh-how-can-i-keep-from-singing",
+  "re": "^$",
+  "title": "How Can I Keep from Singing?",
+  "tags": [
+   "Hymn",
+   "English",
+   "Thanksgiving"
+  ],
+  "by": "F. J. Hartley \u00b7 Robert Lowry",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "310.How_Can_I_Keep_from_Singing-How_Can_I_Keep_from_Singing-Endless_Song-Singing-My_Life_Flows_On"
+ },
+ {
+  "id": "oh-i-know-whom-i-have-believed",
+  "re": "^$",
+  "title": "I Know Whom I Have Believed",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Daniel Webster Whittle \u00b7 James McGranahan",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "324.I_Know_Whom_I_Have_Believed-I_Know_Whom_I_Have_Believed"
+ },
+ {
+  "id": "oh-under-his-wings",
+  "re": "^$",
+  "title": "Under His Wings",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "William Orcutt Cushing \u00b7 Ira David Sankey",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "335.Under_His_Wings-Under_His_Wings"
+ },
+ {
+  "id": "oh-hark-the-voice-of-jesus-calling",
+  "re": "^$",
+  "title": "Hark, the Voice of Jesus Calling",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Daniel March \u00b7 Joseph Barnby",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "342.Hark_The_Voice_Of_Jesus_Calling-Galilean"
+ },
+ {
+  "id": "oh-we-give-thee-but-thine-own",
+  "re": "^$",
+  "title": "We Give Thee But Thine Own",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "William Walsham How \u00b7 William Henry Monk",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "349.We_Give_Thee_But_Thine_Own-Energy"
+ },
+ {
+  "id": "oh-god-that-madest-earth-and-heaven",
+  "re": "^$",
+  "title": "God, That Madest Earth and Heaven",
+  "tags": [
+   "Hymn",
+   "English"
+  ],
+  "by": "Reginald Heber \u00b7 Welsh tune (Ar Hyd y Nos)",
+  "rejoin": true,
+  "batch": 6,
+  "openhymnal": "367.God_That_Madest_Earth_and_Heaven-Ar_Hyd_Y_Nos"
  }
 ]

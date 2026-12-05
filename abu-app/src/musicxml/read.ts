@@ -334,13 +334,18 @@ export function readMusicXml(xml: string): XScore {
 
       if (pi === 0) {
         const nominal = (beats * 4) / beatType;
+        // The song's own time, its first: a bar split at a line break is half of one of those, whatever time a file
+        // puts on each half (many hymn uploads write "his-" ending a line as a 3/4 bar and "own" starting the next as
+        // a 1/4 bar, in 4/4: 58 of the 251 uploads refused on 5 December 2026 for "the time signature changes").
+        const first = score.times[0];
+        const whole = first ? (first.beats * 4) / first.beatType : nominal;
         // A bar is as long as its time signature, unless it's short (a pickup) or it runs over. A first bar shorter than
         // its time is a pickup whether the file marks it or not: MuseScore marks it only when it's left out of the
         // bars' count (O Come, All Ye Faithful's "O", a beat long on its sheet, filled a whole bar of rests in sol-fa).
         const implicit = attrs(m).implicit === 'yes' || (mi === 0 && reach > 0 && reach < nominal - 1e-6);
         // Two short bars side by side that make one whole bar: a bar the sheet splits (see XMeasure.split).
-        const short = (i: number) => i > 0 && i < fills.length - 1 && fills[i] > EPS && fills[i] < nominal - EPS;
-        const makesOne = (a: number, b: number) => short(a) && short(b) && Math.abs(fills[a] + fills[b] - nominal) < EPS;
+        const short = (i: number) => i > 0 && i < fills.length - 1 && fills[i] > EPS && fills[i] < whole - EPS;
+        const makesOne = (a: number, b: number) => short(a) && short(b) && Math.abs(fills[a] + fills[b] - whole) < EPS;
         const split = makesOne(mi, mi + 1) ? ('first' as const) : makesOne(mi - 1, mi) ? ('second' as const) : undefined;
         // The last bar balancing a pickup (a beat's pickup, a bar a beat short at the end) isn't filled out either.
         const closing = mi === fills.length - 1 && mi > 0 && fills[0] > EPS && fills[0] < nominal - EPS && Math.abs(fills[0] + reach - nominal) < EPS;
@@ -353,6 +358,20 @@ export function readMusicXml(xml: string): XScore {
     part.notes = joinTies(part.notes);
     score.parts.push(part);
   });
+
+  // A time put on half of a split bar, and the song's own time back after it, aren't changes of time: the halves are
+  // one bar of it (above).
+  const own = score.times[0];
+  if (own) {
+    score.times = score.times.filter((t, k) => {
+      if (k === 0) return true;
+      const mi = score.measures.findIndex((m) => Math.abs(m.start - t.at) < 1e-6);
+      if (mi < 0) return true;
+      if (score.measures[mi].split) return false;
+      const back = t.beats === own.beats && t.beatType === own.beatType;
+      return !(back && mi > 0 && score.measures[mi - 1].split === 'second');
+    });
+  }
 
   directions.sort((a, b) => a.at - b.at);
   return score;

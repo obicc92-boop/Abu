@@ -549,6 +549,51 @@ describe('a file without a time signature, and a bar split at a line break', () 
     const song = parseSolfa('time: 3/4\nS  d | m :f :r | m :r | r | s :- :l | d :- |');
     expect(song.errors.map((e) => e.message)).toEqual(['Soprano, bar 3 has 2 beats; 3/4 needs 3.', 'Soprano, bar 4 has 1 beat; 3/4 needs 3.']);
   });
+
+  it('takes a time written on each half of a split bar for no change of time', () => {
+    // Many hymn uploads (the Open Hymnal's among them, 5 December 2026) write a 4/4 bar split at a line break as a 3/4
+    // bar and a 1/4 bar, then 4/4 again: read as changes of time, the song was refused ("the time signature changes").
+    const time = (beats: number) => `<attributes><time><beats>${beats}</beats><beat-type>4</beat-type></time></attributes>`;
+    const xml = scoreXml([
+      {
+        name: 'Melody',
+        attributes: `<divisions>1</divisions><key><fifths>0</fifths></key>${time(4).replace(/<\/?attributes>/g, '')}<clef><sign>G</sign><line>2</line></clef>`,
+        bars: [
+          { length: 4, voices: [{ voice: '1', notes: 'C4/1 D4/1 E4/1 F4/1', words: ['a', 'b', 'c', 'd'] }] },
+          { length: 3, extra: time(3), voices: [{ voice: '1', notes: 'G4/2 E4/1', words: ['e', 'f'] }] },
+          { length: 1, extra: time(1), voices: [{ voice: '1', notes: 'E4/1', words: ['g'] }] },
+          { length: 4, extra: time(4), voices: [{ voice: '1', notes: 'C4/4', words: ['h'] }] },
+        ],
+      },
+    ]);
+    expect(readMusicXml(xml).times.map(({ at, beats, beatType }) => ({ at, beats, beatType }))).toEqual([{ at: 0, beats: 4, beatType: 4 }]);
+    const out = musicXmlToSolfa(xml, { systems: [[0, 1], [2, 3]] });
+    expect(out.problems).toEqual([]);
+    expect(out.time).toBe('4/4');
+    expect(out.text.split('\n').filter((l) => l.startsWith('S '))).toEqual(['S  d :r :m :f | s :- :m |', 'S  m | d :- :- :- |']);
+    const song = parseSolfa(out.text, { time: out.time });
+    expect(song.errors).toEqual([]);
+    expect(song.events.S.map((e) => e.start)).toEqual([0, 1, 2, 3, 4, 6, 7, 8]);
+  });
+
+  it('keeps a real change of time', () => {
+    const time = (beats: number) => `<attributes><time><beats>${beats}</beats><beat-type>4</beat-type></time></attributes>`;
+    const xml = scoreXml([
+      {
+        name: 'Melody',
+        attributes: `<divisions>1</divisions><key><fifths>0</fifths></key>${time(4).replace(/<\/?attributes>/g, '')}<clef><sign>G</sign><line>2</line></clef>`,
+        bars: [
+          { length: 4, voices: [{ voice: '1', notes: 'C4/4' }] },
+          { length: 3, extra: time(3), voices: [{ voice: '1', notes: 'D4/3' }] },
+          { length: 3, voices: [{ voice: '1', notes: 'E4/3' }] },
+        ],
+      },
+    ]);
+    expect(readMusicXml(xml).times.map(({ at, beats }) => ({ at, beats }))).toEqual([
+      { at: 0, beats: 4 },
+      { at: 4, beats: 3 },
+    ]);
+  });
 });
 
 describe('men’s voices in four lines', () => {
