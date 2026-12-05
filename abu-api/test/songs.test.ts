@@ -2,6 +2,7 @@
  * Songs over HTTP: sharing with the sol-fa check, editing rights, original
  * sheets in R2, the repertoire and "My songs", and private practice.
  */
+import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 
 import { asAdmin, call, send, signUp, publish } from './helpers';
@@ -182,6 +183,15 @@ describe('Practice', () => {
     expect((await send<{ song_id: string }[]>('/me/practice', 'GET', adaeze.cookie)).body.map((p) => p.song_id)).toEqual(['grace']);
     expect((await send<unknown[]>('/me/practice', 'GET', emeka.cookie)).body).toEqual([]);
     expect((await send('/songs/grace/plays', 'POST', undefined)).status).toBe(401);
+  });
+
+  it('lists each song with its cover and who sings it, as the song lists show them', async () => {
+    const { adaeze } = await choir();
+    await send('/songs/grace/plays', 'POST', adaeze.cookie);
+    await env.DB.prepare(`update songs set cover_key = 'covers/grace/a.jpg' where id = 'grace'`).run();
+    const [p] = (await send<{ cover_key: string | null; voices: string | null }[]>('/me/practice', 'GET', adaeze.cookie)).body;
+    expect(p.cover_key).toBe('covers/grace/a.jpg');
+    expect(p).toHaveProperty('voices');
   });
 });
 

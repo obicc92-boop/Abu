@@ -16,6 +16,9 @@ export interface Practice {
   doh: number;
   time_signature: string;
   playable: boolean;
+  /** Its cover picture's key, and who sings it, as the song lists show them. */
+  cover_key: string | null;
+  voices: string | null;
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -72,7 +75,7 @@ export async function myPractice(db: D1Database, me: string): Promise<Practice[]
   const { results } = await db
     .prepare(
       `select p.song_id, p.plays, p.knows_part, p.last_played_at,
-              s.title, s.composer, s.doh, s.time_signature, length(trim(s.solfa)) > 0 as playable
+              s.title, s.composer, s.doh, s.time_signature, s.cover_key, s.voices, length(trim(s.solfa)) > 0 as playable
        from practice p join songs s on s.id = p.song_id
        where p.user_id = ? and ${seenBy(me).sql} order by p.last_played_at is null, p.last_played_at desc`,
     )

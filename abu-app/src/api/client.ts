@@ -615,6 +615,9 @@ export interface Practice {
   doh: number;
   time_signature: string;
   playable: boolean;
+  /** Its cover picture's key, and who sings it. Absent from practice kept offline before 5 December 2026. */
+  cover_key?: string | null;
+  voices?: string | null;
 }
 
 export class ApiError extends Error {

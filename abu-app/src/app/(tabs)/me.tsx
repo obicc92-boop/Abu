@@ -396,7 +396,7 @@ function YourPractice() {
           {shown.map((p) => (
             <SongRow
               key={p.song_id}
-              song={{ id: p.song_id, title: p.title, composer: p.composer, doh: p.doh, time: p.time_signature, playable: p.playable }}
+              song={{ id: p.song_id, title: p.title, composer: p.composer, doh: p.doh, time: p.time_signature, playable: p.playable, cover: p.cover_key, voices: p.voices }}
               note={p.knows_part ? '✓ Know it' : `${p.plays} ${p.plays === 1 ? 'play' : 'plays'}`}
             />
           ))}
