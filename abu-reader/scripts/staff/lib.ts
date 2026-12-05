@@ -108,10 +108,15 @@ interface Ort {
 export const clock = { model: 0, staves: 0, cached: 0 };
 
 /** The staff reader, by ONNX Runtime Web (1.30, as public/ort), with its readings cached by window. */
-export async function staffReader(cacheDir = join(READER, 'runs/staff/cache'), useCache = true): Promise<ReadWindow> {
+/**
+ * Another model to measure instead of the app's (STAFF_MODEL=<model.onnx>, with the same vocabulary as staff.json:
+ * a later round of SonkoMusic's piano reader, say), its readings cached apart.
+ */
+const MODEL = process.env.STAFF_MODEL ?? join(APP, 'public/reader/staff.onnx');
+export async function staffReader(cacheDir = process.env.STAFF_MODEL ? join(READER, 'runs/staff/cache-' + createHash('sha1').update(readFileSync(MODEL)).digest('hex').slice(0, 10)) : join(READER, 'runs/staff/cache'), useCache = true): Promise<ReadWindow> {
   const ort = requireApp('onnxruntime-web') as Ort;
   ort.env.wasm.numThreads = 1;
-  const session = await ort.InferenceSession.create(new Uint8Array(readFileSync(join(APP, 'public/reader/staff.onnx'))), { executionProviders: ['wasm'] });
+  const session = await ort.InferenceSession.create(new Uint8Array(readFileSync(MODEL)), { executionProviders: ['wasm'] });
   mkdirSync(cacheDir, { recursive: true });
   return async (input: StaffInput): Promise<Token[]> => {
     const key = createHash('sha1').update(new Uint8Array(input.data.buffer)).digest('hex');
